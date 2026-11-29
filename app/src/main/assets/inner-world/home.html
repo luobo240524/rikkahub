@@ -68,7 +68,7 @@
     // 心潮小样
     const dial = document.getElementById('iwMiniDial');
     dial.innerHTML = d.scale.map((w, i) =>
-      `<span class="w${i === d.at ? ' on' : ''}" style="left:${IW.dialPos(i, d.scale.length)}">${w}</span>`).join('') +
+      `<span class="w${i === d.at ? ' on' : ''}${i % 2 ? ' alt' : ''}" style="left:${IW.dialPos(i, d.scale.length)}">${w}</span>`).join('') +
       `<span class="nd" style="left:${IW.dialPos(d.at, d.scale.length)}"></span>`;
     const bars = Math.max(1, Math.round(d.intensity * 5));
     document.getElementById('iwCardRadioFoot').textContent =
@@ -86,12 +86,16 @@
     if (th.unread > 0) { badge.style.display = ''; badge.textContent = th.unread + ' 条新的'; }
     else badge.style.display = 'none';
 
-    // 驱力 top3
-    const top3 = d.drives.slice(0, 3);
+    // 驱力 top3(按数值排,桥里是固定词表序)
+    const sortedDrives = d.drives.slice().sort((a, b) => b.value - a.value);
+    const top3 = sortedDrives.slice(0, 3);
     document.getElementById('iwDriveBars').innerHTML = top3.map((x) =>
       `<div class="r"><b>${x.label}</b><span class="bar"><i style="width:${Math.round(x.value * 100)}%"></i></span><span class="mono">${Math.round(x.value * 100)}${x.trend > 0 ? '↑' : x.trend < 0 ? '↓' : ''}</span></div>`).join('');
+    const strongest = sortedDrives[0];
     document.getElementById('iwDriveFoot').textContent =
-      '11 股劲儿 · 最强的是「' + d.drives[0].label + '」· 按键看它 →';
+      strongest.value > 0.005
+        ? '11 股劲儿 · 最强的是「' + strongest.label + '」· 按键看它 →'
+        : '11 股劲儿 · 都还在悄悄酝酿 · 按键看它们 →';
 
     // 梦卡(今天有新梦才亮角标)
     const dm = d.dreams[0];

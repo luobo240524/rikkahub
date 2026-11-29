@@ -8,13 +8,16 @@ import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
 import me.rerere.rikkahub.BuildConfig
 import me.rerere.rikkahub.data.datastore.SettingsStore
@@ -74,6 +77,12 @@ fun InnerWorldPage(
         findThemeLabel(settingsStore.settingsFlow.value.displaySetting.discoverTheme)
     }
 
+    // 状态栏高度换算成 WebView CSS px(与设备像素比同刻度,除一次密度即 dp 口径):
+    // 经桥下发 --safe-top,顶栏自己让位,纸色铺满状态栏底,深色主题不出异色横带。
+    // statusBars 是 @Composable 属性,必须在组合期直读(不能裹进 remember)
+    val density = LocalDensity.current
+    val safeTopCss = WindowInsets.statusBars.getTop(density) / density.density
+
     val bridge = remember(assistantId) {
         InnerWorldJsBridge(
             assistantId = assistantId,
@@ -81,6 +90,7 @@ fun InnerWorldPage(
             assistantName = assistant.name.ifEmpty { "TA" },
             userAlias = userAlias,
             themeLabel = themeLabel,
+            safeTopCss = safeTopCss,
             recorder = recorder,
             vitalsRecorder = vitalsRecorder,
             vitalsDAO = vitalsDAO,

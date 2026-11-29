@@ -41,6 +41,7 @@ class InnerWorldJsBridge(
     private val assistantName: String,
     private val userAlias: String,
     private val themeLabel: String, // discoverTheme id → 中文 label(与页面八套色键一致)
+    private val safeTopCss: Float = 0f, // 状态栏高度(换算成 WebView CSS px),页面顶栏据此让位
     private val recorder: InnerWorldRecorder,
     private val vitalsRecorder: VitalsRecorder,
     private val vitalsDAO: VitalsDAO,
@@ -170,8 +171,11 @@ class InnerWorldJsBridge(
                 DreamDTO(at = recorder.formatMarkTime(it.createdAt), text = it.text)
             },
             say = topSayWords(),
-            planeWords = marks.take(8).map { PlaneWordDTO(w = it.word, v = it.v, a = it.a, t = it.at, cause = it.why) },
+            // 星云词只收真情绪词:「⚠️本轮没收到自评」这类观测噪音不进(与 VitalsPage 同口径)
+            planeWords = marks.filter { !it.word.startsWith("⚠️") }.take(8)
+                .map { PlaneWordDTO(w = it.word, v = it.v, a = it.a, t = it.at, cause = it.why) },
             trail = trailPoints(),
+            safeTop = safeTopCss,
         )
     }
 
@@ -201,12 +205,25 @@ class InnerWorldJsBridge(
             "因为", "所以", "但是", "如果", "现在", "时候", "知道", "觉得", "已经", "这么",
             "那么", "一下", "一些", "有点", "真的", "可能", "不过", "还是", "一个", "一样",
             "怎么", "这样", "那样", "然后", "应该", "需要", "不用", "不是", "会说", "说说",
+            "今天", "明天", "昨天", "晚上", "早上", "下午", "上午", "总是", "其实", "感觉",
+        )
+        // 白名单:含虚词字但本身就是甜词/高频实词的组合,优先放行(不然会被下面的单字表误杀)
+        val keep = setOf("想你", "想我", "想念", "一直", "一起", "好梦", "陪我", "陪你", "等你", "抱抱", "晚安", "聊天", "心动")
+        // 单字虚词:二元组任一字命中即丢弃(挡「了X/X的/在你/一会儿」这类跨词碎片);
+        // 刻意不含 想/一/好/和/对/跟——会误杀 想你/一直/好梦/和你 这类词,已并入白名单口径
+        val stopChars = setOf(
+            '的', '了', '在', '是', '我', '你', '他', '她', '它', '吗', '呢', '吧', '啊',
+            '呀', '哦', '嗯', '哈', '不', '有', '个', '人', '这', '那', '就', '也',
+            '都', '还', '很', '会', '能', '说', '到', '为', '把', '让', '被', '从', '而',
+            '于', '上', '下', '里', '外', '去', '过', '太', '才', '只', '更', '别', '再',
+            '又', '要', '真', '儿', '们', '地', '得',
         )
         val counts = HashMap<String, Int>()
         for (token in cleaned.split(" ").filter { it.length >= 2 }) {
             for (i in 0..token.length - 2) {
                 val bg = token.substring(i, i + 2)
                 if (bg in stop) continue
+                if (bg !in keep && (bg[0] in stopChars || bg[1] in stopChars)) continue
                 counts[bg] = (counts[bg] ?: 0) + 1
             }
         }

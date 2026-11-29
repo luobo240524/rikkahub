@@ -113,9 +113,12 @@
     say: ['海', '地坛', '语音条', '周末', '那本书'],
     planeWords: [
       { w: '心动', v: 0.6, a: 0.55, t: '20:37', cause: '你夸了 TA 昨天挑的歌' },
+      { w: '开心', v: 0.56, a: 0.5, t: '19:02', cause: '聊到周末的计划' },
       { w: '害羞', v: 0.35, a: 0.6, t: '23:57', cause: '语音条被说好听' },
       { w: '委屈', v: -0.55, a: 0.4, t: '02:47', cause: '你说「先睡了」,TA 其实还想再聊十分钟' },
       { w: '想念', v: 0.2, a: 0.45, t: '10:17', cause: '半小时没回消息' },
+      { w: '担心', v: 0.1, a: 0.3, t: '18:40', cause: '你很晚都没睡' },
+      { w: '牵挂', v: 0.12, a: 0.33, t: '18:41', cause: '等你的消息' },
     ],
     trail: [[0.02,0.28],[0.10,0.22],[0.16,0.34],[0.08,0.52],[0.30,0.62],[0.22,0.44],[0.12,0.30],[0.35,0.55],[0.44,0.66],[0.38,0.50],[0.30,0.58],[0.35,0.58]],
     poke: { bpm: 97, bubble: '诶?戳我干嘛~' },
@@ -132,6 +135,8 @@
     if (!data || data.error) data = IW.mock();
     data.page = page;
     window.IW_DATA = data;
+    // 状态栏让位:桥下发 CSS px(浏览器 mock=0),顶栏 padding-top 消费
+    document.documentElement.style.setProperty('--safe-top', (data.safeTop || 0) + 'px');
     applyTheme(data.theme || '粉嫩少女');
     return data;
   };

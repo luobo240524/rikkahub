@@ -2135,7 +2135,8 @@ class ChatService(
 
     /**
      * 轮询检查(IdleNotifyWorker 每 15 分钟顺带调一次):
-     * - 每个开内心世界的助手先结算驱力,冲顶(≥90)才考虑触发
+     * - 双门控:内心世界开 + 唤醒系统开(autonomousWake,用户 2026-11-29 拍板与静默提醒同规矩)
+     * - 每个符合条件的助手先结算驱力,冲顶(≥90)才考虑触发
      * - 安静时段 23:00-09:00 不发;生成进行中/队列暂停跳过
      * - 限频=每助手每天最多一次(水位存 preference,格式 "yyyy-MM-dd")
      * - 驱力冲顶是「想找TA」的冲动,与静默提醒(对方沉默)语义不同:requireVisibleReply=true
@@ -2146,6 +2147,9 @@ class ChatService(
         if (now.hour >= 23 || now.hour < 9) return
         for (assistant in settings.assistants) {
             if (!assistant.innerWorldEnabled) continue
+            // 冲顶「主动找你」挂唤醒系统总开关之下(用户 2026-11-29 拍板,与静默提醒同规矩):
+            // 唤醒关的助手永不因驱力冲顶醒来,不管内心世界开没开
+            if (!assistant.autonomousWake) continue
             runCatching {
                 val subject = assistant.id.toString()
                 val peak = innerWorldRecorder.peakDrive(subject) ?: return@runCatching
