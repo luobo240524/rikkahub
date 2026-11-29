@@ -1,0 +1,111 @@
+<meta charset="utf-8">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../your-world/assets/fonts/fzfangsong/font.css"><!--inner-world-fonts-injected-->
+<link rel="stylesheet" href="iw.css">
+<script src="iw.js"></script>
+<title>内心世界 · 小屋</title>
+</head>
+<body class="iw3">
+<header class="iw3-topbar">
+  <a class="iw3-iconbtn raise-s" href="cover.html" onclick="IW.back();return false;" aria-label="返回封面">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+  </a>
+  <div class="iw3-title deboss-text" id="iwTitle">TA 的内心世界</div>
+  <div class="iw3-menuwrap">
+    <button type="button" class="iw3-iconbtn raise-s" id="iw3ThemeBtn" aria-label="切换主题" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+    </button>
+    <div class="iw3-menu raise-s" id="iw3ThemeMenu" role="menu" aria-label="主题"></div>
+  </div>
+</header>
+<div class="iw3-sub"><span id="iw3Sub"></span></div>
+
+<div class="iw3-page">
+  <div class="iw3-cards">
+    <a class="iw3-card raise" href="radio.html" onclick="IW.nav('radio');return false;" style="--rot:-0.8deg">
+      <div class="cardhead"><b>心潮 · 调频</b><span class="iw3-listen" id="iwCardListen"><i></i></span></div>
+      <div class="cardbody"><div class="mini-dial well-in" id="iwMiniDial"></div></div>
+      <div class="cardfoot" id="iwCardRadioFoot"></div>
+    </a>
+    <a class="iw3-card raise" href="thoughts.html" onclick="IW.nav('thoughts');return false;" style="--rot:0.6deg">
+      <div class="cardhead"><b>念头</b><span class="badge" id="iwThoughtBadge">新的</span></div>
+      <div class="cardbody"><div class="mini-line" id="iwThoughtLine"></div></div>
+      <div class="cardfoot" id="iwThoughtFoot"></div>
+    </a>
+    <a class="iw3-card raise" href="drives.html" onclick="IW.nav('drives');return false;" style="--rot:0.5deg">
+      <div class="cardhead"><b>驱力 · 键盘</b></div>
+      <div class="cardbody"><div class="minibars" id="iwDriveBars"></div></div>
+      <div class="cardfoot" id="iwDriveFoot"></div>
+    </a>
+    <a class="iw3-card raise" href="dreams.html" onclick="IW.nav('dreams');return false;" style="--rot:-0.5deg">
+      <div class="cardhead"><b>TA 的梦</b><span class="badge" id="iwDreamBadge" style="display:none">新梦</span></div>
+      <div class="cardbody"><div class="dreamfold"></div><div class="mini-line" id="iwDreamLine"></div></div>
+      <div class="cardfoot" id="iwDreamFoot"></div>
+    </a>
+  </div>
+
+  <a class="iw3-longcard raise" href="stars.html" onclick="IW.nav('stars');return false;">
+    <span class="lc-icon well-in">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"/></svg>
+    </span>
+    <span class="lc-body">
+      <b>情绪星图</b>
+      <small>24h 心情轨迹 · 词按 TA 词典的坐标漂着 · 点一个词看起因</small>
+    </span>
+    <span class="mono" style="font-size:11px;color:var(--ink3)">→</span>
+  </a>
+</div>
+<script>
+(() => {
+  IW.initPage('home', { onData: (d) => {
+    document.getElementById('iwTitle').textContent = d.name + ' 的内心世界';
+    const asleep = d.asleep;
+
+    // 心潮小样
+    const dial = document.getElementById('iwMiniDial');
+    dial.innerHTML = d.scale.map((w, i) =>
+      `<span class="w${i === d.at ? ' on' : ''}" style="left:${IW.dialPos(i, d.scale.length)}">${w}</span>`).join('') +
+      `<span class="nd" style="left:${IW.dialPos(d.at, d.scale.length)}"></span>`;
+    const bars = Math.max(1, Math.round(d.intensity * 5));
+    document.getElementById('iwCardRadioFoot').textContent =
+      (asleep ? '睡着了 · 强度·很弱' : (d.mixed ? '矛盾中 · ' : '正在收听 · ') + '强度·' + ['很弱', '偏弱', '一般', '较强', '很强'][bars - 1]) +
+      ' · 想看全的调频盘 →';
+    document.getElementById('iwCardListen').classList.toggle('off', asleep);
+
+    // 念头卡
+    const th = d.thoughts;
+    document.getElementById('iwThoughtLine').textContent = th.thought ? '「' + th.thought + '」' : '此刻心里很安静。';
+    document.getElementById('iwThoughtFoot').textContent = th.unread > 0
+      ? '刚冒出来 · 还有 ' + th.unread + ' 条新的'
+      : '刚冒出来 · 都看过了';
+    const badge = document.getElementById('iwThoughtBadge');
+    if (th.unread > 0) { badge.style.display = ''; badge.textContent = th.unread + ' 条新的'; }
+    else badge.style.display = 'none';
+
+    // 驱力 top3
+    const top3 = d.drives.slice(0, 3);
+    document.getElementById('iwDriveBars').innerHTML = top3.map((x) =>
+      `<div class="r"><b>${x.label}</b><span class="bar"><i style="width:${Math.round(x.value * 100)}%"></i></span><span class="mono">${Math.round(x.value * 100)}${x.trend > 0 ? '↑' : x.trend < 0 ? '↓' : ''}</span></div>`).join('');
+    document.getElementById('iwDriveFoot').textContent =
+      '11 股劲儿 · 最强的是「' + d.drives[0].label + '」· 按键看它 →';
+
+    // 梦卡(今天有新梦才亮角标)
+    const dm = d.dreams[0];
+    if (dm) {
+      document.getElementById('iwDreamLine').textContent = dm.text;
+      document.getElementById('iwDreamFoot').textContent = dm.at + ' 醒来记下的 · 点开折纸 →';
+      const isToday = dm.at.indexOf('昨天') === -1 && dm.at.indexOf('前天') === -1 && dm.at.indexOf('/') === -1;
+      document.getElementById('iwDreamBadge').style.display = isToday ? '' : 'none';
+    } else {
+      document.getElementById('iwDreamLine').textContent = '还没有梦——TA 睡着的时候才会做梦。';
+      document.getElementById('iwDreamFoot').textContent = '睡一觉再来看 →';
+    }
+  }});
+})();
+</script>
+</body>
+</html>

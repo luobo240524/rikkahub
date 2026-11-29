@@ -1,0 +1,75 @@
+<meta charset="utf-8">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../your-world/assets/fonts/fzfangsong/font.css"><!--inner-world-fonts-injected-->
+<link rel="stylesheet" href="iw.css">
+<script src="iw.js"></script>
+<title>内心世界 · 念头</title>
+</head>
+<body class="iw3">
+<header class="iw3-topbar">
+  <a class="iw3-iconbtn raise-s" href="home.html" onclick="IW.back();return false;" aria-label="返回小屋">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+  </a>
+  <div class="iw3-title deboss-text">TA 此刻在想</div>
+  <div class="iw3-menuwrap">
+    <button type="button" class="iw3-iconbtn raise-s" id="iw3ThemeBtn" aria-label="切换主题" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+    </button>
+    <div class="iw3-menu raise-s" id="iw3ThemeMenu" role="menu" aria-label="主题"></div>
+  </div>
+</header>
+<div class="iw3-sub"><span id="iw3Sub"></span></div>
+
+<div class="iw3-page">
+  <section class="iw3-sec">
+    <div class="iw3-lbl"><span>压进纸里的此刻</span><small id="iwThinkMeta"></small></div>
+    <div class="iw3-think raise-s" id="iwThink"></div>
+    <div class="iw3-slip" id="iwSlip" style="display:none"><small>冒出来的念头</small><span id="iwSlipTxt"></span></div>
+  </section>
+
+  <section class="iw3-sec">
+    <div class="iw3-lbl"><span>念头墙 · 最近</span><small id="iwWallMeta"></small></div>
+    <div class="iw3-notes" id="iwNotes"></div>
+    <div class="iw3-dreamhint" id="iwWallEmpty" style="display:none">TA 还没留过念头——聊几轮,心里话会一句句落在这里。</div>
+  </section>
+</div>
+<script>
+(() => {
+  IW.initPage('thoughts', { onData: (d) => {
+    const th = d.thoughts;
+    const lines = th.lines.length ? th.lines : ['此刻心里很安静。'];
+    const dur = 0.6 * (lines.length + 1);
+    const think = document.getElementById('iwThink');
+    think.innerHTML =
+      lines.map((l, i) => `<span class="ln" style="animation-delay:${((i + 1) * dur / (lines.length + 1)).toFixed(2)}s">${l}</span>`).join('') +
+      '<span class="iw3-roller" aria-hidden="true"></span>';
+    think.style.setProperty('--dur', dur + 's');
+    document.getElementById('iwThinkMeta').textContent = d.asleep ? '睡着 · 梦话不外传' : '此刻 · 共 ' + lines.length + ' 行';
+    const slip = document.getElementById('iwSlip');
+    if (th.thought) { slip.style.display = ''; document.getElementById('iwSlipTxt').textContent = th.thought; }
+    else { slip.style.display = 'none'; }
+
+    document.getElementById('iwWallMeta').textContent = '最近留了 ' + th.count + ' 句给自己';
+    const notesEl = document.getElementById('iwNotes');
+    if (th.wall.length === 0) {
+      document.getElementById('iwWallEmpty').style.display = '';
+    } else {
+      th.wall.forEach((v, i) => {
+        const note = document.createElement('div');
+        note.className = 'iw3-note';
+        note.style.setProperty('--rot', ((i % 3) - 1) * 0.8 + 'deg');
+        note.innerHTML = `<div class="iw3-note-text">「${v.text}」</div><div class="iw3-note-meta">${v.t}</div>`;
+        notesEl.appendChild(note);
+      });
+    }
+    // 打开念头页 = 全部已读(角标清零;浏览器直开无桥自动跳过)
+    try { if (window.AndroidInner) window.AndroidInner.markThoughtsRead(); } catch (e) {}
+  }});
+})();
+</script>
+</body>
+</html>

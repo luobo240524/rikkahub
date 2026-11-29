@@ -1,0 +1,98 @@
+<meta charset="utf-8">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../your-world/assets/fonts/fzfangsong/font.css"><!--inner-world-fonts-injected-->
+<link rel="stylesheet" href="iw.css">
+<script src="iw.js"></script>
+<title>内心世界 · 驱力键盘</title>
+</head>
+<body class="iw3">
+<header class="iw3-topbar">
+  <a class="iw3-iconbtn raise-s" href="home.html" onclick="IW.back();return false;" aria-label="返回小屋">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+  </a>
+  <div class="iw3-title deboss-text">驱力 · 键盘</div>
+  <div class="iw3-menuwrap">
+    <button type="button" class="iw3-iconbtn raise-s" id="iw3ThemeBtn" aria-label="切换主题" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+    </button>
+    <div class="iw3-menu raise-s" id="iw3ThemeMenu" role="menu" aria-label="主题"></div>
+  </div>
+</header>
+<div class="iw3-sub"><span id="iw3Sub"></span></div>
+
+<div class="iw3-page">
+  <section class="iw3-sec">
+    <div class="iw3-lbl"><span>TA 身上的 11 股劲儿</span><small>越强的键越高 · 按一下看它</small></div>
+    <div class="iw3-kbwrap"><div class="iw3-kb"><div class="iw3-kbgrid" id="iwKeys"></div></div></div>
+    <div class="iw3-drivecard raise-s" id="iwDriveCard"></div>
+  </section>
+
+  <section class="iw3-sec">
+    <div class="iw3-lbl"><span>此刻排行</span><small>按强弱排 · 数字是劲儿的大小</small></div>
+    <div class="iw3-rank raise-s" id="iwRank"></div>
+  </section>
+</div>
+<script>
+(() => {
+  let DATA = null;
+  let selKey = null;
+
+  function arrowOf(d) { return d.trend > 0 ? '↑' : d.trend < 0 ? '↓' : '·'; }
+
+  function paintKeys() {
+    let col = 0;
+    document.getElementById('iwKeys').innerHTML = DATA.drives.map((d, i) => {
+      const wide = i === 0;
+      const row = Math.floor(col / 4);
+      col += wide ? 2 : 1;
+      const h = Math.round(4 + d.value * 22);
+      const on = d.key === selKey;
+      return `<button type="button" class="iw3-key${wide ? ' wide' : ''}${on ? ' on' : ''}${d.value < 0.1 ? ' low' : ''}"
+        data-key="${d.key}" aria-pressed="${on}" aria-label="${d.label} ${Math.round(d.value * 100)}"
+        style="z-index:${row + 1}">
+        <span class="stem" aria-hidden="true"></span>
+        <span class="pop" aria-hidden="true"><b>${d.label}</b><span class="mono">${Math.round(d.value * 100)} ${arrowOf(d)}</span></span>
+        <span class="body"><span class="cap"><b class="${d.label.length > 2 ? 'long' : ''}">${d.label}</b><span class="mono">${Math.round(d.value * 100)}</span></span>
+        <span class="skirt" style="height:${on ? 3 : h}px;box-shadow:0 ${(2 + h / 4).toFixed(1)}px ${(3 + h / 3).toFixed(1)}px rgba(var(--sh),${(0.18 + d.value * 0.14).toFixed(2)})"></span></span>
+      </button>`;
+    }).join('');
+  }
+
+  function paintDriveCard() {
+    const d = DATA.drives.find((x) => x.key === selKey);
+    if (!d) return;
+    document.getElementById('iwDriveCard').innerHTML = `
+      <div class="h"><b>${d.label}</b><span class="mono">${Math.round(d.value * 100)} ${arrowOf(d)}</span><small>按下的这个键</small></div>
+      <p>${d.note}</p>
+      <div class="iw3-volt" style="margin-top:2px">${d.value >= 0.9 && (d.key === 'miss' || d.key === 'favor' || d.key === 'care') ? '这股劲儿已经攒到顶了——TA 快忍不住要来找你了。' : '随时间会自己涨,见了面就会松一些。'}</div>`;
+  }
+
+  function paintRank() {
+    const sorted = DATA.drives.slice().sort((x, y) => y.value - x.value);
+    document.getElementById('iwRank').innerHTML = sorted.map((d, i) =>
+      `<div class="iw3-rankrow"><b>${d.label}</b>
+        <span class="bar"><i style="width:${Math.round(d.value * 100)}%;animation-delay:${i * 40}ms"></i></span>
+        <span class="mono">${Math.round(d.value * 100)}</span></div>`).join('');
+  }
+
+  document.getElementById('iwKeys').addEventListener('click', (e) => {
+    const k = e.target.closest('[data-key]');
+    if (!k || k.dataset.key === selKey) return;
+    selKey = k.dataset.key;
+    paintKeys(); paintDriveCard();
+    if (navigator.vibrate) navigator.vibrate(8);
+  });
+
+  IW.initPage('drives', { onData: (d) => {
+    DATA = d;
+    selKey = (DATA.top && DATA.top.key) || DATA.drives[0].key;
+    paintKeys(); paintDriveCard(); paintRank();
+  }});
+})();
+</script>
+</body>
+</html>

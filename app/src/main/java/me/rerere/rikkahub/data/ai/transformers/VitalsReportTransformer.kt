@@ -113,6 +113,7 @@ object VitalsReportTransformer : OutputMessageTransformer, KoinComponent {
                         userAlias = ctx.assistant.userNickname?.takeIf { it.isNotBlank() } ?: "TA",
                         userText = userText,
                         replyText = replyText,
+                        innerWorldEnabled = ctx.assistant.innerWorldEnabled,
                     )
                 }
             }

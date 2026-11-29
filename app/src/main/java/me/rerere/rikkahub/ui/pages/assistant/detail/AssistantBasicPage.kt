@@ -371,6 +371,22 @@ internal fun AssistantBasicContent(
 
             FormItem(
                 modifier = Modifier.padding(8.dp),
+                label = { Text("内心世界") },
+                description = {
+                    Text("心潮:11 股驱力随时间与聊天真实涨落,心声/念头/梦落库,TA 每轮感知自己的心事;驱力冲顶时 TA 可能主动来找你(一天最多一次)。发现页与顶栏下拉出现入口(默认开)")
+                },
+                tail = {
+                    Switch(
+                        checked = assistant.innerWorldEnabled,
+                        onCheckedChange = { onUpdate(assistant.copy(innerWorldEnabled = it)) }
+                    )
+                }
+            )
+
+            HorizontalDivider()
+
+            FormItem(
+                modifier = Modifier.padding(8.dp),
                 label = { Text("语音服务") },
                 description = {
                     Text("该助手的语音总开关(默认关):消息上的小喇叭朗读、语音条、语音通话都以它为准。关闭时喇叭图标直接隐藏,防止误点产生 TTS 花费")

@@ -111,6 +111,7 @@ import me.rerere.rikkahub.ui.pages.vitals.VitalsPage
 import me.rerere.rikkahub.ui.pages.music.MusicPage
 import me.rerere.rikkahub.ui.pages.read.ReadTogetherPage
 import me.rerere.rikkahub.ui.pages.world.WorldPage
+import me.rerere.rikkahub.ui.pages.innerworld.InnerWorldPage
 import me.rerere.rikkahub.ui.pages.call.VoiceCallPage
 import me.rerere.rikkahub.ui.pages.memory.MemoryFilePage
 import me.rerere.rikkahub.ui.pages.imggen.ImageGenPage
@@ -639,6 +640,10 @@ class RouteActivity : ComponentActivity() {
                                 WorldPage(initialPage = key.page, initialLetterId = key.letterId, assistantIdOverride = key.assistantId)
                             }
 
+                            entry<Screen.InnerWorld> { key ->
+                                InnerWorldPage(initialPage = key.page, assistantIdOverride = key.assistantId)
+                            }
+
                             entry<Screen.VoiceCall> { key ->
                                 VoiceCallPage(assistantId = key.assistantId, incoming = key.incoming)
                             }
@@ -889,6 +894,13 @@ sealed interface Screen : NavKey {
         val page: String = "cover",
         val assistantId: String? = null,
         val letterId: Long = 0L,
+    ) : Screen
+
+    /** 「内心世界」:心潮调频/念头/驱力键盘/梦/情绪星图,WebView 本地闭环(每助手独立,r378) */
+    @Serializable
+    data class InnerWorld(
+        val page: String = "cover",
+        val assistantId: String? = null,
     ) : Screen
 
     /** 语音通话页:assistantId=null = 当前助手;侧边栏拨打面板传指定助手(仅列已开启通话的);incoming=TA打来的来电接听 */

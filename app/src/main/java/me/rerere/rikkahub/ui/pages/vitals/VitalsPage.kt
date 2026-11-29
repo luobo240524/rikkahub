@@ -52,6 +52,7 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
 import me.rerere.hugeicons.stroke.Favourite
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.vitals.VitalsEngine
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.pages.discover.DiscoverThemeMenuButton
@@ -380,11 +381,18 @@ fun VitalsMiniBadge() {
     val vm: VitalsVM = koinViewModel()
     val ui by vm.state.collectAsStateWithLifecycle()
     val snap = ui.snapshot ?: return
+    // 内心世界总开关开启时角标直达内心世界(信息更全),否则退回生命体征页
+    val settingsStore = org.koin.compose.koinInject<me.rerere.rikkahub.data.datastore.SettingsStore>()
+    val innerWorldEnabled = settingsStore.settingsFlow.value.getCurrentAssistant().innerWorldEnabled
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-            .clickable { navController.navigate(Screen.Vitals) }
+            .clickable {
+                navController.navigate(
+                    if (innerWorldEnabled) Screen.InnerWorld() else Screen.Vitals
+                )
+            }
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
