@@ -162,8 +162,8 @@ class InnerWorldJsBridge(
                 lines = lines,
                 thought = thought,
                 unread = snap.unread,
-                count = thoughts.size,
-                wall = thoughts.take(6).map {
+                count = snap.thoughtTotal, // 库内真实总数(不再被快照截断)
+                wall = thoughts.map { // 全量下发,墙在页面侧按 6 条一页翻
                     WallNoteDTO(text = it.text, t = recorder.formatMarkTime(it.createdAt))
                 },
             ),

@@ -114,6 +114,8 @@ object VitalsReportTransformer : OutputMessageTransformer, KoinComponent {
                         userText = userText,
                         replyText = replyText,
                         innerWorldEnabled = ctx.assistant.innerWorldEnabled,
+                        conversationId = ctx.conversationId,
+                        replyId = last?.id,
                     )
                 }
             }

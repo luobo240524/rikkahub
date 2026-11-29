@@ -34,6 +34,7 @@
   <section class="iw3-sec">
     <div class="iw3-lbl"><span>念头墙 · 最近</span><small id="iwWallMeta"></small></div>
     <div class="iw3-notes" id="iwNotes"></div>
+    <button type="button" class="iw3-morebtn" id="iwMore" style="display:none"></button>
     <div class="iw3-dreamhint" id="iwWallEmpty" style="display:none">TA 还没留过念头——聊几轮,心里话会一句句落在这里。</div>
   </section>
 </div>
@@ -53,18 +54,30 @@
     if (th.thought) { slip.style.display = ''; document.getElementById('iwSlipTxt').textContent = th.thought; }
     else { slip.style.display = 'none'; }
 
-    document.getElementById('iwWallMeta').textContent = '最近留了 ' + th.count + ' 句给自己';
+    document.getElementById('iwWallMeta').textContent = '留了 ' + th.count + ' 句给自己';
     const notesEl = document.getElementById('iwNotes');
-    if (th.wall.length === 0) {
-      document.getElementById('iwWallEmpty').style.display = '';
-    } else {
-      th.wall.forEach((v, i) => {
+    const moreBtn = document.getElementById('iwMore');
+    const PAGE = 6;
+    let shown = 0;
+    const renderNext = () => {
+      th.wall.slice(shown, shown + PAGE).forEach((v, i) => {
         const note = document.createElement('div');
         note.className = 'iw3-note';
-        note.style.setProperty('--rot', ((i % 3) - 1) * 0.8 + 'deg');
+        note.style.setProperty('--rot', (((shown + i) % 3) - 1) * 0.8 + 'deg');
         note.innerHTML = `<div class="iw3-note-text">「${v.text}」</div><div class="iw3-note-meta">${v.t}</div>`;
         notesEl.appendChild(note);
       });
+      shown = Math.min(shown + PAGE, th.wall.length);
+      const left = th.wall.length - shown;
+      moreBtn.style.display = left > 0 ? '' : 'none';
+      moreBtn.textContent = '还有 ' + left + ' 条 · 再翻一页';
+    };
+    if (th.wall.length === 0) {
+      document.getElementById('iwWallEmpty').style.display = '';
+      moreBtn.style.display = 'none';
+    } else {
+      renderNext();
+      moreBtn.addEventListener('click', renderNext);
     }
     // 打开念头页 = 全部已读(角标清零;浏览器直开无桥自动跳过)
     try { if (window.AndroidInner) window.AndroidInner.markThoughtsRead(); } catch (e) {}

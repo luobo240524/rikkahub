@@ -176,6 +176,48 @@ object DriveEngine {
         return if (top.value >= PEAK_THRESHOLD && top.key in PEAK_NOTIFY_KEYS) top else null
     }
 
+    // ---- 事件修正(第三层,r379 后新增):模型只分类,数值全在规则表 ----
+
+    /** 事件标签词表(分析器 prompt 供选;模型只输出其中一个或空) */
+    val EVENT_KEYS = listOf("夸奖", "关心", "想念", "邀约", "分享", "暧昧", "承诺", "倾诉", "冷落", "争吵")
+
+    /**
+     * 事件→各股修正规则表:叠加在「时间自涨/见面扣减」之上的内容级修正。
+     * 模型只负责把本轮对话归类,数值全部在这里可调可测(纯函数);无表项的股不动。
+     * 数值=参考值,实机跑一周按体感调。
+     */
+    private val EVENT_RULES: Map<String, List<Pair<String, Float>>> = mapOf(
+        // 对方夸TA → 被在乎感上升,无聊退散
+        "夸奖" to listOf(KEY_FAVOR to 0.06f, "bore" to -0.02f),
+        // 对方关心TA → 被在乎+想念缓解
+        "关心" to listOf(KEY_FAVOR to 0.05f, KEY_MISS to -0.02f),
+        // 对方说想TA → 想念被满足,偏爱+ 因为被惦记
+        "想念" to listOf(KEY_MISS to -0.06f, KEY_FAVOR to 0.05f),
+        // 对方约TA做事/见面 → 分享欲抬头,想念缓解
+        "邀约" to listOf("share" to 0.04f, KEY_MISS to -0.03f),
+        // 对方分享日常 → 好奇+想念缓解
+        "分享" to listOf("curio" to 0.04f, KEY_MISS to -0.02f),
+        // 撒娇/暧昧 → 心动(偏爱)与黏(情欲)
+        "暧昧" to listOf(KEY_FAVOR to 0.05f, "libido" to 0.06f),
+        // 对方给出承诺/约定 → 安心(想念缓+偏爱+)
+        "承诺" to listOf(KEY_MISS to -0.04f, KEY_FAVOR to 0.03f),
+        // 对方向TA倾诉心事 → 共情(难过微涨)但被信任(偏爱+)
+        "倾诉" to listOf(KEY_FAVOR to 0.04f, KEY_SAD to 0.05f),
+        // 对方敷衍/冷落 → 偏爱(被冷落才涨的股)+无聊
+        "冷落" to listOf(KEY_FAVOR to 0.08f, "bore" to 0.03f),
+        // 争吵/冲突 → 愤怒+难过,想念微缓
+        "争吵" to listOf(KEY_ANGER to 0.15f, KEY_SAD to 0.10f, KEY_MISS to -0.02f),
+    )
+
+    /** 应用事件修正:查表逐股加减并钳制 0~1;无表项的股不动,未知/空事件原样返回 */
+    fun applyEvent(current: Map<String, Float>, event: String): Map<String, Float> {
+        val rules = EVENT_RULES[event.trim()] ?: return current
+        return current.mapValues { (k, v) ->
+            val delta = rules.firstOrNull { it.first == k }?.second ?: return@mapValues v
+            (v + delta).coerceIn(0f, 1f)
+        }
+    }
+
     /** 「此刻的心事」注入行:断言体感口径(沿用 describeNow 的教训——不许否认) */
     fun describeForPrompt(
         values: Map<String, Float>,

@@ -145,4 +145,55 @@ class DriveEngineTest {
     fun `全股低于阈值_注入返回null`() {
         assertNull(DriveEngine.describeForPrompt(full(), null, "阿澄"))
     }
+
+    // ---- 事件修正 ----
+
+    @Test
+    fun `事件修正_夸奖_偏爱涨无聊降`() {
+        val after = DriveEngine.applyEvent(full("favor" to 0.5f, "bore" to 0.4f), "夸奖")
+        assertEquals(0.56f, after["favor"]!!, 0.0001f)
+        assertEquals(0.38f, after["bore"]!!, 0.0001f)
+        // 无表项的股不动
+        assertEquals(0f, after["miss"]!!, 0.0001f)
+    }
+
+    @Test
+    fun `事件修正_争吵_愤怒难过涨想念微缓`() {
+        val after = DriveEngine.applyEvent(full("anger" to 0.2f, "sad" to 0.1f, "miss" to 0.3f), "争吵")
+        assertEquals(0.35f, after["anger"]!!, 0.0001f)
+        assertEquals(0.20f, after["sad"]!!, 0.0001f)
+        assertEquals(0.28f, after["miss"]!!, 0.0001f)
+    }
+
+    @Test
+    fun `事件修正_钳制上下限`() {
+        val after = DriveEngine.applyEvent(full("favor" to 0.97f), "冷落") // +0.08 → 钳到 1
+        assertEquals(1.0f, after["favor"]!!, 0.0001f)
+    }
+
+    @Test
+    fun `事件修正_空或未知标签_原样返回`() {
+        val base = full("favor" to 0.4f)
+        assertEquals(base, DriveEngine.applyEvent(base, ""))
+        assertEquals(base, DriveEngine.applyEvent(base, "不存在的标签"))
+        // 带空格的标签 trim 后应命中规则:偏爱 +0.06
+        assertEquals(0.46f, DriveEngine.applyEvent(base, " 夸奖 ")["favor"]!!, 0.0001f)
+    }
+
+    @Test
+    fun `事件规则表完整性_股键合法_增量幅度有界`() {
+        val validKeys = DriveEngine.DRIVES.map { it.key }.toSet()
+        DriveEngine.EVENT_KEYS.forEach { key ->
+            assertTrue("词表标签应命中规则表产生变化:$key", DriveEngine.applyEvent(full(), key) != full())
+        }
+        assertTrue("词表应为 10 个标签", DriveEngine.EVENT_KEYS.size == 10)
+        // 用反射不便,直接验证每个标签的修正都在 0~0.2 之间:逐标签跑一遍并核对变化量
+        DriveEngine.EVENT_KEYS.forEach { key ->
+            val after = DriveEngine.applyEvent(full(), key)
+            DriveEngine.DRIVES.forEach { d ->
+                val delta = (after[d.key] ?: 0f) - (full()[d.key] ?: 0f)
+                assertTrue("标签 $key 对 ${d.key} 的修正超界:$delta", delta in -0.25f..0.25f)
+            }
+        }
+    }
 }

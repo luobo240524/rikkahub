@@ -252,6 +252,13 @@ fun ChatMessage(
                     onClickCitation = {}
                 )
             }
+
+            // 内心世界心声(r379+):折叠角标,点开看一句第一人称心里话。
+            // 注解只在内心世界开启的助手上由分析器写入,历史消息没有就自然不显示
+            if (message.role == MessageRole.ASSISTANT) {
+                message.annotations.firstOrNull { it is UIMessageAnnotation.InnerVoice }
+                    ?.let { found -> InnerVoiceChip((found as UIMessageAnnotation.InnerVoice).text) }
+            }
         }
 
         val showActions = when {
@@ -1008,6 +1015,8 @@ private fun MessagePartsBlock(
                                         )
                                     }
                                 }
+                                // 心声注解不进引用列表(气泡下方有自己的折叠角标)
+                                else -> Unit
                             }
                         }
                     }
@@ -1226,4 +1235,42 @@ private fun androidx.compose.foundation.layout.BoxScope.BubbleSticker(cfg: Bubbl
             }
             .offset(x = dx, y = dy),
     )
+}
+
+/**
+ * 心声折叠角标(r379+):助手气泡下方一行安静的小字,点开看第一人称心里话。
+ * 数据来自消息注解 UIMessageAnnotation.InnerVoice(内心世界开启的助手,分析器异步写回)。
+ */
+@Composable
+private fun InnerVoiceChip(text: String) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp, bottom = 2.dp),
+        // 心声只挂在助手消息上(调用点已过滤 role),与助手内容同向(Start)对齐
+        horizontalAlignment = Alignment.Start,
+    ) {
+        Text(
+            text = if (expanded) "✧ 收起心声" else "✧ 心声",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+        if (expanded) {
+            Text(
+                text = "「${text}」",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+    }
 }

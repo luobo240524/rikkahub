@@ -42,6 +42,7 @@ import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessageAnnotation
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.canResumeToolExecution
 import me.rerere.ai.ui.finishPendingTools
@@ -2470,6 +2471,35 @@ class ChatService(
     fun updateConversationState(conversationId: Uuid, update: (Conversation) -> Conversation) {
         val current = getConversationFlow(conversationId).value
         updateConversation(conversationId, update(current))
+    }
+
+    /**
+     * 心声注解写回(r379+,分析器异步产出 iv 后调):给该轮助手回复挂 InnerVoice 注解,
+     * 聊天界面气泡下据此渲染折叠角标。约束:
+     * - 下一轮生成已在跑时跳过(整会话 read-modify-write 会覆盖流式内容,心声晚一轮没就没了,无所谓);
+     * - 会话未加载/消息已不在(切换分支/删除)时静默跳过;已挂过不重复挂。
+     */
+    suspend fun attachInnerVoice(conversationId: Uuid, messageId: Uuid, text: String) {
+        if (text.isBlank()) return
+        runCatching {
+            val session = sessionManager.get(conversationId) ?: return
+            if (session.getJob()?.isActive == true) return
+            val current = session.state.value
+            if (current.messageNodes.none { it.currentMessage.id == messageId }) return
+            val updated = current.copy(
+                messageNodes = current.messageNodes.map { node ->
+                    if (node.currentMessage.id != messageId) node
+                    else node.copy(
+                        messages = node.messages.map { m ->
+                            if (m.id != messageId || m.annotations.any { it is UIMessageAnnotation.InnerVoice }) m
+                            else m.copy(annotations = m.annotations + UIMessageAnnotation.InnerVoice(text.trim().take(40)))
+                        }
+                    )
+                }
+            )
+            updateConversation(conversationId, updated)
+            saveConversation(conversationId, updated)
+        }
     }
 
     private suspend fun updateConversationMetadata(

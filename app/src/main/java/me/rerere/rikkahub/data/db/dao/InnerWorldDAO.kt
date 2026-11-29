@@ -39,6 +39,9 @@ interface InnerWorldDAO {
     @Query("SELECT COUNT(*) FROM inner_thoughts WHERE subject = :subject AND read = 0")
     suspend fun unreadThoughtCount(subject: String): Int
 
+    @Query("SELECT COUNT(*) FROM inner_thoughts WHERE subject = :subject")
+    suspend fun countThoughts(subject: String): Int
+
     @Query("UPDATE inner_thoughts SET read = 1 WHERE subject = :subject")
     suspend fun markAllThoughtsRead(subject: String)
 

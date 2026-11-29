@@ -8,6 +8,7 @@ import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.vitals.VitalsTagParser
+import org.koin.core.context.GlobalContext
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.uuid.Uuid
 
@@ -39,6 +40,8 @@ class VitalsFallbackAnalyzer(
         userText: String,
         replyText: String,
         innerWorldEnabled: Boolean = false,
+        conversationId: Uuid? = null, // 心声注解写回用;null=旧调用方/无法定位消息,只落念头池
+        replyId: Uuid? = null,
     ) {
         appScope.launch {
             runCatching {
@@ -56,9 +59,10 @@ class VitalsFallbackAnalyzer(
                 val prompt = buildString {
                     append("你是情绪分析器。根据下面的对话记录,判断${name}此刻真实的内在状态。")
                     append("只输出一行JSON,不要输出任何其他文字,格式:")
-                    append("{\"v\":效价-1到1,\"a\":唤醒0到1,\"emo\":\"一两个词的情绪\",\"cause\":\"起因一句话\",\"w\":强度0到1,\"neg\":false,\"iv\":\"一句第一人称心声不超过20字\",\"th\":\"一个此刻冒出来的具体念头不超过30字\"}")
+                    append("{\"v\":效价-1到1,\"a\":唤醒0到1,\"emo\":\"一两个词的情绪\",\"cause\":\"起因一句话\",\"w\":强度0到1,\"neg\":false,\"iv\":\"一句第一人称心声不超过20字\",\"th\":\"一个此刻冒出来的具体念头不超过30字\",\"ev\":\"事件标签\"}")
                     append("。如实评估不表演:普通闲聊 v 接近 0、a 较低;被夸/被关心/兴奋才明显非零;被冷落/难过/委屈为负。")
                     append("iv 用${name}自己的口吻写内心独白,th 写一个具体的、和对话有关的念头;不想写就留空字符串。")
+                    append("ev 从这十个里选一个最贴近本轮对话的:夸奖/关心/想念/邀约/分享/暧昧/承诺/倾诉/冷落/争吵;都不贴就留空字符串。")
                     append("\n【${userAlias}的消息】")
                     append(userText.trim().take(USER_MAX))
                     append("\n【${name}的回复】")
@@ -85,9 +89,17 @@ class VitalsFallbackAnalyzer(
                     intensity = parsed.w,
                     negated = parsed.neg,
                 )
-                // 内心世界:心声/念头落念头池(iv/th 是同一次请求的副产物,零额外开销)
+                // 内心世界:心声/念头落念头池 + 事件修正驱力(iv/th/ev 都是同一次请求的副产物,零额外开销)
                 if (innerWorldEnabled) {
                     innerWorldRecorder.onInnerVoice(subject, parsed.iv, parsed.th)
+                    innerWorldRecorder.onDriveEvent(subject, parsed.ev)
+                    // 心声写回该轮助手消息(气泡下折叠角标);会话/消息定位不到就跳过,不影响念头池
+                    if (!parsed.iv.isBlank() && conversationId != null && replyId != null) {
+                        runCatching {
+                            GlobalContext.get().get<ChatService>()
+                                .attachInnerVoice(conversationId, replyId, parsed.iv)
+                        }
+                    }
                 }
             }
         }

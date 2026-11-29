@@ -138,6 +138,37 @@ class InnerWorldRecorder(
         }
     }
 
+    /**
+     * 事件修正(第三层,叠加在时间自涨/见面扣减之上):分析器同请求产出的事件标签,
+     * 查 DriveEngine.EVENT_RULES 逐股修正——模型只分类,数值全在规则表(纯函数可测可调)。
+     * 与 onInnerVoice 同规矩:fire-and-forget + runCatching,绝不影响聊天主链路;空/未知标签不动。
+     */
+    fun onDriveEvent(subject: String, event: String) {
+        if (event.isBlank()) return
+        appScope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val rows = innerWorldDAO.getDrives(subject)
+                val current = if (rows.isEmpty()) {
+                    ensureRows(subject, now).associate { it.key to it.value }
+                } else {
+                    rows.associate { it.key to it.value }
+                }
+                val updatedAt = rows.minOfOrNull { it.updatedAt } ?: now
+                val vitals = vitalsDAO.getState(subject)
+                val settled = DriveEngine.settle(
+                    current = current,
+                    nowMs = now,
+                    updatedAtMs = updatedAt,
+                    valence = vitals?.valence ?: 0f,
+                    lastInteractionAtMs = vitals?.updatedAt,
+                )
+                val after = DriveEngine.applyEvent(settled, event)
+                writeBack(subject, settled, after, now)
+            }
+        }
+    }
+
     /** 注入用「此刻的心事」:先结算再拼断言体感文案 */
     suspend fun drivePrompt(subject: String, userAlias: String): String? = runCatching {
         val values = settleOnRead(subject)
@@ -196,6 +227,7 @@ class InnerWorldRecorder(
         val confidence: Float,
         val moodBase: Float,
         val thoughts: List<InnerThoughtEntity>,
+        val thoughtTotal: Int, // 库内真实总数(墙可分页看全部,count 用它,不再被快照截断)
         val unread: Int,
         val dreams: List<InnerDreamEntity>,
         val marks: List<Mark>,
@@ -223,7 +255,8 @@ class InnerWorldRecorder(
             safety = vitalsState?.safety ?: 0.7f,
             confidence = vitalsState?.confidence ?: 0.5f,
             moodBase = vitalsState?.moodBase ?: 0f,
-            thoughts = innerWorldDAO.latestThoughts(subject, 12),
+            thoughts = innerWorldDAO.latestThoughts(subject, THOUGHT_KEEP), // 全量给页面(墙自己分页)
+            thoughtTotal = innerWorldDAO.countThoughts(subject),
             unread = innerWorldDAO.unreadThoughtCount(subject),
             dreams = innerWorldDAO.latestDreams(subject, 10),
             marks = todayMarks(subject),
