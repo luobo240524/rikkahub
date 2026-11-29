@@ -182,6 +182,10 @@ class RikkaHubApp : Application() {
         runCatching { me.rerere.rikkahub.service.IdleNotifyWorker.schedule(this) }
             .onFailure { Log.w(TAG, "idle notify schedule failed", it) }
 
+        // 早间梦生成:每天 07:30 对真睡过的助手织一条梦(OneTime+自续期,进程重启补排)
+        runCatching { me.rerere.rikkahub.service.MorningDreamWorker.schedule(this) }
+            .onFailure { Log.w(TAG, "morning dream schedule failed", it) }
+
         // 世界信件:恢复未通知的预约信排程(进程被清/强停后 WorkManager 漏掉的补上,已过点的立即送达)
         get<AppScope>().launch(Dispatchers.IO) {
             runCatching {

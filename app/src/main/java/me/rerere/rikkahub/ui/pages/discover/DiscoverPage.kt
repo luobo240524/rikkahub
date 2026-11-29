@@ -166,6 +166,17 @@ fun DiscoverPage() {
                             supportingContent = { Text("碎碎念 · 留灯 · 花园 · 宠物") },
                         )
                     }
+                    // 内心世界:心潮调频/念头/驱力/梦/星图,驱力随时间与互动真实结算(总开关 innerWorldEnabled,默认开)
+                    if (setting.getCurrentAssistant().innerWorldEnabled) {
+                        item(
+                            onClick = { navController.navigate(Screen.InnerWorld()) },
+                            leadingContent = {
+                                Icon(HugeIcons.InLove, null, tint = MaterialTheme.colorScheme.primary)
+                            },
+                            headlineContent = { Text("内心世界") },
+                            supportingContent = { Text("TA 真实的心事 · 调频 · 驱力 · 梦") },
+                        )
+                    }
                 }
             }
             item {

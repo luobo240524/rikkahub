@@ -104,3 +104,11 @@ status: active
 - [2026-11-27] **共读章节与学习口径(r369-r370)** — EPUB 按 spine、TXT 按标题正则、PDF 每 10 页,旧书惰性重建;整本=逐章快模型+合并总览(N+1 次),单章失败不中断可重跑补;摘要按正文 hash 跳过;笔记同章同标题覆盖;技能名 book-<slug> 避重名;记忆仅 enableMemory 时写;`read_together` 目录不进备份
 - [2026-11-27] **本地单测统一走 ASCII 盘符脚本** — 中文路径下 JDK25 的 Gradle worker @argfile 会 UTF-8 写/GBK 读,`tools/gradlew-ascii.ps1` 用 subst 给项目与 GRADLE_USER_HOME 挂 ASCII 盘符;普通编译任务不受影响
 - [2026-11-27] **双线并行出包口径=方案A:整合推带 [skip ci](用户拍板,自 r372 占号教训)** — 并行窗口在侧分支出包拿号(该号即版本号)后,cherry-pick/merge 回 custom-2.5.6 的那次 push 必须在**推送时最顶上那笔** commit message 加 `[skip ci]`(GitHub 按 HEAD commit 判断),不触发构建不占号;代码已进主线,下个真版本推时自然带上;记忆提交随版本推顺带走,纯记忆提交单独推本就不构建不占号
+- [2026-11-28] **阅读字体/背景=全局偏好(用户拍板"都按你的来")** — 字体四选=仿宋(打包方正仿宋 Z02S)/楷体(打包霞鹜文楷 Lite,OFL)/宋体/黑体(系统),背景五选=米黄纸/纯白/护眼绿/羊皮/夜间;存 DisplaySetting.readFont/readBg 不分书;字体许可文本落 assets/fonts/
+- [2026-11-28] **划线交互:长按手选为精确路径(用户需求"手动选起止")** — 长按正文进手选模式,拖起/终手柄字符级调整,浮动条=划线/整段/取消;点段落的机器分句快捷表保留;annotations 加 kind=custom+sOffset/eOffset,旧数据兼容
+- [2026-11-29] **心潮机制本地化而非照搬(许可证红线)** — 心潮引擎=PolyForm Noncommercial、letterpress 前端=CC BY-NC 4.0、OB 带非商业约束:公开 Apache fork 禁混入任何其代码;只借鉴设计隐喻与公开文档机制,代码数值全自写;参考源 tmp-xinchao-ref 只读;关于页给心潮念/DanKeCompanion 署名致敬待办
+- [2026-11-29] **内心世界四项拍板(用户)** — 原版 11 股词表(含野心/情欲)/驱力冲顶主动找你开但保守(每日一次+23-9 安静+requireVisibleReply=true 让 TA 真开口)/梦一期就做(每天最多一次快模型)/七页全上接真数据
+- [2026-11-29] **数据真实性原则(用户定调「全是假数据没有意义」)** — 数值全是算出来的不是演的:LLM 仅分析器同请求扩 iv/th 字段+每天一次梦,不新增每轮请求;驱力速率=参考值,实机跑一周按体感调
+- [2026-11-29] **UI 预览稿定稿后才入库(用户纠正 v1 误推)** — 「每完成一段立即 commit+push」只针对代码交付物;预览稿是等拍板的草稿,误推用 revert 撤(共享分支禁 force push),v1/v2/v3 内心世界预览稿全部留本地
+- [2026-11-29] **内心世界唤醒治理三项拍板(用户,升 r379)** — ①驱力冲顶「主动找你」挂唤醒系统总开关之下(autonomousWake 双门控,与静默提醒同规矩);②innerWorldEnabled 默认改 false(与 vitals/worldEnabled 同口径,新建助手不再被静默打开);③存量助手经 settings v4 迁移一次性全置关,想开的助手页手动开(驱力 DB 数值不动,重开接着涨)。背景:r378 默认开+冲顶只看 innerWorldEnabled,想她在不聊天的助手身上涨最快,从未开启的助手反而最先冲顶醒来(想她0.012/h≈3.4天满);用户确认开关关着还醒时,最可能是默认开期间冲顶或预约信(r367 到点读信唤醒)/静默提醒等设计内路径
+- [2026-11-29] **windowInsets→WebView CSS 注入口径(状态栏让位)** — 全屏 WebView 页的 HTML 顶栏让位用「原生算 statusBars inset 换算 CSS px→桥 DTO 下发→iw.css calc(14px+var(--safe-top))」而非 Compose statusBarsPadding(会出异色横带,深色主题穿帮)或 env(safe-area-inset)(Android WebView 不可靠);注意 WindowInsets.statusBars 是 @Composable 属性必须组合期直读,裹 remember{} 会报 invocations 错

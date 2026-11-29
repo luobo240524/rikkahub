@@ -115,3 +115,7 @@ status: active
 - [2026-11-27] **签名改动要连测试调用点一起 grep**——`VoiceSessionController.start` 的 speak 从单参改 `(String, Boolean)` 后 `VoiceSessionControllerTest` 没跟上,测试源编译失败;CI 不跑测试所以长期未暴露
 - [2026-11-27] **整本分析必须单章容错**——300 章里一章 JSON 坏掉就整本中断,重跑仍卡同一章;逐章 catch 后记录失败数、继续下一章,最后提示可重跑补章
 - [2026-11-27] **整合侧分支代码回主线照样构建占号(r372 教训)**——paths-ignore 按 push 内**每一笔**的改动文件评估:push 里任何一笔碰了代码就触发,哪怕同内容代码在侧分支已花过号;run_number 在触发瞬间+1,取消/失败都不退号;规避=整合 push 的 HEAD commit message 带 `[skip ci]`(纯记忆提交单独推则被 paths-ignore 挡住,本就不构建)
+- [2026-11-28] **两个窗口并发跑 gradle 会互相打架(r377 教训)**——gradlew-ascii.ps1 的 subst 盘符是全局的:DeepSeek 窗口挂 R:/S: 时本窗口再跑就会撞字母;且共享 `C:\Users\文\.gradle` 的 daemon 注册表会被侧分支出包/单测污染,出现 `Cannot create directory 'U:\daemon\9.6.0'` 这类幽灵盘符错误;规避=编译显式指定 `GRADLE_USER_HOME="C:/Users/文/.gradle"` 重跑即好,单测避开另一窗口在跑的时段
+- [2026-11-29] **Kotlin 编译坑五连(r378 新文件)**——①`$name`后接中文并成中文标识符(r277 老坑复踩,`${name}`);②`Int + String` 无定义,报"expected Double"(Kotlin 左操作数 plus 候选);③kotlinx datetime 的 toJavaLocalDateTime 要显式 import kotlinx.datetime.toJavaLocalDateTime;④LocalDate.atStartOfDay(zone) 已返 ZonedDateTime,勿再链 .atZone(zone);⑤Map<String,Any> 过 kotlinx encodeToString 运行时炸,混合值类型要小 @Serializable DTO;⑥MessageRole 在 me.rerere.ai.core 不在 ai.ui
+- [2026-11-29] **JS TDZ 静默炸(r378 radio 页)**——let 变量必须声明在 initPage/onData 回调引用之前:回调先行执行时读未初始化的 let 直接 ReferenceError,后续渲染全断(marks=0+针不滑的根因);DOM 探针才发现
+- [2026-11-29] **gradlew-ascii 单测首跑 17m 崩(r378)**——worker 池栈、无测试结果文件,原样重跑即绿;日志别用 tail 截断(根因被吃掉);疑双窗口 gradle 干扰,复现再查

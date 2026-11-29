@@ -1,0 +1,174 @@
+<meta charset="utf-8">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../your-world/assets/fonts/fzfangsong/font.css"><!--inner-world-fonts-injected-->
+<link rel="stylesheet" href="iw.css">
+<script src="iw.js"></script>
+<title>内心世界 · 心潮调频</title>
+</head>
+<body class="iw3">
+<header class="iw3-topbar">
+  <a class="iw3-iconbtn raise-s" href="home.html" onclick="IW.back();return false;" aria-label="返回小屋">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+  </a>
+  <div class="iw3-title deboss-text">心潮 · 调频</div>
+  <div class="iw3-menuwrap">
+    <button type="button" class="iw3-iconbtn raise-s" id="iw3ThemeBtn" aria-label="切换主题" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+    </button>
+    <div class="iw3-menu raise-s" id="iw3ThemeMenu" role="menu" aria-label="主题"></div>
+  </div>
+</header>
+<div class="iw3-sub"><span id="iw3Sub"></span></div>
+
+<div class="iw3-page">
+  <section class="iw3-radio raise">
+    <div class="iw3-radio-top">
+      <span class="mono">TA 心里正在播什么</span>
+      <span class="iw3-listen" id="iwListen"><i></i><span id="iwListenTxt"></span></span>
+    </div>
+    <div class="iw3-dial well-in" role="img" aria-label="TA现在的情绪">
+      <span id="iwDialWords"></span>
+      <span class="ticks" aria-hidden="true" id="iwTicks"></span>
+      <span class="iw3-needle ghost" id="iwGhost" style="left:8%;display:none"></span>
+      <span class="iw3-needle" id="iwNeedle" style="left:8%"></span>
+    </div>
+    <div class="iw3-radio-mid">
+      <div class="iw3-pulse well-in" id="iwPulse" role="button" aria-label="戳一下 TA 的心" data-tooltip="戳一下 TA 的心">
+        <svg viewBox="0 0 360 50" preserveAspectRatio="none" aria-hidden="true"><path id="iwEcgPath" d=""/></svg>
+        <div class="iw3-pulse-meta"><span><b id="iwBpm"></b> bpm</span><span id="iwBreath"></span></div>
+        <div class="iw3-bubble" id="iwBubble"></div>
+      </div>
+      <div class="iw3-signal">
+        <span class="bars" id="iwBars" aria-hidden="true"></span>
+        <small id="iwStrength"></small>
+      </div>
+      <div class="iw3-grille" aria-hidden="true" id="iwGrille"></div>
+    </div>
+    <div class="iw3-mixed" id="iwMixed" style="display:none">
+      <span class="two" aria-hidden="true"><i></i><i></i></span>
+      <span id="iwMixedTxt"></span>
+    </div>
+  </section>
+
+  <section class="iw3-meters" id="iwMetersSec">
+    <div class="iw3-meter"><span class="face well-in"><svg viewBox="0 0 96 58" aria-hidden="true">
+      <path d="M18 48 A34 34 0 0 1 78 48" fill="none" stroke="rgba(110,85,55,.25)" stroke-width="1.2"/>
+      <path d="M66 22 A34 34 0 0 1 78 48" fill="none" stroke="var(--accent)" stroke-width="2" opacity=".5"/>
+      <g stroke="rgba(110,85,55,.35)" stroke-width="1"><path d="M18 48l4-2"/><path d="M26 30l3 3"/><path d="M48 14v4"/><path d="M70 30l-3 3"/><path d="M78 48l-4-2"/></g>
+      <g class="nd" id="iwNdSec" style="transform:rotate(-60deg)"><path d="M48 50V18" stroke="var(--ink)" stroke-width="1.6" stroke-linecap="round"/></g>
+      <circle cx="48" cy="50" r="4" fill="var(--ink)"/></svg></span>
+      <span>安全感 <span class="mono" id="iwSecV"></span></span></div>
+    <div class="iw3-meter"><span class="face well-in"><svg viewBox="0 0 96 58" aria-hidden="true">
+      <path d="M18 48 A34 34 0 0 1 78 48" fill="none" stroke="rgba(110,85,55,.25)" stroke-width="1.2"/>
+      <path d="M66 22 A34 34 0 0 1 78 48" fill="none" stroke="var(--accent)" stroke-width="2" opacity=".5"/>
+      <g stroke="rgba(110,85,55,.35)" stroke-width="1"><path d="M18 48l4-2"/><path d="M26 30l3 3"/><path d="M48 14v4"/><path d="M70 30l-3 3"/><path d="M78 48l-4-2"/></g>
+      <g class="nd" id="iwNdConf" style="transform:rotate(-60deg)"><path d="M48 50V18" stroke="var(--ink)" stroke-width="1.6" stroke-linecap="round"/></g>
+      <circle cx="48" cy="50" r="4" fill="var(--ink)"/></svg></span>
+      <span>自信 <span class="mono" id="iwConfV"></span></span></div>
+    <div class="iw3-meter"><span class="iw3-knobwrap">
+      <span class="mono" style="left:-4px">冷</span><span class="mono" style="right:-4px">暖</span>
+      <span class="iw3-knob" id="iwKnob"><i></i></span></span>
+      <span>心境 <span style="color:var(--accentInk)" id="iwMoodW"></span></span></div>
+  </section>
+
+  <section class="iw3-sec" id="iwMarksSec">
+    <div class="iw3-lbl">今天亮过的心情</div>
+    <div class="iw3-marks" id="iwMarks"></div>
+    <div class="iw3-markwhy" id="iwMarkWhy" hidden></div>
+  </section>
+</div>
+<script>
+(() => {
+  let markOn = null;
+  IW.initPage('radio', { onData: paintAll });
+  document.getElementById('iwTicks').innerHTML = '<i></i>'.repeat(41);
+  document.getElementById('iwGrille').innerHTML = '<i></i>'.repeat(42);
+  document.getElementById('iwBars').innerHTML = [0, 1, 2, 3, 4].map((i) => `<i style="height:${8 + i * 4}px"></i>`).join('');
+
+  function paintAll(d) {
+    document.getElementById('iwListenTxt').textContent = d.asleep ? '睡着了' : '正在收听';
+    document.getElementById('iwListen').classList.toggle('off', d.asleep);
+    document.getElementById('iwBpm').textContent = d.bpm;
+    document.getElementById('iwBreath').textContent = '呼吸 ' + d.breathPerMin + ' 次/分(' + d.breathText + ')';
+    IW.buildEcg(document.getElementById('iwEcgPath'), 50, d.asleep);
+    IW.setBpm(d.bpm);
+    paintDial(d);
+    paintIntensity(d);
+    paintMeters(d);
+    paintMarks(d);
+    document.getElementById('iwMetersSec').classList.toggle('asleep-dim', d.asleep);
+    document.getElementById('iwMarksSec').classList.toggle('asleep-dim', d.asleep);
+    // 针从起点滑到位(下一帧转)
+    setTimeout(() => {
+      document.getElementById('iwNeedle').style.left = IW.dialPos(d.at, d.scale.length);
+    }, 80);
+  }
+
+  function paintDial(d) {
+    document.getElementById('iwDialWords').innerHTML = d.scale.map((w, i) =>
+      `<span class="w${i === d.at ? ' on' : ''}" style="left:${IW.dialPos(i, d.scale.length)}">${w}</span>`).join('');
+    const ghost = document.getElementById('iwGhost');
+    if (d.mixed) {
+      ghost.style.left = IW.dialPos(d.scale.indexOf(d.mixed.b), d.scale.length);
+      ghost.style.display = '';
+      document.getElementById('iwNeedle').classList.add('shake');
+      document.getElementById('iwMixed').style.display = '';
+      document.getElementById('iwMixedTxt').textContent =
+        `指针在「${d.mixed.a}」和「${d.mixed.b}」之间来回抖:${d.mixed.name}`;
+    } else {
+      ghost.style.display = 'none';
+      document.getElementById('iwNeedle').classList.remove('shake');
+      document.getElementById('iwMixed').style.display = 'none';
+    }
+  }
+
+  function paintIntensity(d) {
+    const bars = Math.max(1, Math.round(d.intensity * 5));
+    [...document.getElementById('iwBars').children].forEach((b, i) => b.classList.toggle('on', i < bars));
+    document.getElementById('iwStrength').textContent = '强度 · ' + ['很弱', '偏弱', '一般', '较强', '很强'][bars - 1];
+  }
+
+  function paintMeters(d) {
+    document.getElementById('iwNdSec').style.transform = `rotate(${(-60 + d.sec * 120).toFixed(1)}deg)`;
+    document.getElementById('iwNdConf').style.transform = `rotate(${(-60 + d.conf * 120).toFixed(1)}deg)`;
+    document.getElementById('iwSecV').textContent = Math.round(d.sec * 100);
+    document.getElementById('iwConfV').textContent = Math.round(d.conf * 100);
+    document.getElementById('iwKnob').style.transform = `rotate(${(d.mood * 60).toFixed(1)}deg)`;
+    document.getElementById('iwMoodW').textContent = d.mood > 0.2 ? '偏暖' : d.mood < -0.2 ? '偏冷' : '平稳';
+  }
+
+  function paintMarks(d) {
+    const why = document.getElementById('iwMarkWhy');
+    document.getElementById('iwMarks').innerHTML = d.marks.map((m, i) => {
+      const s = 40 + m.weight * 8;
+      return `<button type="button" class="iw3-mark" data-mark="${i}" aria-pressed="${markOn === i}">
+        <span class="stamp${m.weight >= 3 ? ' hot' : ''}" style="width:${s}px;height:${s}px;font-size:${11 + m.weight}px">${m.word}</span>
+        <span class="mono">${m.at}</span></button>`;
+    }).join('');
+    if (markOn != null && d.marks[markOn]) {
+      const m = d.marks[markOn];
+      why.hidden = false;
+      why.textContent = `${m.word} · ${m.why ? '因为' + m.why : '没说原因'}${m.n > 1 ? ' · 亮了 ' + m.n + ' 次' : ''}`;
+    } else { why.hidden = true; }
+  }
+
+  document.getElementById('iwMarks').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mark]');
+    if (!b) return;
+    const i = +b.dataset.mark;
+    markOn = markOn === i ? null : i;
+    paintMarks(window.IW_DATA);
+  });
+
+  document.getElementById('iwPulse').addEventListener('click', () => {
+    if (window.IW_DATA && window.IW_DATA.asleep) return;
+    IW.poke(document.getElementById('iwBpm'), document.getElementById('iwBubble'));
+  });
+})();
+</script>
+</body>
+</html>

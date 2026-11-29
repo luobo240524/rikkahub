@@ -1,0 +1,46 @@
+<meta charset="utf-8">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../your-world/assets/fonts/fzfangsong/font.css"><!--inner-world-fonts-injected-->
+<link rel="stylesheet" href="iw.css">
+<script src="iw.js"></script>
+<title>内心世界 · 封面</title>
+</head>
+<body class="iw3">
+<div class="iw3-cover">
+  <div class="iw3-cover-sub">A PRIVATE ROOM OF THE HEART</div>
+  <div class="iw3-cover-title deboss-text" id="iwTitle">内心世界</div>
+  <div class="iw3-cover-state raise">
+    <svg viewBox="0 0 360 40" preserveAspectRatio="none" aria-hidden="true"><path id="iwCoverEcg" d=""/></svg>
+    <div class="iw3-cover-emotion" id="iwCoverEmotion">…</div>
+    <div class="iw3-cover-meta" id="iwCoverMeta"></div>
+  </div>
+  <div class="iw3-cover-base">
+    <span>安全感 <b id="iwCoverSec">–</b></span>
+    <span>自信 <b id="iwCoverConf">–</b></span>
+    <span>心境 <b id="iwCoverMood">–</b></span>
+  </div>
+  <a class="iw3-knock" href="home.html" onclick="IW.nav('home');return false;">轻轻敲门</a>
+  <div class="iw3-cover-meta">心里的事,只讲给进来的人听</div>
+</div>
+<script>
+(() => {
+  IW.initPage('cover', { onData: (d) => {
+    document.getElementById('iwTitle').textContent = '内心世界 · ' + d.name;
+    IW.buildEcg(document.getElementById('iwCoverEcg'), 40, d.asleep);
+    IW.setBpm(d.bpm);
+    document.getElementById('iwCoverEmotion').textContent = d.scale[d.at] || '平静';
+    document.getElementById('iwCoverMeta').textContent =
+      d.sub + ' · ' + d.bpm + ' bpm · 呼吸 ' + d.breathPerMin + ' 次/分(' + d.breathText + ')';
+    const pct = (v) => Math.round(v * 100);
+    document.getElementById('iwCoverSec').textContent = pct(d.sec);
+    document.getElementById('iwCoverConf').textContent = pct(d.conf);
+    document.getElementById('iwCoverMood').textContent = d.mood > 0.2 ? '偏暖' : d.mood < -0.2 ? '偏冷' : '平稳';
+  }});
+})();
+</script>
+</body>
+</html>

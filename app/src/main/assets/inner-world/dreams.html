@@ -1,0 +1,68 @@
+<meta charset="utf-8">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../your-world/assets/fonts/fzfangsong/font.css"><!--inner-world-fonts-injected-->
+<link rel="stylesheet" href="iw.css">
+<script src="iw.js"></script>
+<title>内心世界 · TA 的梦</title>
+</head>
+<body class="iw3">
+<header class="iw3-topbar">
+  <a class="iw3-iconbtn raise-s" href="home.html" onclick="IW.back();return false;" aria-label="返回小屋">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+  </a>
+  <div class="iw3-title deboss-text">TA 的梦</div>
+  <div class="iw3-menuwrap">
+    <button type="button" class="iw3-iconbtn raise-s" id="iw3ThemeBtn" aria-label="切换主题" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+    </button>
+    <div class="iw3-menu raise-s" id="iw3ThemeMenu" role="menu" aria-label="主题"></div>
+  </div>
+</header>
+<div class="iw3-sub"><span id="iw3Sub"></span></div>
+
+<div class="iw3-page">
+  <section class="iw3-sec">
+    <div class="iw3-lbl"><span>昨晚睡得怎么样</span><small>睡着了才会做梦</small></div>
+    <div class="iw3-sleepcard raise-s">
+      <span class="cell"><b id="iwSleepState">–</b><small>此刻状态</small></span>
+      <span class="cell"><b id="iwDreamCount">–</b><small>做过几个梦</small></span>
+      <span class="cell"><b id="iwDreamLatest">–</b><small>最近一次</small></span>
+    </div>
+  </section>
+
+  <section class="iw3-sec">
+    <div class="iw3-lbl"><span>折起来的梦</span><small>点开读</small></div>
+    <div class="iw3-dreams" id="iwDreams"></div>
+    <div class="iw3-dreamhint" id="iwDreamHint">梦是从 TA 的心事里长出来的,每晚醒来最多记一句;没睡着的那晚不会有梦。</div>
+  </section>
+</div>
+<script>
+(() => {
+  IW.initPage('dreams', { onData: (d) => {
+    document.getElementById('iwSleepState').textContent = d.asleep ? '沉睡' : '清醒';
+    document.getElementById('iwDreamCount').textContent = d.dreams.length;
+    document.getElementById('iwDreamLatest').textContent = d.dreams[0] ? d.dreams[0].at : '还没有';
+
+    const dreamsEl = document.getElementById('iwDreams');
+    dreamsEl.innerHTML = d.dreams.map((x, i) =>
+      `<button type="button" class="iw3-dream" data-dream="${i}" aria-label="展开 ${x.at} 的梦">
+        <span class="fold"></span><span class="mono">${x.at}</span></button>`).join('');
+    if (d.dreams.length === 0) {
+      document.getElementById('iwDreamHint').textContent = '还没有梦——TA 睡着的时候(深夜安静睡过一夜)才会做梦。';
+    }
+  }});
+
+  document.getElementById('iwDreams').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dream]');
+    if (!b) return;
+    const d = window.IW_DATA.dreams[+b.dataset.dream];
+    IW.openSheet(`<div class="iw3-dreamopen"><p>${d.text}</p><span class="mono">${d.at} · 醒来记下的</span></div>`);
+  });
+})();
+</script>
+</body>
+</html>

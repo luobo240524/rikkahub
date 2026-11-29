@@ -65,6 +65,7 @@ data class Assistant(
     val readTogetherAutoStudy: Boolean = false, // 共读自动学习(每助手独立): 翻到新章节时 TA 用快速模型自动读一遍并记笔记/记忆/技能提案;默认关,需先开 read_together 工具
     val vitalsEnabled: Boolean = false, // 生命体征开关(每个助手独立): 开启后记录该助手的情绪脉冲并在聊天页/生命体征页显示心跳;默认关
     val vitalsInjectEnabled: Boolean = false, // 状态注入开关(每个助手独立,随开随关): 开启后每轮对话把「此刻」状态注入给 TA,关闭则 TA 照常聊天;需先开生命体征才有真实数据
+    val innerWorldEnabled: Boolean = false, // 内心世界总开关(每个助手独立): 开启后 11 股驱力随时间与互动真实结算、心声/念头落库、早间生成梦、驱力冲顶时 TA 可能主动来找你;默认关(r378 曾默认开,存量助手被静默打开后冲顶醒来,用户拍板改关;存量经 settings v4 迁移一次性置关,想开在助手页手动开);关闭仅停止更新
     val bubbleLiquidStyle: String = "clear", // (已废弃)水珠质感子选项:水珠已还原为 r214 单一经典样式,字段仅为旧备份兼容保留
     val bubbleShape: String = "", // 气泡形状: ""(跟随全局)/rounded(圆角)/pill(胶囊)/wechat(微信)/large(贴角圆角)
     val bubbleAlpha: Float = 0.9f, // 清透度 0..1(仅玻璃材质生效)

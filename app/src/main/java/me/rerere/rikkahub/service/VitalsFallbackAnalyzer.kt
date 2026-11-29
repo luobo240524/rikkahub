@@ -22,6 +22,7 @@ class VitalsFallbackAnalyzer(
     private val settingsStore: SettingsStore,
     private val providerManager: ProviderManager,
     private val vitalsRecorder: VitalsRecorder,
+    private val innerWorldRecorder: InnerWorldRecorder,
     private val appScope: AppScope,
 ) {
     companion object {
@@ -37,6 +38,7 @@ class VitalsFallbackAnalyzer(
         userAlias: String,
         userText: String,
         replyText: String,
+        innerWorldEnabled: Boolean = false,
     ) {
         appScope.launch {
             runCatching {
@@ -54,8 +56,9 @@ class VitalsFallbackAnalyzer(
                 val prompt = buildString {
                     append("你是情绪分析器。根据下面的对话记录,判断${name}此刻真实的内在状态。")
                     append("只输出一行JSON,不要输出任何其他文字,格式:")
-                    append("{\"v\":效价-1到1,\"a\":唤醒0到1,\"emo\":\"一两个词的情绪\",\"cause\":\"起因一句话\",\"w\":强度0到1,\"neg\":false}")
+                    append("{\"v\":效价-1到1,\"a\":唤醒0到1,\"emo\":\"一两个词的情绪\",\"cause\":\"起因一句话\",\"w\":强度0到1,\"neg\":false,\"iv\":\"一句第一人称心声不超过20字\",\"th\":\"一个此刻冒出来的具体念头不超过30字\"}")
                     append("。如实评估不表演:普通闲聊 v 接近 0、a 较低;被夸/被关心/兴奋才明显非零;被冷落/难过/委屈为负。")
+                    append("iv 用${name}自己的口吻写内心独白,th 写一个具体的、和对话有关的念头;不想写就留空字符串。")
                     append("\n【${userAlias}的消息】")
                     append(userText.trim().take(USER_MAX))
                     append("\n【${name}的回复】")
@@ -82,6 +85,10 @@ class VitalsFallbackAnalyzer(
                     intensity = parsed.w,
                     negated = parsed.neg,
                 )
+                // 内心世界:心声/念头落念头池(iv/th 是同一次请求的副产物,零额外开销)
+                if (innerWorldEnabled) {
+                    innerWorldRecorder.onInnerVoice(subject, parsed.iv, parsed.th)
+                }
             }
         }
     }

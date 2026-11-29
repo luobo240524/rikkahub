@@ -1,8 +1,8 @@
 ---
 summary: r368-r370共读与Gradle修复
 created: 2026-11-27
-updated: 2026-11-27
-status: active
+updated: 2026-11-29
+status: absorbed
 ---
 
 # r368-r370共读与Gradle修复

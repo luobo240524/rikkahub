@@ -164,6 +164,17 @@ fun WakeCapsule(
                     },
                 )
             }
+            // 内心世界:每助手总开关(innerWorldEnabled,默认开)开启才出现
+            if (assistant?.innerWorldEnabled == true) {
+                DropdownMenuItem(
+                    text = { Text("内心世界") },
+                    leadingIcon = { Icon(HugeIcons.InLove, null) },
+                    onClick = {
+                        menuOpen = false
+                        navController.navigate(Screen.InnerWorld())
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("朋友圈") },
                 leadingIcon = { Icon(HugeIcons.InLove, null) },
