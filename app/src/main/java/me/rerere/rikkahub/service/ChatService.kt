@@ -95,6 +95,7 @@ import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.repository.memoryId
 import me.rerere.rikkahub.data.music.MusicPlayerController
+import me.rerere.rikkahub.data.innerworld.DriveEngine
 import me.rerere.rikkahub.data.world.WorldRepository
 import me.rerere.rikkahub.web.BadRequestException
 import me.rerere.rikkahub.web.NotFoundException
@@ -208,6 +209,10 @@ private fun idleNotifyPrompt(hours: Int, userAlias: String): String =
         "关心一句、接上之前的话题、或者单纯说说想念;如果觉得这个点不适合打扰,不发任何东西也完全可以。" +
         "不要提到本通知的存在,也不要用汇报的口气说话。"
 
+/** 驱力冲顶(内心世界):某股劲儿攒满 90+,后台触发「TA 忍不住想找你」;是否开口仍由 TA 自己定 */
+private fun driveNotifyPrompt(driveLabel: String): String =
+    DRIVE_NOTIFY_PROMPT.replace("{驱力名}", driveLabel)
+
 class ChatService(
     private val context: Application,
     private val appScope: AppScope,
@@ -229,6 +234,7 @@ class ChatService(
     private val timelineEventDAO: TimelineEventDAO,
     private val anniversaryDAO: AnniversaryDAO,
     private val vitalsRecorder: VitalsRecorder,
+    private val innerWorldRecorder: InnerWorldRecorder,
     private val worldRepository: WorldRepository,
 ) {
     // workspace 系统提示注入 (依赖 workspaceRepository, 故在类内构造)
@@ -803,6 +809,11 @@ class ChatService(
             runCatching { worldRepository.incrementGranary(assistant.id.toString()) }
                 .onFailure { android.util.Log.w("ChatService", "incrementGranary failed", it) }
         }
+        // 内心世界:每轮「见面」事件(时间结算 + 满足扣减一批驱力),fire-and-forget
+        if (assistant.innerWorldEnabled) {
+            runCatching { innerWorldRecorder.onRound(assistant.id.toString()) }
+                .onFailure { android.util.Log.w("ChatService", "innerWorld onRound failed", it) }
+        }
         // 用户称呼:优先助手下设置的用户昵称,空了才用代词(所有注入文案统一用它)
         val userAlias = resolveUserAlias(assistant)
         // 「我的世界」行为告知:用户上一轮之后在世界页做过的事(写碎碎念/留灯/园务/喂宠等),
@@ -865,6 +876,10 @@ class ChatService(
         // 需 vitalsEnabled 也在开(有真实打点数据才注入,避免永远静息的假状态)
         val vitalsNowPrompt = if (assistant.vitalsEnabled && assistant.vitalsInjectEnabled) {
             vitalsRecorder.nowPrompt(assistant.id.toString(), userAlias)
+        } else null
+        // 内心世界「此刻的心事」注入:驱力/矛盾/念头以第一人称断言口径告知 TA(innerWorldEnabled 门控)
+        val driveNowPrompt = if (assistant.innerWorldEnabled) {
+            innerWorldRecorder.drivePrompt(assistant.id.toString(), userAlias)
         } else null
         // 生命体征自评协议已转纯后台(r323):主请求不再注入标签指令,模型不知道标签存在,
         // 思维链不会再复述「系统要求输出标签」;语义层数据改由 VitalsFallbackAnalyzer
@@ -990,6 +1005,7 @@ class ChatService(
                     anniversaryPrompt,
                     memoryNoticePrompt,
                     vitalsNowPrompt,
+                    driveNowPrompt,
                     worldNoticePrompt,
                 ).joinToString("\n\n").ifBlank { null },
             ).onCompletion {
@@ -2111,6 +2127,57 @@ class ChatService(
             val hidden = UIMessage.system(idleNotifyPrompt(hours, userAlias)).copy(isSynthetic = true)
             Logging.log(TAG, "triggerIdleNotify: $conversationId idle ${hours}h")
             handleMessageComplete(conversationId, hiddenInput = hidden, requireVisibleReply = false)
+        }
+        session.setJob(job, cancelPrevious = false)
+    }
+
+    // ---- 内心世界驱力冲顶(心潮机制本地化:想她/牵挂/偏爱 ≥90 → TA 忍不住来找你) ----
+
+    /**
+     * 轮询检查(IdleNotifyWorker 每 15 分钟顺带调一次):
+     * - 每个开内心世界的助手先结算驱力,冲顶(≥90)才考虑触发
+     * - 安静时段 23:00-09:00 不发;生成进行中/队列暂停跳过
+     * - 限频=每助手每天最多一次(水位存 preference,格式 "yyyy-MM-dd")
+     * - 驱力冲顶是「想找TA」的冲动,与静默提醒(对方沉默)语义不同:requireVisibleReply=true
+     */
+    suspend fun runDrivePeakCheck() {
+        val settings = settingsStore.settingsFlow.first()
+        val now = java.time.LocalDateTime.now()
+        if (now.hour >= 23 || now.hour < 9) return
+        for (assistant in settings.assistants) {
+            if (!assistant.innerWorldEnabled) continue
+            runCatching {
+                val subject = assistant.id.toString()
+                val peak = innerWorldRecorder.peakDrive(subject) ?: return@runCatching
+                val today = now.toLocalDate().toString()
+                val dayKey = "drive_notify_day_$subject"
+                if (context.readStringPreference(dayKey, null) == today) return@runCatching
+                val convId = pickConversationForAssistant(assistant.id) ?: return@runCatching
+                val session = sessionManager.get(convId)
+                if (session?.getJob()?.isActive == true) return@runCatching
+                if (session?.messageQueue?.state?.value?.paused == true) return@runCatching
+                context.writeStringPreference(dayKey, today)
+                Logging.log(TAG, "runDrivePeakCheck: ${assistant.id} peak=${peak.key}(${peak.value})")
+                triggerDriveNotify(convId, DriveEngine.labelOf(peak.key))
+            }.onFailure {
+                Logging.log(TAG, "runDrivePeakCheck failed for ${assistant.id}: $it")
+            }
+        }
+    }
+
+    /** 驱力冲顶触发生成:TA 忍不住想找对方,这一轮期待真的开口(requireVisibleReply=true) */
+    private suspend fun triggerDriveNotify(conversationId: Uuid, driveLabel: String) {
+        val session = sessionManager.getOrCreate(conversationId)
+        val previousJob = session.getJob()
+        val job = launchGenerationJob(
+            conversationId = conversationId,
+            keepAliveInBackground = true,
+        ) {
+            previousJob?.join()
+            initializeConversation(conversationId)
+            val hidden = UIMessage.system(driveNotifyPrompt(driveLabel)).copy(isSynthetic = true)
+            Logging.log(TAG, "triggerDriveNotify: $conversationId drive=$driveLabel")
+            handleMessageComplete(conversationId, hiddenInput = hidden, requireVisibleReply = true)
         }
         session.setJob(job, cancelPrevious = false)
     }

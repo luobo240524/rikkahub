@@ -21,7 +21,10 @@ class IdleNotifyWorker(
 
     override suspend fun doWork(): Result {
         runCatching {
-            GlobalContext.get().get<ChatService>().runIdleNotifyCheck()
+            val chat = GlobalContext.get().get<ChatService>()
+            chat.runIdleNotifyCheck()
+            // 内心世界驱力冲顶检查(想她/牵挂/偏爱 ≥90 → TA 忍不住来找你)同周期顺带跑
+            chat.runDrivePeakCheck()
         }
         // 失败也不重试:下个 15 分钟周期自然会再查
         return Result.success()

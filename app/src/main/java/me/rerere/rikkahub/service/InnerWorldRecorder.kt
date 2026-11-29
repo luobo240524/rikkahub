@@ -1,0 +1,278 @@
+package me.rerere.rikkahub.service
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.rerere.rikkahub.AppScope
+import me.rerere.rikkahub.data.db.dao.InnerWorldDAO
+import me.rerere.rikkahub.data.db.dao.VitalsDAO
+import me.rerere.rikkahub.data.db.entity.InnerDriveEntity
+import me.rerere.rikkahub.data.db.entity.InnerDreamEntity
+import me.rerere.rikkahub.data.db.entity.InnerThoughtEntity
+import me.rerere.rikkahub.data.innerworld.DriveEngine
+import me.rerere.rikkahub.data.vitals.VitalsEngine
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * 内心世界打点器:驱力结算/念头落库/梦生成数据的统一入口。
+ * 与 VitalsRecorder 同规矩:fire-and-forget(AppScope)+ runCatching 全吞,绝不影响聊天主链路。
+ * 只对 innerWorldEnabled=true 的助手被调用(调用方负责判断)。
+ * 驱力结算 = decay-on-read(每次读取/事件前先按时间结算落回),复用 vitals 先例。
+ */
+class InnerWorldRecorder(
+    private val innerWorldDAO: InnerWorldDAO,
+    private val vitalsDAO: VitalsDAO,
+    private val appScope: AppScope,
+) {
+    companion object {
+        private const val THOUGHT_KEEP = 50
+        private const val DEDUPE_WINDOW_MS = 30_000L
+    }
+
+    /**
+     * 结算驱力并落回,返回结算后的 key->value 表(读取入口都先调它)。
+     * lastInteractionAt 用 vitals_state.updated_at 近似:msg_in 等脉冲每次互动都会刷新它,
+     * 没开 vitals 时退化为驱力行自己的 updatedAt(冷落判定偏保守)。
+     */
+    suspend fun settleOnRead(subject: String): Map<String, Float> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val rows = innerWorldDAO.getDrives(subject)
+        val current = rows.associate { it.key to it.value }
+        if (current.isEmpty()) return@withContext ensureRows(subject, now).associate { it.key to it.value }
+        val updatedAt = rows.minOf { it.updatedAt }
+        val vitals = vitalsDAO.getState(subject)
+        val settled = DriveEngine.settle(
+            current = current,
+            nowMs = now,
+            updatedAtMs = updatedAt,
+            valence = vitals?.valence ?: 0f,
+            lastInteractionAtMs = vitals?.updatedAt,
+        )
+        writeBack(subject, current, settled, now)
+        settled
+    }
+
+    /** 原始驱力行(桥取 trend 用,未结算) */
+    suspend fun driveRows(subject: String): List<InnerDriveEntity> = withContext(Dispatchers.IO) {
+        innerWorldDAO.getDrives(subject)
+    }
+
+    /** 每轮聊天(见面):先结算再按满足扣减,落回 */
+    suspend fun onRound(subject: String) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val rows = innerWorldDAO.getDrives(subject)
+        val current = if (rows.isEmpty()) {
+            ensureRows(subject, now).associate { it.key to it.value }
+        } else {
+            rows.associate { it.key to it.value }
+        }
+        val updatedAt = rows.minOfOrNull { it.updatedAt } ?: now
+        val vitals = vitalsDAO.getState(subject)
+        val valence = vitals?.valence ?: 0f
+        val settled = DriveEngine.settle(current, now, updatedAt, valence, vitals?.updatedAt)
+        val after = DriveEngine.applyRound(settled, valence)
+        writeBack(subject, settled, after, now)
+    }
+
+    private suspend fun writeBack(
+        subject: String,
+        before: Map<String, Float>,
+        after: Map<String, Float>,
+        now: Long,
+    ) {
+        innerWorldDAO.upsertDrives(
+            DriveEngine.DRIVES.map { d ->
+                val old = before[d.key] ?: 0f
+                val nv = after[d.key] ?: old
+                InnerDriveEntity(
+                    subject = subject,
+                    key = d.key,
+                    value = nv,
+                    trend = DriveEngine.trendOf(old, nv),
+                    updatedAt = now,
+                )
+            }
+        )
+    }
+
+    /** 首次使用:11 股全零初始化 */
+    private suspend fun ensureRows(subject: String, now: Long): List<InnerDriveEntity> {
+        val rows = DriveEngine.DRIVES.map {
+            InnerDriveEntity(subject = subject, key = it.key, value = 0f, trend = 0, updatedAt = now)
+        }
+        innerWorldDAO.upsertDrives(rows)
+        return rows
+    }
+
+    /**
+     * 兜底分析器每轮吐出的心声/念头落库(零额外请求的副产物)。
+     * 同文与最近一条重复则跳过(反刷屏);30s 窗口内的近重复也不记。
+     */
+    fun onInnerVoice(subject: String, voice: String?, thought: String?) {
+        appScope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val latest = innerWorldDAO.latestThought(subject)
+                fun shouldSkip(text: String): Boolean {
+                    if (text.isBlank()) return true
+                    if (latest != null && latest.text == text) return true
+                    if (latest != null && now - latest.createdAt < DEDUPE_WINDOW_MS) return true
+                    return false
+                }
+                voice?.trim()?.takeIf { !shouldSkip(it) }?.let {
+                    innerWorldDAO.insertThought(
+                        InnerThoughtEntity(subject = subject, text = it.take(60), source = "voice", createdAt = now)
+                    )
+                }
+                thought?.trim()?.takeIf { !shouldSkip(it) }?.let {
+                    innerWorldDAO.insertThought(
+                        InnerThoughtEntity(subject = subject, text = it.take(80), source = "thought", createdAt = now)
+                    )
+                }
+                innerWorldDAO.trimThoughts(subject, THOUGHT_KEEP)
+            }
+        }
+    }
+
+    /** 注入用「此刻的心事」:先结算再拼断言体感文案 */
+    suspend fun drivePrompt(subject: String, userAlias: String): String? = runCatching {
+        val values = settleOnRead(subject)
+        val latest = innerWorldDAO.latestThought(subject)?.text
+        DriveEngine.describeForPrompt(values, latest, userAlias)
+    }.getOrNull()
+
+    /** 主动信号:冲顶检测(settle 后判定),命中返回股 */
+    suspend fun peakDrive(subject: String): DriveEngine.TopDrive? = runCatching {
+        DriveEngine.peakDrive(settleOnRead(subject))
+    }.getOrNull()
+
+    data class Mark(
+        val word: String,
+        val why: String?,
+        val weight: Int,
+        val n: Int,
+        val at: Long,
+    )
+
+    /** 今天亮过的心情(邮戳):从 vital_pulses 的 self_report 派生,同词聚合计数 */
+    suspend fun todayMarks(subject: String): List<Mark> = withContext(Dispatchers.IO) {
+        val zone = ZoneId.systemDefault()
+        val dayStart = LocalDate.now().atStartOfDay(zone).toInstant().toEpochMilli()
+        val pulses = vitalsDAO.pulsesSince(subject, dayStart)
+            .filter { it.kind == "self_report" && it.label.isNotBlank() }
+        val grouped = pulses.groupBy { p ->
+            p.label.split(" · ").firstOrNull()?.trim().takeUnless { it.isNullOrBlank() } ?: "心绪一动"
+        }
+        grouped.map { (word, list) ->
+            val first = list.first()
+            val why = first.label.split(" · ").getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+            val weight = ((list.maxOf { abs(it.valenceDelta) + abs(it.arousalDelta) }) / 0.08f)
+                .roundToInt().coerceIn(1, 3)
+            Mark(
+                word = word.take(8),
+                why = why?.take(50),
+                weight = weight,
+                n = list.size,
+                at = list.minOf { it.createdAt },
+            )
+        }.sortedBy { it.at }
+    }
+
+    /** 页面快照组装(桥调):全量真实状态 */
+    data class InnerSnapshot(
+        val values: Map<String, Float>,
+        val top: DriveEngine.TopDrive?,
+        val mixed: DriveEngine.Mixed?,
+        val emotionWord: String,
+        val intensity: Float,
+        val vitals: VitalsEngine.Snapshot,
+        val valence: Float,
+        val arousal: Float,
+        val safety: Float,
+        val confidence: Float,
+        val moodBase: Float,
+        val thoughts: List<InnerThoughtEntity>,
+        val unread: Int,
+        val dreams: List<InnerDreamEntity>,
+        val marks: List<Mark>,
+    )
+
+    suspend fun snapshot(subject: String): InnerSnapshot = withContext(Dispatchers.IO) {
+        val values = settleOnRead(subject)
+        val vitalsState = vitalsDAO.getState(subject)
+        val now = System.currentTimeMillis()
+        val (a, v) = if (vitalsState == null) {
+            0f to 0f
+        } else {
+            VitalsEngine.decay(vitalsState.arousal, vitalsState.valence, vitalsState.moodBase, now, vitalsState.updatedAt)
+        }
+        val snap = VitalsEngine.computePulse(a, v, now)
+        InnerSnapshot(
+            values = values,
+            top = DriveEngine.topDrive(values),
+            mixed = DriveEngine.mixedOf(values),
+            emotionWord = DriveEngine.emotionWord(values, v, a, snap.asleep),
+            intensity = DriveEngine.intensity(values),
+            vitals = snap,
+            valence = v,
+            arousal = a,
+            safety = vitalsState?.safety ?: 0.7f,
+            confidence = vitalsState?.confidence ?: 0.5f,
+            moodBase = vitalsState?.moodBase ?: 0f,
+            thoughts = innerWorldDAO.latestThoughts(subject, 12),
+            unread = innerWorldDAO.unreadThoughtCount(subject),
+            dreams = innerWorldDAO.latestDreams(subject, 10),
+            marks = todayMarks(subject),
+        )
+    }
+
+    /** 念头标记已读(打开念头页时调) */
+    fun markThoughtsRead(subject: String) {
+        appScope.launch { runCatching { innerWorldDAO.markAllThoughtsRead(subject) } }
+    }
+
+    /** 梦落库(早间 worker 调);当天已生成过则跳过,返回是否新增 */
+    suspend fun saveDreamIfAbsent(subject: String, text: String, imagery: String, wakeMood: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val zone = ZoneId.systemDefault()
+            val today = LocalDate.now()
+            val dayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
+            val dayEnd = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            if (innerWorldDAO.countDreamsBetween(subject, dayStart, dayEnd) > 0) return@withContext false
+            innerWorldDAO.insertDream(
+                InnerDreamEntity(
+                    subject = subject,
+                    text = text.take(120),
+                    imagery = imagery.take(40),
+                    wakeMood = wakeMood.take(8),
+                    createdAt = System.currentTimeMillis(),
+                )
+            )
+            // 梦的余韵也进念头池(醒来第一句)
+            innerWorldDAO.insertThought(
+                InnerThoughtEntity(
+                    subject = subject,
+                    text = "刚从一个梦里醒来:" + text.take(50),
+                    source = "dream",
+                    createdAt = System.currentTimeMillis(),
+                )
+            )
+            innerWorldDAO.trimThoughts(subject, THOUGHT_KEEP)
+            true
+        }
+
+    /** 时间戳转页面友好时刻(桥用) */
+    fun formatMarkTime(epochMs: Long): String {
+        val t = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(epochMs), ZoneId.systemDefault())
+        val now = LocalDateTime.now()
+        return when {
+            t.toLocalDate() == now.toLocalDate() -> String.format("%02d:%02d", t.hour, t.minute)
+            t.toLocalDate() == now.toLocalDate().minusDays(1) -> "昨天 " + String.format("%02d:%02d", t.hour, t.minute)
+            else -> "${t.monthValue}/${t.dayOfMonth} " + String.format("%02d:%02d", t.hour, t.minute)
+        }
+    }
+}

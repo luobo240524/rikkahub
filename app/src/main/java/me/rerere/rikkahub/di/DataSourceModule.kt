@@ -157,6 +157,10 @@ val dataSourceModule = module {
     }
 
     single {
+        get<AppDatabase>().innerWorldDao()
+    }
+
+    single {
         me.rerere.rikkahub.data.world.WorldRelationshipSignals(
             vitalsDao = get(),
             moodDao = get(),

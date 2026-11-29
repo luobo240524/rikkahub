@@ -29,6 +29,7 @@ import me.rerere.rikkahub.data.db.dao.WorldPlantDAO
 import me.rerere.rikkahub.data.db.dao.WorldStateDAO
 import me.rerere.rikkahub.data.db.dao.WorldThoughtDAO
 import me.rerere.rikkahub.data.db.dao.GardenLogDAO
+import me.rerere.rikkahub.data.db.dao.InnerWorldDAO
 import me.rerere.rikkahub.data.db.entity.ConversationEntity
 import me.rerere.rikkahub.data.db.entity.FavoriteEntity
 import me.rerere.rikkahub.data.db.entity.FolderEntity
@@ -53,6 +54,9 @@ import me.rerere.rikkahub.data.db.entity.WorldPlantEntity
 import me.rerere.rikkahub.data.db.entity.WorldStateEntity
 import me.rerere.rikkahub.data.db.entity.WorldThoughtEntity
 import me.rerere.rikkahub.data.db.entity.GardenLogEntity
+import me.rerere.rikkahub.data.db.entity.InnerDreamEntity
+import me.rerere.rikkahub.data.db.entity.InnerDriveEntity
+import me.rerere.rikkahub.data.db.entity.InnerThoughtEntity
 import me.rerere.rikkahub.data.db.migrations.Migration_16_17
 import me.rerere.rikkahub.data.db.migrations.Migration_22_23
 import me.rerere.rikkahub.data.db.migrations.Migration_8_9
@@ -84,8 +88,11 @@ import me.rerere.rikkahub.utils.JsonInstant
         WorldPetEventEntity::class,
         GardenLogEntity::class,
         WorldStateEntity::class,
+        InnerDriveEntity::class,
+        InnerThoughtEntity::class,
+        InnerDreamEntity::class,
     ],
-    version = 40,
+    version = 41,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -155,6 +162,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun gardenLogDao(): GardenLogDAO
 
     abstract fun worldStateDao(): WorldStateDAO
+
+    abstract fun innerWorldDao(): InnerWorldDAO
 }
 
 object TokenUsageConverter {

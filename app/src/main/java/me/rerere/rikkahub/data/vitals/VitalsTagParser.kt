@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * 小模型兜底分析(VitalsFallbackAnalyzer)都用同一套解析,保证两路数据格式一致。
  *
  * 协议字段:v=效价(-1~1) a=唤醒(0~1) emo=情绪名 cause=起因 w=强度(0~1,可选) neg=否定(可选)
+ * 内心世界扩展(r378+):iv=一句第一人称心声(≤20字,可选) th=一个冒出来的念头(≤30字,可选)
  */
 object VitalsTagParser {
     data class Parsed(
@@ -22,6 +23,8 @@ object VitalsTagParser {
         val cause: String,
         val w: Float?, // 情绪强度0~1,词典算分用;null=模型没报
         val neg: Boolean, // 否定(「不难受」)
+        val iv: String = "", // 内心世界:心声一句(可选,没吐=空)
+        val th: String = "", // 内心世界:冒出来的念头(可选,没吐=空)
     )
 
     // 未闭合也要剥(流式中途标签只来了一半):闭了吃闭,没闭吃到结尾。
@@ -38,6 +41,9 @@ object VitalsTagParser {
     private val LENIENT_CAUSE = Regex("[\"']?cause[\"']?\\s*:\\s*[\"']?([^,\"}\\n]*)")
     private val LENIENT_W = Regex("[\"']?w[\"']?\\s*:\\s*(\\d+(?:\\.\\d+)?)")
     private val LENIENT_NEG = Regex("[\"']?neg[\"']?\\s*:\\s*(true|false|1|0)")
+    // iv/th 允许逗号(中文句子),引号界定结尾;裸值时在 } 停
+    private val LENIENT_IV = Regex("[\"']?iv[\"']?\\s*:\\s*[\"']?([^\"\\n}]*)")
+    private val LENIENT_TH = Regex("[\"']?th[\"']?\\s*:\\s*[\"']?([^\"\\n}]*)")
     private val FENCE_REGEX = Regex("```(?:json)?")
 
     fun stripTag(text: String): String = text.replace(TAG_REGEX, "").trimEnd()
@@ -74,6 +80,8 @@ object VitalsTagParser {
                 cause = obj["cause"]?.jsonPrimitive?.contentOrNull ?: "",
                 w = obj.numField("w")?.coerceIn(0f, 1f),
                 neg = obj.negField(),
+                iv = obj["iv"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
+                th = obj["th"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
             )
         }
         // 宽松兜底:引号可有可无,值允许裸数字/裸词
@@ -83,7 +91,9 @@ object VitalsTagParser {
         val cause = LENIENT_CAUSE.find(cleaned)?.groupValues?.get(1)?.trim().orEmpty()
         val w = LENIENT_W.find(cleaned)?.groupValues?.get(1)?.toFloatOrNull()?.coerceIn(0f, 1f)
         val neg = LENIENT_NEG.find(cleaned)?.groupValues?.get(1)?.let { it == "true" || it == "1" } ?: false
-        Parsed(v, a, emo, cause, w, neg)
+        val iv = LENIENT_IV.find(cleaned)?.groupValues?.get(1)?.trim().orEmpty()
+        val th = LENIENT_TH.find(cleaned)?.groupValues?.get(1)?.trim().orEmpty()
+        Parsed(v, a, emo, cause, w, neg, iv, th)
     }.getOrNull()
 
     /**

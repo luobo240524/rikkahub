@@ -110,6 +110,15 @@ val appModule = module {
         )
     }
 
+    // 内心世界打点器:11 股驱力 decay-on-read 结算/念头落库/梦写入,同样 fire-and-forget
+    single {
+        me.rerere.rikkahub.service.InnerWorldRecorder(
+            innerWorldDAO = get(),
+            vitalsDAO = get(),
+            appScope = get(),
+        )
+    }
+
     // 共同阅读学习:读章节→摘要/笔记/记忆/技能提案(单章聊天模型,整本/自动快速模型)
     single {
         me.rerere.rikkahub.service.ReadTogetherStudyService(
@@ -128,6 +137,7 @@ val appModule = module {
             settingsStore = get(),
             providerManager = get(),
             vitalsRecorder = get(),
+            innerWorldRecorder = get(),
             appScope = get(),
         )
     }
@@ -154,6 +164,7 @@ val appModule = module {
             timelineEventDAO = get(),
             anniversaryDAO = get(),
             vitalsRecorder = get(),
+            innerWorldRecorder = get(),
             worldRepository = get()
         )
     }
