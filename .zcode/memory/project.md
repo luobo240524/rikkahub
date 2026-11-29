@@ -59,13 +59,14 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 
 ## 进行中
 
-- [2026-11-28] **r377 已交付待实机验收(全量)**:阅读页四件套(左缘目录抽屉/Aa 字体四选·背景五选/长按手选划线)+PDF 导入分句修复(重导即生效)+记忆行级召回(r375 并入)+共读学习(r369-r370)+留灯写信(r368)+宠物批次C(r371);r365-r367 旧验收项一并验;详见 handoffs/r377阅读页四件套与双线出包.memo.md
+- [2026-11-29] **r378 已交付待实机验收(全量)**:内心世界引擎(11股驱力本地化/心声念头落库/此刻心事注入/冲顶主动找你每日一次/早间梦)+七页接真数据+DB v41 三新表;驱力速率=参考值待调;验收清单详见 handoffs/r378内心世界引擎与七页交付.memo.md;r377 全量验收项(阅读页四件套/记忆召回/宠物批次C 等)一并验
+- [2026-11-28] **r377 已出包**:阅读页四件套+PDF 分句修复+记忆召回+共读学习+留灯写信+宠物批次C;验收项并入 r378 清单;详见 handoffs/r377阅读页四件套与双线出包.memo.md(absorbed)
 - [2026-11-27] **共读后续观察**:整本摘要质量与成本(N+1 次快速模型)、PDF 章节粒度(10 页块)、`read_together` 目录未进备份;实机验收后再决定是否扩备份/细化 PDF 章节
 - [2026-11-25] **「你的世界」一期:已实机落地,r336 为交付基线**(DB v37 七表/六页 WebView+JS 桥
   本地闭环/worldEnabled 开关/TA world_read+world_write 工具/全屏化+仿宋字体/壁纸浮层);
   详见 handoffs/你的世界r336交付与TA工具接入.memo.md
-- [2026-11-21] **内心世界:方案B已拍板,三问待拍板**;心声源转向=VitalsFallbackAnalyzer 扩 inner_voice
-  (自评协议 r323 已转纯后台);实现=HTML资产+JS桥4接口+兜底分析器扩展;预览稿拷进 repo 前置
+- [2026-11-29] **内心世界已实现(r378),三问关闭**:心声=兜底分析器 iv/th;互动=戳心真脉冲;
+  入口=角标/发现页/下拉(VitalsPage 保留未替换);机制参考心潮·念本地化,许可证红线与细节见 handoffs/r378内心世界引擎与七页交付.memo.md
 - [2026-11-21] **ASR 录音态卡死观察线**:发送按钮被录音态卡死无声消失(r322 静默化副作用,已自行恢复),
   用户观察复现中;拟案=超时无音频自愈 stop 或编辑模式按钮常显
 - [2026-11-21] 验收欠账:r280 九项+r316-r336 全欠(编辑思考/静默化裸词/角标定宽/信件/共读学习等);候选池=通话轮工具白名单/免提静音/来电通知直达/纪念日早晨问候
@@ -102,3 +103,20 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 - DB version=40 不变;r370 产物 sha256 `88a371c5…`,gh-proxy 64–87KB/s
 - r371 宠物成长批次C 并入(DeepSeek 窗口双线并行,feat/pet-growth-c 基线=r370,cherry-pick 为 `5f8d2080`):阶段美术按档缩放/进阶纪念册(stage_up 事件派生,零 DB)/聊天孵化信号接通(incrementGranary 钩子 bumpChatHatchSignal);其分支 CI run 46018578273 已出 r371 APK
 - r377 阅读页四件套(f771ff6c+be7d05f7,run 46115066814):PDF 导入视觉行合并(修句子腰斩)+左缘目录抽屉点章直达+Aa 字体四选(方正仿宋/霞鹜文楷打包)/背景五选+长按手选划线(拖手柄字符级);构建成功 61,579,304B,gh-proxy 151KB/s 当日唯一渠道;验收=PDF 重新导入看书排版、抽屉跳章、字体背景切换、手选划线
+
+## 本窗口新增(11-29 内心世界 r378)
+
+- 机制参考心潮·念本地化(引擎 PolyForm NC/前端 CC BY-NC 禁入仓库,代码数值全自写);
+  预览三稿定稿线 v1→v2(letterpress 单页)→v3 七页,预览稿按用户规矩只留本地
+- DB v41 三新表(inner_drives 复合主键/inner_thoughts 留50条/inner_dreams)+Migration_40_41
+- 引擎:DriveEngine 纯函数(11股涨率/聊天满足/偏爱冷落才涨/负情绪2h半衰/矛盾表/七词映射/
+  冲顶阈值)+InnerWorldRecorder decay-on-read;onRound 挂 ChatService 粮仓钩子旁
+- 心声念头=兜底分析器同请求扩 iv/th(VitalsTagParser LENIENT_IV/TH 允许逗号),零新增请求
+- 注入:drivePrompt「此刻的心事」断言口径(低阈值+无矛盾+无念头不注空话)
+- 主动:runDrivePeakCheck 并入 IdleNotifyWorker 15min(想她/牵挂/偏爱≥0.9→triggerDriveNotify
+  requireVisibleReply=true,每日一次 preference 水位,23-9 安静)
+- 梦:MorningDreamWorker 07:30 自续期,昨夜 23-7 无 USER 消息才算睡,快模型 180s,余韵进念头池
+- 页面:assets/inner-world 七页(iw.js 桥优先+浏览器 mock 回退,同一份文件实机/设计模式都跑)+
+  InnerWorldJsBridge 全量真实快照(邮戳脉冲派生/星云词 VAD 坐标/轨迹重放/常说词真词频/poke 真脉冲)
+- 入口三处(发现页/下拉/角标,innerWorldEnabled 开时角标直达内心世界)+助手页 Switch(默认开)
+- r378=run 46246492447,61,646,810B;提交 02af21f4+829f050e;DriveEngineTest 14/14;gh-proxy 169KB/s
