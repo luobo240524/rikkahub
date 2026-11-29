@@ -26,7 +26,7 @@ object WorldConstants {
     const val RARE_CHANCE = 0.12 // 领养蛋时出稀有金蛋的概率
     val DIRECT_PET_POOL = listOf("cove-cat", "cove-dog") // 可直接领养的普通宠物
     // 神秘蛋孵化池:参考 cove-pet-nest 原作的 4 个幻想身份,不再只孵猫狗
-    val FANTASY_HATCH_POOL = listOf("moon", "forest", "stardust", "tide")
+    val FANTASY_HATCH_POOL = listOf("moon", "forest", "stardust", "tide", "otter")
 
     // 物种 key → 默认中文名/种类(用户领养后档案卡 ✎ 可改名)
     val PET_NAMES = linkedMapOf(
@@ -37,6 +37,7 @@ object WorldConstants {
         "forest" to "茸耳",
         "stardust" to "星角",
         "tide" to "潮鳞",
+        "otter" to "潮团",
     )
     val PET_KINDS = linkedMapOf(
         "cove-cat" to "云绒猫",
@@ -46,6 +47,7 @@ object WorldConstants {
         "forest" to "森林长耳兽",
         "stardust" to "星尘独角兽",
         "tide" to "潮汐蛟龙",
+        "otter" to "潮汐水獭",
     )
 
     // ---------- 宠物成长(批次B,对齐原版 cove-pet-nest 双门槛) ----------

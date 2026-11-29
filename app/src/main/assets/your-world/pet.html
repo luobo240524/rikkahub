@@ -73,11 +73,11 @@
   .petmini:active { transform: scale(.97); }
   .petmini::before { content: ''; position: absolute; inset: 7px; border: 1px dashed rgba(110,140,190,.35);
     border-radius: 13px; pointer-events: none; }
-  .petspr { image-rendering: pixelated; image-rendering: crisp-edges; }
+  /* 水彩插画要平滑缩放：pixelated 会把细笔触放大成锯齿块，看着像"贴上去的" */
+  .petspr { image-rendering: auto; }
   .petspr.breathe { animation: breathe 4s ease-in-out infinite; }
   @keyframes breathe { 50% { transform: translateX(-50%) translateY(-3px) scale(1.018); } }
-  .petface { margin: 0 auto; overflow: hidden; image-rendering: pixelated;
-    image-rendering: crisp-edges; border-radius: 14px; }
+  .petface { margin: 0 auto; overflow: hidden; image-rendering: auto; border-radius: 14px; }
   .namerow { display: flex; gap: 6px; justify-content: center; align-items: center; margin-top: 8px; position: relative; z-index: 2; }
   .namerow input { border: 1px dashed rgba(110,140,190,.5); border-radius: 999px; padding: 5px 12px;
     background: var(--paper2, #EDF2FA); color: #3E4E6E; font-family: inherit; font-size: 13px;
@@ -114,7 +114,12 @@
   .roomscene { position: relative; border-radius: 14px; overflow: hidden; height: 250px;
     background: url(assets/pets/room-light.webp) center 30% / cover no-repeat;
     box-shadow: inset 0 0 0 1px rgba(122,98,62,.18); }
-  .roomscene .petspr { position: absolute; left: 42%; bottom: 12px; transform: translateX(-50%); }
+  .roomscene .petspr { position: absolute; left: 42%; bottom: 12px; transform: translateX(-50%);
+    filter: drop-shadow(0 8px 10px rgba(70,48,26,.25)); }
+  /* 落地阴影：让精灵不是"贴"在地板上 */
+  .roomscene::after { content: ''; position: absolute; left: 42%; bottom: 6px; width: 150px; height: 22px;
+    transform: translateX(-50%); border-radius: 50%; pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(60,40,20,.22), rgba(60,40,20,0) 70%); }
   /* 成长阶段美术(批次C):精灵按档缩放,成熟起加环状装饰,完全体加柔光,尺寸变化带过渡 */
   .petspr { transition: width .45s ease, height .45s ease, filter .45s ease; }
   .petspr.stage-deco::after { content: ''; position: absolute; inset: -7px; border-radius: 50%;
@@ -432,16 +437,19 @@
   };
 
   /* ── 物种库(普通猫/狗/蛋参考 cove 素材;幻想身份参考原作设定)── */
+  /* room:每个物种自己的房间场景,不共用一张图 */
+  const ROOM_DEFAULT = 'assets/pets/room-light.webp';
   const SPECIES = {
-    'cove-cat': { cn: '奶油', kind: '云绒猫', en: 'Cove kitten · cat', desc: '软绵绵的奶油小猫', file: 'assets/pets/cat-sprites-light.webp' },
-    'cove-dog': { cn: '泡芙', kind: '云绒犬', en: 'Cove puppy · dog', desc: '软绵绵的奶油小狗', file: 'assets/pets/dog-sprites-light.webp' },
-    'egg':      { cn: '小蛋蛋', kind: '神秘灵宠', en: 'Mystery egg', desc: '说不定住着谁', file: 'assets/pets/egg-sprites-light.webp', egg: true },
-    'moon':     { cn: '月团', kind: '月光绒兽', en: 'Moonlight fluff', desc: '带着淡淡月纹的银白小兽', file: 'assets/pets/moon-sprites-light.webp' },
-    'forest':   { cn: '茸耳', kind: '森林长耳兽', en: 'Forest long-ear', desc: '耳朵里藏着叶芽的林间小兽', file: 'assets/pets/forest-sprites-light.webp' },
-    'stardust': { cn: '星角', kind: '星尘独角兽', en: 'Stardust unicorn', desc: '螺旋金角、鬃毛落着星屑的小独角兽', file: 'assets/pets/stardust-sprites-light.webp' },
-    'tide':     { cn: '潮鳞', kind: '潮汐蛟龙', en: 'Tide jiao dragon', desc: '长着角和翅膀、鳞片泛着珠光的蛟龙', file: 'assets/pets/tide-sprites-light.webp' },
+    'cove-cat': { cn: '奶油', kind: '云绒猫', en: 'Cove kitten · cat', desc: '软绵绵的奶油小猫', file: 'assets/pets/cat-sprites-light.webp', room: ROOM_DEFAULT },
+    'cove-dog': { cn: '泡芙', kind: '云绒犬', en: 'Cove puppy · dog', desc: '软绵绵的奶油小狗', file: 'assets/pets/dog-sprites-light.webp', room: ROOM_DEFAULT },
+    'egg':      { cn: '小蛋蛋', kind: '神秘灵宠', en: 'Mystery egg', desc: '说不定住着谁', file: 'assets/pets/egg-sprites-light.webp', egg: true, room: ROOM_DEFAULT },
+    'moon':     { cn: '月团', kind: '月光绒兽', en: 'Moonlight fluff', desc: '带着淡淡月纹的银白小兽', file: 'assets/pets/moon-sprites-light.webp', adultFile: 'assets/pets/moon-adult-sprites-light.webp', room: 'assets/pets/room-cloud.webp' },
+    'forest':   { cn: '茸耳', kind: '森林长耳兽', en: 'Forest long-ear', desc: '耳朵里藏着叶芽的林间小兽', file: 'assets/pets/forest-sprites-light.webp', adultFile: 'assets/pets/forest-adult-sprites-light.webp', room: 'assets/pets/room-forest.webp' },
+    'stardust': { cn: '星角', kind: '星尘独角兽', en: 'Stardust unicorn', desc: '螺旋金角、鬃毛落着星屑的小独角兽', file: 'assets/pets/stardust-sprites-light.webp', adultFile: 'assets/pets/stardust-adult-sprites-light.webp', room: 'assets/pets/room-meadow.webp' },
+    'tide':     { cn: '潮鳞', kind: '潮汐蛟龙', en: 'Tide jiao dragon', desc: '住在高山云海里、抱着月光珠的软糯蛟龙', file: 'assets/pets/tide-sprites-light.webp', adultFile: 'assets/pets/tide-adult-sprites-light.webp', room: 'assets/pets/room-mountain.webp' },
+    'otter':    { cn: '潮团', kind: '潮汐水獭', en: 'Tide otter', desc: '爱泡水、毛绒绒的小水獭', file: 'assets/pets/otter-sprites-light.webp', adultFile: 'assets/pets/otter-adult-sprites-light.webp', room: 'assets/pets/room-lake.webp' },
   };
-  const HATCH_POOL = ['moon', 'forest', 'stardust', 'tide'];
+  const HATCH_POOL = ['moon', 'forest', 'stardust', 'tide', 'otter'];
   /* 攒信号反连点:后端 hatchSignals 单位×10(满100/120),页面显示 10.0/12.0 */
   const HATCH_NEED = 100;
   const HATCH_NEED_RARE = 120; /* 稀有金蛋要更多耐心 */
@@ -590,13 +598,20 @@
     return sheetDims[file];
   }
 
+  /* 成熟(2)/完全体(3) 用成年图集；没配 adultFile 的物种继续用同一套图靠缩放区分 */
+  function sheetFile(sp, pet) {
+    const st = (pet && typeof pet.stage === 'number') ? pet.stage : 0;
+    return (st >= 2 && sp.adultFile) ? sp.adultFile : sp.file;
+  }
+
   function paintSoft(el, pet, cell, scale) {
     const sp = SPECIES[pet.sp];
-    const d = frameSize(sp.file);
+    const file = sheetFile(sp, pet);
+    const d = frameSize(file);
     if (!d) return;
     el.style.width = Math.round(d.fw * scale) + 'px';
     el.style.height = Math.round(d.fh * scale) + 'px';
-    el.style.backgroundImage = 'url("' + sp.file + '")';
+    el.style.backgroundImage = 'url("' + file + '")';
     el.style.backgroundSize = Math.round(d.sw * scale) + 'px ' + Math.round(d.sh * scale) + 'px';
     el.style.backgroundPosition = (-cell.c * d.fw * scale) + 'px ' + (-cell.r * d.fh * scale) + 'px';
     el.classList.add('breathe');
@@ -608,11 +623,11 @@
     return EGG_CELLS[idx];
   }
 
-  /* 成长阶段 → 精灵缩放:幼年 0.8 / 成长 1.0 / 成熟 1.05+环饰 / 完全体 1.1+柔光 */
+  /* 成长阶段 → 精灵缩放:幼年 0.62 / 成长 0.84 / 成熟 1.0+环饰 / 完全体 1.1+柔光 */
   function stageMul(p) {
     if (p.sp === 'egg') return 1;
     var st = (typeof p.stage === 'number') ? p.stage : 0;
-    return [0.8, 1.0, 1.05, 1.1][Math.max(0, Math.min(3, st))];
+    return [0.62, 0.84, 1.0, 1.1][Math.max(0, Math.min(3, st))];
   }
 
   function paintStage(el, p) {
@@ -626,6 +641,15 @@
     const cell = p.sp === 'egg' ? eggCell(p) : (POSES[poseState.cur] || POSES.idle);
     paintSoft(el, p, cell, (p.sp === 'egg' ? EGG_K : SOFT_K) * stageMul(p));
     paintStage(el, p);
+    paintRoom(p);
+  }
+
+  /* 每个物种换自己的房间背景(森林/湖泊/草原/云端),没有则回退默认小屋 */
+  function paintRoom(p) {
+    const box = document.querySelector('.roomscene');
+    if (!box) return;
+    const sp = SPECIES[p.sp] || {};
+    box.style.backgroundImage = 'url("' + (sp.room || ROOM_DEFAULT) + '")';
   }
 
   function setPose(pose, backMs) {
@@ -739,12 +763,13 @@
 
   function renderFace(box, pet, targetW) {
     const sp = SPECIES[pet.sp];
-    const d = frameSize(sp.file);
+    const file = sheetFile(sp, pet);
+    const d = frameSize(file);
     if (!d) { box.style.width = targetW + 'px'; box.style.height = targetW + 'px'; return; }
-    box.style.backgroundImage = 'url("' + sp.file + '")';
+    box.style.backgroundImage = 'url("' + file + '")';
     const k = targetW / (d.fw * 0.78);
     box.style.width = targetW + 'px';
-    box.style.height = Math.round(d.fh * k * 0.62) + 'px';
+    box.style.height = Math.round(d.fh * k * 0.70) + 'px';
     box.style.backgroundSize = Math.round(d.sw * k) + 'px ' + Math.round(d.sh * k) + 'px';
     box.style.backgroundPosition = Math.round(-(d.fw * k - targetW) / 2) + 'px 0px';
     box.classList.toggle('golden-tint', isGolden(pet));
@@ -755,12 +780,13 @@
       const box = document.getElementById(id);
       box.innerHTML = PETS.map(function (p, i) {
         const sp = SPECIES[p.sp];
-        const d = frameSize(sp.file);
+        const file = sheetFile(sp, p);
+        const d = frameSize(file);
         let bg = '';
         if (d) {
           const k = 46 / (d.fw * 0.78);
           const px = Math.round(-(d.fw * k - 38) / 2);
-          bg = 'background-image:url(' + sp.file + ');background-size:' +
+          bg = 'background-image:url(' + file + ');background-size:' +
             Math.round(d.sw * k) + 'px ' + Math.round(d.sh * k) + 'px;background-position:' + px + 'px 0px;';
         }
         return '<div class="pdot' + (i === activeIdx ? ' on' : '') + (isGolden(p) ? ' golden-tint' : '') +
@@ -1134,9 +1160,12 @@
   (async function boot() {
     /* 等全部物种贴图解码完再首帧:只 await 初始 PETS 会让后加入的物种(如月团)
        首屏 dot 空白,直到 30s 轮询/点击触发 renderAll 才补画 */
-    await Promise.all(Object.keys(SPECIES).map(function (k) {
-      return prepSheet(SPECIES[k].file).catch(function () {});
-    }));
+    await Promise.all(Object.keys(SPECIES).reduce(function (list, k) {
+      const sp = SPECIES[k];
+      list.push(prepSheet(sp.file).catch(function () {}));
+      if (sp.adultFile) list.push(prepSheet(sp.adultFile).catch(function () {}));
+      return list;
+    }, []));
     renderAll();
     setPose('idle');
     applyWall(WALLS[0]);
