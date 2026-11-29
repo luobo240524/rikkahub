@@ -106,6 +106,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/gradlew-ascii.ps1 :app
   新行为";编译过 ≠ 完成,与需求对不上就是没做完。
 - **不清楚随时问,不擅自动手**:需求含糊、影响面存疑、多种做法拿不准时,停下来说明疑点询问用户,
   拍板后再动手;禁止按自己的猜测决定行为语义。
+- **UI 改动先出图,用户确认后才落代码**(用户 2026-11-28 明令:不改图他没法敲定方案)。凡是动
+  `app/src/main/assets/your-world/*.html` 或任何可见版式/配色/布局的改动:先用
+  `python tools/preview_web.py <页面>` 渲染 412×860 截图(本机 Edge 无头,离线;需要真实数据形态时用
+  `--state state.json` 注入假桥),把图贴给用户;改完再出一次改后图做对照。Compose 页面本地无法渲染,
+  用同尺寸 HTML 高保真稿代替出图,并说明这是代理稿。
+- **生图能力不存在于本工具链**:需要"重新生成美术"时必须由用户提供 OpenAI 兼容的
+  `/images/generations`(或 `/images/edits`,持续蜕变需要参考图)endpoint + model + key;
+  不要假设自己有出图能力。原作契约见 `docs/HANDOVER-pet-stage-art.md`(待补)与
+  https://github.com/moonlin1213/cove-pet-nest 的 `docs/images.md`。
 
 ## Internationalization
 

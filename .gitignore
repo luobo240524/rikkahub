@@ -14,3 +14,10 @@ local.properties
 # 签名密钥(CI Secrets 的本地副本,绝不入库)
 keystore/
 keystore.properties
+
+
+# 临时脚本 / 预览图 / 交接文件（不进库，也不阻塞 merge-back 的干净检查）
+.tmp-*
+docs/preview/
+HANDOFF.md
+__pycache__/
