@@ -110,3 +110,5 @@ status: active
 - [2026-11-29] **内心世界四项拍板(用户)** — 原版 11 股词表(含野心/情欲)/驱力冲顶主动找你开但保守(每日一次+23-9 安静+requireVisibleReply=true 让 TA 真开口)/梦一期就做(每天最多一次快模型)/七页全上接真数据
 - [2026-11-29] **数据真实性原则(用户定调「全是假数据没有意义」)** — 数值全是算出来的不是演的:LLM 仅分析器同请求扩 iv/th 字段+每天一次梦,不新增每轮请求;驱力速率=参考值,实机跑一周按体感调
 - [2026-11-29] **UI 预览稿定稿后才入库(用户纠正 v1 误推)** — 「每完成一段立即 commit+push」只针对代码交付物;预览稿是等拍板的草稿,误推用 revert 撤(共享分支禁 force push),v1/v2/v3 内心世界预览稿全部留本地
+- [2026-11-29] **内心世界唤醒治理三项拍板(用户,升 r379)** — ①驱力冲顶「主动找你」挂唤醒系统总开关之下(autonomousWake 双门控,与静默提醒同规矩);②innerWorldEnabled 默认改 false(与 vitals/worldEnabled 同口径,新建助手不再被静默打开);③存量助手经 settings v4 迁移一次性全置关,想开的助手页手动开(驱力 DB 数值不动,重开接着涨)。背景:r378 默认开+冲顶只看 innerWorldEnabled,想她在不聊天的助手身上涨最快,从未开启的助手反而最先冲顶醒来(想她0.012/h≈3.4天满);用户确认开关关着还醒时,最可能是默认开期间冲顶或预约信(r367 到点读信唤醒)/静默提醒等设计内路径
+- [2026-11-29] **windowInsets→WebView CSS 注入口径(状态栏让位)** — 全屏 WebView 页的 HTML 顶栏让位用「原生算 statusBars inset 换算 CSS px→桥 DTO 下发→iw.css calc(14px+var(--safe-top))」而非 Compose statusBarsPadding(会出异色横带,深色主题穿帮)或 env(safe-area-inset)(Android WebView 不可靠);注意 WindowInsets.statusBars 是 @Composable 属性必须组合期直读,裹 remember{} 会报 invocations 错
