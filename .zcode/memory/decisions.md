@@ -104,3 +104,5 @@ status: active
 - [2026-11-27] **共读章节与学习口径(r369-r370)** — EPUB 按 spine、TXT 按标题正则、PDF 每 10 页,旧书惰性重建;整本=逐章快模型+合并总览(N+1 次),单章失败不中断可重跑补;摘要按正文 hash 跳过;笔记同章同标题覆盖;技能名 book-<slug> 避重名;记忆仅 enableMemory 时写;`read_together` 目录不进备份
 - [2026-11-27] **本地单测统一走 ASCII 盘符脚本** — 中文路径下 JDK25 的 Gradle worker @argfile 会 UTF-8 写/GBK 读,`tools/gradlew-ascii.ps1` 用 subst 给项目与 GRADLE_USER_HOME 挂 ASCII 盘符;普通编译任务不受影响
 - [2026-11-27] **双线并行出包口径=方案A:整合推带 [skip ci](用户拍板,自 r372 占号教训)** — 并行窗口在侧分支出包拿号(该号即版本号)后,cherry-pick/merge 回 custom-2.5.6 的那次 push 必须在**推送时最顶上那笔** commit message 加 `[skip ci]`(GitHub 按 HEAD commit 判断),不触发构建不占号;代码已进主线,下个真版本推时自然带上;记忆提交随版本推顺带走,纯记忆提交单独推本就不构建不占号
+- [2026-11-28] **阅读字体/背景=全局偏好(用户拍板"都按你的来")** — 字体四选=仿宋(打包方正仿宋 Z02S)/楷体(打包霞鹜文楷 Lite,OFL)/宋体/黑体(系统),背景五选=米黄纸/纯白/护眼绿/羊皮/夜间;存 DisplaySetting.readFont/readBg 不分书;字体许可文本落 assets/fonts/
+- [2026-11-28] **划线交互:长按手选为精确路径(用户需求"手动选起止")** — 长按正文进手选模式,拖起/终手柄字符级调整,浮动条=划线/整段/取消;点段落的机器分句快捷表保留;annotations 加 kind=custom+sOffset/eOffset,旧数据兼容
