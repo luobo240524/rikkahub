@@ -35,15 +35,12 @@ status: active
 - [2026-11-08] **窄列(双列/三列)里 Row 的 weight(1f) 组件被非 weight 固定内容挤到 0 宽**(便签点赞评论按钮消失);修法=拆两行,固定内容最小化(名字 maxLines+weight(1f,fill=false))
 - [2026-11-08] **PowerShell Set-Content 把 UTF-8 YAML 写成 GBK+NEL→workflow 解析 0 秒失败**;改 yml 只能用 Edit 工具,改完 file 验编码;**CI 失败的 run 也占 run_number**(0s 失败吃掉 r208 号,产物跳 r209)
 - [2026-11-08] **kotlinx.coroutines.launch 忘 import**→SecretsPage 构建失败;写完自查 import(协程/composable 最易漏)
-- [2026-11-08] **versionCode/versionName 恒定(191/2.5.6)致覆盖安装无法确认是否生效**(用户装了新包却见旧行为,排障绕远)——已改 -PversionCode=run_number 注入,关于页 2.5.6-rN 可查
 - [2026-11-08] **超长对话(100K+ tokens)里模型按历史幻觉"没有某工具"**(不查当前工具列表,旧对话"没写权限"记忆污染)——重启 app/开新对话测试;工具 systemPrompt 写明"就在当前工具清单里"防幻觉
-- [2026-11-08] **r195 的"唤醒带事项"修复是假修**——注入的是 wake_note_+MD5 标签不是 note 原文;r209 起传原文(KEY_NOTE+taskKey 兜底查 Registry)
 - [2026-11-14] **PointerInputChange 无 isCancelled**(当前 androidx 已移除)——取消检测用成员 isConsumed;awaitFirstDown 在 foundation.gestures(不是 ui.input.pointer);changedToUp 是 ui.input.pointer 扩展函数(r262 编译失败根因,CI 兜住)
 - [2026-11-14] **通话链路不走消息标记管线**——TTS 朗读源/字幕/通话收纳卡全文会裸露 <split/>/<wake> 且标记被逐句朗读;用 stripChatControlMarkers(BubbleSplitter,同包可用 WAKE_TAG)剥离
 - [2026-11-14] **记忆 prompt 只注入索引**(profile/preferences 例外全文常驻),内容靠 memory_read/search 主动召回——裁工具时记忆工具必须保留,否则通话失忆
 - [2026-11-14] **gh run watch 两种坑**——经管道会吞 --exit-status 退出码(误报成功);本身也可能被网络抖动打断(误报失败);轮询 `gh run view --json status,conclusion` 最稳
 - [2026-11-14] **MiMo voicedesign 每次请求现编音色**(固定描述也漂移男女切换)——要稳定音色:描述留空走内置音色
-- [2026-11-14] **CI 失败的 run 也占 run_number**(重申:连续失败+撤销都会跳号,r266 可能与 r265 内容相同)——交付链接以 release 实际资产为准
 - [2026-11-14] **共享解析点加无条件"最优先"覆盖=劫持所有调用方**——r264 修通话专用模型时把 voiceCallModelId 放进 handleMessageComplete 全局模型链首,普通聊天/唤醒/后台通知全被劫持(r266 用户报障);修法=按触发条件分支(assistantOverride!=null 才解析);全局链路改动先问"不触发的场景走哪条分支"
 - [2026-11-15] **WebDavBackupItem 字段是 displayName 不是 name**(CI 自检步兜住)——用外部类型字段前先读 data class 定义,别按常识猜
 - [2026-11-15] **sealed class 新增成员必须 grep 全部穷尽 when**——TTSProviderSetting 例:TTSManager×2/SettingSpeechPage×1/TTSProviderConfigure×4+Types 注册;全量 grep `is X ->` 与 `X::class` 封闭影响面,零遗漏
@@ -56,7 +53,6 @@ status: active
 - [2026-11-08] **Edit replace_all 缩进陷阱**:同一模式两处调用点缩进不同只命中一处(ChatMessage 双链 44/48 空格);自查必须 grep -c 核对处数
 - [2026-11-08] **预览 HTML 必须首行 meta charset**(否则浏览器按 1252 解码中文乱码);::visualize 引用 JSON 路径用正斜杠(反斜杠未转义=宿主解析失败不内联);多屏预览的主题变量要遍历所有 .screen 元素逐一设置
 - [2026-11-10] **internal 跨 Gradle 模块不可见**——speech 模块 internal fun 在 app 模块编译报"internal in file";跨模块复用一律 public
-- [2026-11-10] **StrokeCap 在 androidx.compose.ui.graphics 不在 drawscope(第三次踩)**——import 时认准 graphics 包
 - [2026-11-10] **Compose DrawScope.drawArc 没有 centerX/centerY/radius 形参**——只有 topLeft(Offset)+size(Size) 形式;drawCircle 才有 center+radius(CustomPath 自绘图标时踩)
 - [2026-11-10] **buildJsonObject 里 put(String,Boolean/Int) 需 import kotlinx.serialization.json.put**(重载扩展,不导则报 Boolean≠JsonElement)
 - [2026-11-10] **gh api REST 推送四坑**:大 base64 超 Windows 32KB 参数上限→--input 文件;`-p parents=` 传字符串→commit 孤儿(parents:[])→--input 传 {"parents":["sha"]};更新 ref 必须 -X PATCH(-f 默认 POST);同树兄弟 commit 会 422→force=true(树相同安全)
@@ -83,7 +79,6 @@ status: active
 - [2026-11-21] **IAB 截图超高页 clip 平铺伪影**——760x1560 视口+clip 出双列重影;重设小视口整页截才正常(与 fullPage 超高页平铺错乱同族)
 - [2026-11-22] **固定比例装饰图硬拉全屏=变形/裁花**——满屏装饰用四角取材+mask 羽化自适应;暗色下角花图必须 brightness(.42)+sepia(.3)+hue-rotate(48deg),只压亮度会成白雾块
 - [2026-11-22] **corepack enable 会往仓库 package.json 写 packageManager 字段**(踩后 git restore,COREPACK_ENABLE_AUTO_PIN=0 可避);pnpm12 启动器首跑从 GitHub 拉 @pnpm/exe 原生二进制(直连间歇挂)→用户级 .npmrc 指 npmmirror 后通;pnpm.cmd shim 用 Write 工具写,printf 的 \n 会吃掉路径里的 \nodejs
-- [2026-11-22] **bash 管道吞退出码复踩**——后台命令 `| tail -N; exit ${PIPESTATUS[0]}` 后仍要读日志核对,BUILD FAILED 也能 exit 0(AGP 项目路径含中文检查那次骗过一轮)
 - [2026-11-22] **winget --disable-interactivity 装 GUI 软件=假成功**(无 UAC→无文件无注册项但退出码 0);装 AS 这类需提权的必须让 UAC 弹窗被用户点「是」
 - [2026-11-22] **PNG 带 RGBA 通道≠背景透明**(bulb-blue.png 四角 alpha=255)——canvas 像素探测确认;水彩图真抠图=洪泛填充从边缘清外围近白区(内部白保留),纯白转 alpha 会把淡画洗没;抠图成品经临时 HTTP 接收服务(POST+文件名白名单)从浏览器落盘
 - [2026-11-22] **SVG rect fill:none=透明主体**(信封重画踩)——浅壁纸看不出、深壁纸全糊;物件必须不透明填充;**clip-path 封盖+同色系纸=隐形**;**自适应线色(--c-line)禁用于物件描线**(深色区翻白线画浅纸=隐形),物件用固定墨线 rgba(52,66,96,.55)
@@ -103,7 +98,6 @@ status: active
 - [2026-11-23] **npmmirror tarball 是 302**——curl 必须 -L(否则 150 字节跳转体);node(Windows)解析不了 git-bash /tmp 路径,脚本用相对路径;字体从 cn-fontsource/@fontsource 取 unicode-range 切片最省体积
 - [2026-11-23] **dist 包非 debuggable**(initWith release)——BuildConfig.DEBUG=false→WebView 调试不生效无 chrome inspect;页面 console 走 logcat `WebView` 标签;要 inspect 用本地 debug 变体
 - [2026-11-23] **keystore.properties 的 storeFile 相对 app/ 目录**——写 ../keystore/debug.keystore;本地直装必须与手机包同签名(CI export-keystore.yml 可导出),否则 INSTALL_FAILED_UPDATE_INCOMPATIBLE 需卸载丢数据
-- [2026-11-23] **管道吞退出码复踩**:gradle 输出 |tail 后 EXIT=0 假象,以日志 BUILD 行为准;含中文/控制字符日志 grep 用 -a
 - [2026-11-27] **新增世界页漏字体注入/壁纸跟随在浏览器看不出来**——envelope/postoffice 只写了业务脚本,实机字体退回 serif、背景不随壁纸;新页必须复制 `fzfangsong` link+GreatVibes+`world-fonts-injected`,并接 `AW.getWall()`+REGIONS 取色;验收用 `document.fonts.check` 与 `bg` computed style 探针
 - [2026-11-27] **WebView 合成层上的 background-image 首屏可能不重绘**——`.ava` 带 box-shadow glow 动画,头像 background-image 加载后空白、点一下才出现;改用真实 `<img>` 子节点+reflow 解决
 - [2026-11-27] **disabled 按钮不派发 click**——宠物冷却提示要能重复点出剩余分钟,必须去掉 disabled(保留 `.cooling` 外观)并在包装层先算 `careCooldowns/taCooldownUntil`
@@ -119,3 +113,8 @@ status: active
 - [2026-11-29] **Kotlin 编译坑五连(r378 新文件)**——①`$name`后接中文并成中文标识符(r277 老坑复踩,`${name}`);②`Int + String` 无定义,报"expected Double"(Kotlin 左操作数 plus 候选);③kotlinx datetime 的 toJavaLocalDateTime 要显式 import kotlinx.datetime.toJavaLocalDateTime;④LocalDate.atStartOfDay(zone) 已返 ZonedDateTime,勿再链 .atZone(zone);⑤Map<String,Any> 过 kotlinx encodeToString 运行时炸,混合值类型要小 @Serializable DTO;⑥MessageRole 在 me.rerere.ai.core 不在 ai.ui
 - [2026-11-29] **JS TDZ 静默炸(r378 radio 页)**——let 变量必须声明在 initPage/onData 回调引用之前:回调先行执行时读未初始化的 let 直接 ReferenceError,后续渲染全断(marks=0+针不滑的根因);DOM 探针才发现
 - [2026-11-29] **gradlew-ascii 单测首跑 17m 崩(r378)**——worker 池栈、无测试结果文件,原样重跑即绿;日志别用 tail 截断(根因被吃掉);疑双窗口 gradle 干扰,复现再查
+- [2026-11-29] **WindowInsets.statusBars 是 @Composable 属性**——不能裹进 `remember{}` lambda(报 @Composable invocations can only happen from the context of a @Composable function),必须组合期直读;`getTop(density)/density.density` 即 CSS px 口径
+- [2026-11-29] **密封类 UIMessageAnnotation 加成员要补 else**——ChatMessage 引用列表的 `when(annotation)` 原来只列 UrlCitation 无 else,加 InnerVoice 后编译失败;sealed 加成员一律 grep 全部穷尽 when(老坑复踩,本次靠本地编译兜住)
+- [2026-11-29] **新写测试断言也要对照实现推演**——「 夸奖 」trim 后应命中规则,却断言原样返回,与下一行 0.46 断言自相矛盾;编译过≠测试对,先脑内跑一遍每条断言
+- [2026-11-29] **单测失败日志别用 tail 截断**(r378 同款复踩)——`gradlew ... | tail -6` 把 What went wrong 全吃掉;全量落盘再 grep,优先读 app/build/test-results 下 XML 的 failure message
+- [2026-11-29→30] **异步写回会话消息的正确姿势(初版被 r387 证伪)**——不要用 session.getJob()?.isActive 跳过:onGenerationFinish 在生成协程内调用,快速模型异步产 iv 写回时本轮 job 往往仍 active,跳过会吞掉大量心声(r387 根因);正确=写回前重新读 session.state 最新快照再 read-modify-write(流式 chunk 同样读最新值更新,不会覆盖),会话未加载/消息已不在才跳过
