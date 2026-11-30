@@ -59,6 +59,7 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 
 ## 进行中
 
+- [2026-11-30] **r388 已交付**:修世界页「返回后再点同一入口没反应」——根因=回退不改 `webViewState.content`,重复 loadUrl 同一 URL 被 data class 结构相等吞掉,WorldPage/InnerWorldPage 自写 update 未读 forceReload;两处补读并复位;run 46425667176 success,产物 app-arm64-v8a-dist-r388.apk 63,724,369 B sha256 2f084402…9d23;测速 gh-proxy 105KB/s 唯一稳定
 - [2026-11-30] **r381 已交付+r382-r387 心声链修复(harness 接手)**:r381 三件=聊天心声折叠角标/念头墙 6 条一页翻页+真实总数/驱力事件标签第三层;r382 引用计数误显/r383 编辑丢注解/r384 头像位置 top·side 每助手可选+心声对助手可见/r385 side 头像+心声外泄正文修复/r386 心声每轮必产(节流只拦 vitals)/r387 去掉 attachInnerVoice job-active 误吞;全部构建绿,最新=r387;⚠️升级后所有助手内心世界被 V4 重置为关需手动开;验收清单详见 handoffs/r379-r381内心世界三批与唤醒治理.memo.md
 - [2026-11-29] **驱力细化方向待拍板**:A 18词表+一轮两标签+重档;B 注入 top3 行为指引;C 两者都做(推荐);D 先跑 10 标签版一周看体感;现状四层=时间自涨/见面扣减/事件标签/矛盾判定
 - [2026-11-28] **r377 已出包**:阅读页四件套+PDF 分句修复+记忆召回+共读学习+留灯写信+宠物批次C;验收项并入 r381 清单;详见 handoffs/r377阅读页四件套与双线出包.memo.md(absorbed)

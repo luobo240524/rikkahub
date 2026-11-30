@@ -231,12 +231,17 @@ fun WorldPage(
                 val content = webViewState.content
                 if (content is WebContent.Url) {
                     val url = content.url
+                    // 必须读 forceReload:页内回退后 content 仍停在上一个目标页,再点同一入口时
+                    // loadUrl 赋的 WebContent.Url 与旧值结构相等、不触发重组,只有 forceReload 翻转
+                    // 能被快照观察(AndroidView.update 的读取会被跟踪);漏读就会「返回后点同一入口没反应」
+                    val forceReload = webViewState.forceReload
                     // 池化复用时 wv.url 可能停在上次离开时的页面:与期望页不符才重载
                     val needLoad = url.isNotEmpty() && (wv.url.isNullOrBlank() || url != wv.url)
                     val needDeepLinkReload = initialLetterId > 0 && !needLoad && !deepLinkReloaded[0]
-                    if (needLoad || needDeepLinkReload) {
+                    if (needLoad || forceReload || needDeepLinkReload) {
                         if (needDeepLinkReload) deepLinkReloaded[0] = true
                         wv.loadUrl(url)
+                        webViewState.forceReload = false
                     }
                 }
             },

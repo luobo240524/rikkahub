@@ -118,3 +118,4 @@ status: active
 - [2026-11-29] **新写测试断言也要对照实现推演**——「 夸奖 」trim 后应命中规则,却断言原样返回,与下一行 0.46 断言自相矛盾;编译过≠测试对,先脑内跑一遍每条断言
 - [2026-11-29] **单测失败日志别用 tail 截断**(r378 同款复踩)——`gradlew ... | tail -6` 把 What went wrong 全吃掉;全量落盘再 grep,优先读 app/build/test-results 下 XML 的 failure message
 - [2026-11-29→30] **异步写回会话消息的正确姿势(初版被 r387 证伪)**——不要用 session.getJob()?.isActive 跳过:onGenerationFinish 在生成协程内调用,快速模型异步产 iv 写回时本轮 job 往往仍 active,跳过会吞掉大量心声(r387 根因);正确=写回前重新读 session.state 最新快照再 read-modify-write(流式 chunk 同样读最新值更新,不会覆盖),会话未加载/消息已不在才跳过
+- [2026-11-30] **WebView 同 URL 二次跳转被结构相等吞掉(r388)**——自写 AndroidView.update 的页面回退后再点同一入口没反应:goBack 不改 `webViewState.content`,重复 `loadUrl` 同一 URL 时 `WebContent.Url` 是 data class、与旧值相等,Compose 不重组;`loadUrl` 置的 `forceReload` 是唯一能被 `OwnerSnapshotObserver` 跟踪的变化(AndroidViewHolder 用 observeReads 包住 update),update 必须读它并纳入加载条件、加载后复位。共享 WebView 组件已读,自建 WebView 的页面(WorldPage/InnerWorldPage)漏读即中招
