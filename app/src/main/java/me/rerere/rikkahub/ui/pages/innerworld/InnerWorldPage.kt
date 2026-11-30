@@ -162,8 +162,12 @@ fun InnerWorldPage(
                 val content = webViewState.content
                 if (content is WebContent.Url) {
                     val url = content.url
-                    if (url.isNotEmpty() && (wv.url.isNullOrBlank() || url != wv.url)) {
+                    // 读 forceReload 才会被 AndroidView.update 的快照观察跟踪:回退后再点同一入口时
+                    // content 与旧值结构相等不触发重组,只能靠 forceReload 翻转触发重载(与 WorldPage 同)
+                    val forceReload = webViewState.forceReload
+                    if (url.isNotEmpty() && (wv.url.isNullOrBlank() || url != wv.url || forceReload)) {
                         wv.loadUrl(url)
+                        webViewState.forceReload = false
                     }
                 }
             },
