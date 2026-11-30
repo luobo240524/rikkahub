@@ -879,6 +879,30 @@ internal fun AssistantBasicContent(
                 }
             )
             HorizontalDivider()
+            // r384 头像位置(每助手):上方 / 左右两侧(微信风格)
+            FormItem(
+                modifier = Modifier.padding(8.dp),
+                label = {
+                    Text("头像位置")
+                },
+                description = {
+                    Text("上方=消息上方（默认）；左右侧=像微信一样贴着气泡，助手左、你右")
+                },
+            ) {
+                Select(
+                    options = listOf("top", "side"),
+                    selectedOption = assistant.avatarPosition,
+                    onOptionSelected = { onUpdate(assistant.copy(avatarPosition = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    optionToString = {
+                        when (it) {
+                            "side" -> "左右侧"
+                            else -> "上方"
+                        }
+                    },
+                )
+            }
+            HorizontalDivider()
             FormItem(
                 modifier = Modifier.padding(8.dp),
                 label = {

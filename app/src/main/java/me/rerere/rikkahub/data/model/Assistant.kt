@@ -35,6 +35,7 @@ data class Assistant(
     val wakePrompt: String? = null, // 自主唤醒提示词(null/空 = 使用默认)
     val wakeDailyLimit: Int = 20, // 每日自主唤醒次数上限(0 = 不限制)
     val showHeaderInfo: Boolean = true, // 显示模型名称/图标与用户名称/头像(全局开关开启时, 每个助手可独立关闭)
+    val avatarPosition: String = "top", // 头像位置(每助手独立): top=消息上方(现有行为,默认) / side=消息左右两侧(微信/QQ风格: 用户头像在右、助手头像在左,与气泡同一行)
     val showFooterModelInfo: Boolean = true, // 消息下方显示本次调用的模型名与所属供应商(每个助手独立)
     val showAsrWaveButton: Boolean? = null, // 输入框旁的语音波纹按钮(语音转文字):null=跟随全局偏好,true/false=该助手独立开关
     // 按助手的用户身份：null = 跟随全局 displaySetting；非 null = 该助手独立配置

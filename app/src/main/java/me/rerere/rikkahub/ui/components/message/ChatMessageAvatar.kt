@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.components.message
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -114,5 +115,57 @@ fun ChatMessageAssistantAvatar(
                 }
             }
         }
+    }
+}
+
+/**
+ * r384 头像置侧(微信/QQ 风格)用的**纯头像**组件:只画 32dp 圆形头像,不画昵称/模型名。
+ * 昵称仍由上方 header 行承载(side 模式下 header 行保留文字、头像移下来),避免气泡旁堆文字。
+ * 是否显示由各全局开关决定,与 header 行口径一致。
+ */
+@Composable
+fun ChatMessageSideUserAvatar(
+    avatar: Avatar,
+    nickname: String,
+) {
+    val settings = LocalSettings.current
+    if (settings.displaySetting.showUserAvatar) {
+        UIAvatar(
+            name = nickname,
+            modifier = Modifier
+                .size(32.dp)
+                .padding(end = 2.dp),
+            value = avatar,
+            loading = false,
+        )
+    }
+}
+
+@Composable
+fun ChatMessageSideAssistantAvatar(
+    model: Model?,
+    assistant: Assistant?,
+    loading: Boolean,
+) {
+    val settings = LocalSettings.current
+    if (!settings.displaySetting.showModelIcon) return
+    val useAssistantAvatar = assistant?.useAssistantAvatar == true
+    if (useAssistantAvatar) {
+        UIAvatar(
+            name = assistant!!.name,
+            modifier = Modifier
+                .size(32.dp)
+                .padding(end = 2.dp),
+            value = assistant.avatar,
+            loading = loading,
+        )
+    } else if (model != null) {
+        AutoAIIcon(
+            name = model.modelId,
+            modifier = Modifier
+                .size(32.dp)
+                .padding(end = 2.dp),
+            loading = loading,
+        )
     }
 }

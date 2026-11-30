@@ -25,6 +25,7 @@ import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessageAnnotation
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.StreamChunkHandler
@@ -480,8 +481,14 @@ class GenerationLoop(
             processingStatus = processingStatus,
             workspaceCwd = workspaceCwd,
         ).map { message ->
-            // 只在发给模型的副本上替换占位符;真实消息与历史不变。
-            // 替换只针对专属占位符,用户自然文本不会被改写。
+            // r384: 让助手看到自己历史消息上挂的心声注解(此前只有用户 UI 角标能看到,模型读不到)。
+            // 只在发给模型的副本上把每条 InnerVoice 注解转成一段第一人称文本,真实消息与历史不变。
+            // 用明确标记,避免模型把它当成用户说的话或当轮正文。
+            val voices = message.annotations.filterIsInstance<UIMessageAnnotation.InnerVoice>()
+            val voiceParts = if (voices.isNotEmpty()) {
+                listOf(UIMessagePart.Text(voices.joinToString("\n") { "（你当时的心声：${it.text}）" }))
+            } else emptyList()
+            // 替换占位符同样只针对发给模型的副本,用户自然文本不会被改写。
             message.copy(
                 parts = message.parts.map { part ->
                     if (part is UIMessagePart.Text) {
@@ -492,7 +499,7 @@ class GenerationLoop(
                             )
                         )
                     } else part
-                }
+                } + voiceParts
             )
         }
 

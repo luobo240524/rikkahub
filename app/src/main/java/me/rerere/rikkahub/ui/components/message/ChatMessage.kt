@@ -184,6 +184,8 @@ fun ChatMessage(
     val navController = LocalNavController.current
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
+    // r384 头像位置(每助手): side=头像在气泡左右两侧(微信/QQ风格), top=消息上方(默认)
+    val avatarAtSide = assistant?.avatarPosition == "side"
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -207,58 +209,110 @@ fun ChatMessage(
         // 该助手的"显示模型名称与用户头像"开关关闭时, 整个头部信息行(模型名称/图标、用户名称/头像)都不显示
         val showHeaderRow = (message.role == MessageRole.USER || showModelInfo) &&
             (assistant?.showHeaderInfo ?: true)
-        if (!message.parts.isEmptyUIMessage() && showHeaderRow) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                ChatMessageAssistantAvatar(
-                    message = message,
-                    model = model,
+        val isUserMessage = message.role == MessageRole.USER
+
+        // r384: 气泡正文抽成 lambda, top(上方头像)/side(左右头像) 两种布局共用,
+        // 避免两处重复维护 MessagePartsBlock/翻译/心声角标
+        val messageBody: @Composable () -> Unit = {
+            ProvideTextStyle(textStyle) {
+                MessagePartsBlock(
                     assistant = assistant,
+                    role = message.role,
+                    parts = message.parts,
+                    annotations = message.annotations,
                     loading = loading,
-                    modifier = Modifier.weight(1f)
+                    model = model,
+                    hazeState = hazeState,
+                    blurAllowed = blurAllowed,
+                    onToolApproval = onToolApproval,
+                    onToolAnswer = onToolAnswer,
+                    onUserMessageClick = if (isUserMessage) onEdit else null,
+                    // 分条引用：只把当前气泡的 part 交给引用回调
+                    onQuotePart = { p -> onQuoteMessage(message.copy(parts = listOf(p))) },
                 )
-                ChatMessageUserAvatar(
-                    message = message,
-                    avatar = assistant?.userAvatar ?: settings.userAvatar,
-                    nickname = assistant?.userNickname ?: settings.userNickname,
-                    modifier = Modifier.weight(1f)
-                )
+
+                message.translation?.let { translation ->
+                    CollapsibleTranslationText(
+                        content = translation,
+                        onClickCitation = {}
+                    )
+                }
+
+                // 内心世界心声(r379+):折叠角标,点开看一句第一人称心里话。
+                // 注解只在内心世界开启的助手上由分析器写入,历史消息没有就自然不显示
+                if (!isUserMessage) {
+                    message.annotations.firstOrNull { it is UIMessageAnnotation.InnerVoice }
+                        ?.let { found -> InnerVoiceChip((found as UIMessageAnnotation.InnerVoice).text) }
+                }
             }
         }
-        ProvideTextStyle(textStyle) {
-            MessagePartsBlock(
-                assistant = assistant,
-                role = message.role,
-                parts = message.parts,
-                annotations = message.annotations,
-                loading = loading,
-                model = model,
-                hazeState = hazeState,
-                blurAllowed = blurAllowed,
-                onToolApproval = onToolApproval,
-                onToolAnswer = onToolAnswer,
-                onUserMessageClick = if (message.role == MessageRole.USER) onEdit else null,
-                // 分条引用：只把当前气泡的 part 交给引用回调
-                onQuotePart = { p -> onQuoteMessage(message.copy(parts = listOf(p))) },
-            )
 
-            message.translation?.let { translation ->
-                CollapsibleTranslationText(
-                    content = translation,
-                    onClickCitation = {}
-                )
+        if (avatarAtSide && showHeaderRow && !message.parts.isEmptyUIMessage()) {
+            // r384 side 模式:头像贴气泡两侧、顶部对齐(微信/QQ 风格),昵称文字留在气泡上方
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
+                if (!isUserMessage) {
+                    ChatMessageSideAssistantAvatar(model = model, assistant = assistant, loading = loading)
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = if (isUserMessage) Alignment.End else Alignment.Start,
+                ) {
+                    if (isUserMessage) {
+                        Text(
+                            text = assistant?.userNickname?.takeIf { it.isNotBlank() }
+                                ?: settings.userNickname.ifEmpty { stringResource(R.string.user_default_name) },
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    } else if (settings.showModelName) {
+                        Text(
+                            text = if (assistant?.useAssistantAvatar == true) {
+                                assistant.name.ifEmpty { stringResource(R.string.assistant_page_default_assistant) }
+                            } else {
+                                model?.displayName ?: stringResource(R.string.assistant_page_default_assistant)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                    messageBody()
+                }
+                if (isUserMessage) {
+                    ChatMessageSideUserAvatar(
+                        avatar = assistant?.userAvatar ?: settings.userAvatar,
+                        nickname = assistant?.userNickname ?: settings.userNickname,
+                    )
+                }
             }
-
-            // 内心世界心声(r379+):折叠角标,点开看一句第一人称心里话。
-            // 注解只在内心世界开启的助手上由分析器写入,历史消息没有就自然不显示
-            if (message.role == MessageRole.ASSISTANT) {
-                message.annotations.firstOrNull { it is UIMessageAnnotation.InnerVoice }
-                    ?.let { found -> InnerVoiceChip((found as UIMessageAnnotation.InnerVoice).text) }
+        } else {
+            // top 模式:头像在消息上方(原样)
+            if (!message.parts.isEmptyUIMessage() && showHeaderRow) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    ChatMessageAssistantAvatar(
+                        message = message,
+                        model = model,
+                        assistant = assistant,
+                        loading = loading,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ChatMessageUserAvatar(
+                        message = message,
+                        avatar = assistant?.userAvatar ?: settings.userAvatar,
+                        nickname = assistant?.userNickname ?: settings.userNickname,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
+            messageBody()
         }
 
         val showActions = when {
