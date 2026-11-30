@@ -2475,16 +2475,17 @@ class ChatService(
 
     /**
      * 心声注解写回(r379+,分析器异步产出 iv 后调):给该轮助手回复挂 InnerVoice 注解,
-     * 聊天界面气泡下据此渲染折叠角标。约束:
-     * - 下一轮生成已在跑时跳过(整会话 read-modify-write 会覆盖流式内容,心声晚一轮没就没了,无所谓);
-     * - 会话未加载/消息已不在(切换分支/删除)时静默跳过;已挂过不重复挂。
+     * 聊天界面气泡下据此渲染折叠角标。
+     * r387: 去掉旧的「generation job active 就跳过」——快速模型异步产出 iv 时本轮 job 往往仍 active
+     * (onGenerationFinish 在协程内部调用,job completion 回调在更晚才清),导致大量心声写回被吞。
+     * 改为写回前重新读取 session.state 的最新快照(不是几秒前的旧 state),只给目标消息加注解,
+     * 不会覆盖流式内容。会话未加载/消息已不在(切换分支/删除)时仍静默跳过;已挂过不重复挂。
      */
     suspend fun attachInnerVoice(conversationId: Uuid, messageId: Uuid, text: String) {
         if (text.isBlank()) return
         runCatching {
             val session = sessionManager.get(conversationId) ?: return
-            if (session.getJob()?.isActive == true) return
-            val current = session.state.value
+            val current = session.state.value // 重新取最新,避免用分析开始时的旧快照覆盖流式内容
             if (current.messageNodes.none { it.currentMessage.id == messageId }) return
             val updated = current.copy(
                 messageNodes = current.messageNodes.map { node ->
