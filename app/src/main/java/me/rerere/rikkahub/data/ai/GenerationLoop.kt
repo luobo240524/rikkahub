@@ -43,6 +43,7 @@ import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
+import me.rerere.rikkahub.data.ai.prompts.MemoryRecall
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
 import java.io.File
 import java.io.IOException
@@ -419,8 +420,16 @@ class GenerationLoop(
                     append(
                         buildMemoryPrompt(
                             files = memoryFiles,
-                            // 行级预取：用户这句话提到的名字/主题，命中的记忆条目直接带进来
-                            userText = messages.lastOrNull { it.role == MessageRole.USER }?.toText().orEmpty(),
+                            // 行级预取：最近几条用户消息里提到的名字/别名/主题，命中的记忆条目直接带进来。
+                            // 只看最近 3 条：更早的话题已经切换，把它们算进来只会带进无关条目。
+                            userTexts = messages.asReversed()
+                                .asSequence()
+                                .filter { it.role == MessageRole.USER }
+                                .map { it.toText() }
+                                .filter { it.isNotBlank() }
+                                .take(MemoryRecall.MAX_QUERIES)
+                                .toList()
+                                .asReversed(),
                         )
                     )
                 }

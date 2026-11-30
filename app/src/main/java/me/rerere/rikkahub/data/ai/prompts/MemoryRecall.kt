@@ -6,15 +6,23 @@ import me.rerere.rikkahub.data.model.MemoryFile
  * 记忆行级预取。
  *
  * 主对话的记忆注入只有两档:`/profile.md` 与 `/preferences.md` 全文,其余文件在 `<memory_listing>`
- * 里各占一行,想看内容得让模型主动 `memory_read`。这里补一层本地预取:用户这句话里提到的名字或主题
- * 若出现在某条记忆条目里,就把**那几行**直接带进 prompt —— 模型不用再调工具。
+ * 里各占一行,想看内容得让模型主动 `memory_read`。这里补一层本地预取:用户最近几句话提到的名字或
+ * 主题若命中某条记忆,就把**那几行**直接带进 prompt —— 模型不用再调工具。
  *
- * 只做字符串匹配:不调模型、不改记忆写入格式、不动数据库。召回不到就什么都不加,行为退化成现状。
+ * 三条命中通道,都不调模型、不改写入格式、不动数据库:
+ *  1. **正文**:用户话里的一段字串出现在条目正文里(最长公共子串,每个字 10 分);
+ *  2. **别名**:命中文件 frontmatter 的 `aliases`(「我妈」→ /people/mom.md),整份文件的条目算相关;
+ *  3. **描述**:命中文件 `description`(主题级线索),权重最低,只作补充。
+ *
+ * 查询窗口取最近 [MAX_QUERIES] 条用户消息并按新近度衰减,避免话题切换后旧话题把无关条目带进来。
+ * 召回不到就什么都不加,行为退化成现状。
  */
 internal data class RecalledMemory(
     val path: String,
     val section: String?,
     val text: String,
+    /** 靠文件别名命中时带上命中的别名,便于排查召回为什么发生;正文/描述命中时为 null */
+    val matchedAlias: String? = null,
 )
 
 internal object MemoryRecall {
@@ -24,9 +32,41 @@ internal object MemoryRecall {
     /** 带回内容的字符预算(只算条目正文) */
     const val MAX_CHARS = 1200
 
+    /** 查询窗口最多看最近几条用户消息 */
+    const val MAX_QUERIES = 3
+
+    /** 同一个文件最多占几条,避免命中一个别名就把名额吃光 */
+    const val MAX_PER_FILE = 4
+
     private const val MIN_QUERY_CHARS = 2
     private const val MIN_MATCH_CJK = 3
     private const val MIN_MATCH_LATIN = 4
+
+    /** 别名可以短(「我妈」两个汉字),但至少两个字 */
+    private const val MIN_ALIAS_CJK = 2
+    private const val MIN_ALIAS_LATIN = 3
+
+    /** 正文命中:每个字 10 分 */
+    private const val ENTRY_CHAR_SCORE = 10
+
+    /** 条目很短时略加分:这条大概率就是专门讲它的 */
+    private const val SHORT_ENTRY_BONUS = 2
+    private const val SHORT_ENTRY_CHARS = 80
+
+    /** 别名命中:压过普通正文命中,2 个字的正文命中追不上 */
+    private const val ALIAS_BASE_SCORE = 26
+    private const val ALIAS_CHAR_SCORE = 4
+
+    /** 描述命中:低于正文,只作主题线索 */
+    private const val DESC_BASE_SCORE = 14
+    private const val DESC_CHAR_SCORE = 2
+
+    /** 描述可以短:它本来就是一句话主题(「投资与理财相关」),两个汉字就算线索 */
+    private const val MIN_DESC_CJK = 2
+    private const val MIN_DESC_LATIN = 4
+
+    /** 越旧的用户消息权重越低(百分比);索引与查询窗口一致,最后一档是最新的 */
+    private val QUERY_DECAY = intArrayOf(35, 60, 100)
 
     /** 这两个文件已经全文注入,不再重复召回 */
     private val PINNED_PATHS = setOf(MemoryFile.PROFILE_PATH, MemoryFile.PREFERENCES_PATH)
@@ -40,48 +80,136 @@ internal object MemoryRecall {
         "现在", "时候", "问题", "东西", "这样", "那样", "如果", "因为", "所以", "但是", "还是",
     )
 
-    private data class Scored(val entry: RecalledMemory, val score: Int)
+    /** 一条条目的正文与所属小节标题 */
+    private data class Entry(val section: String?, val text: String)
+
+    private data class Scored(val path: String, val section: String?, val text: String,
+                              val score: Int, val updatedAt: Long, val matchedAlias: String?)
 
     /**
-     * @param userText 用户最新一条消息的纯文本
+     * 单条查询的召回(保留旧签名,内部转成单元素窗口)。
+     */
+    fun recall(files: List<MemoryFile>, userText: String): List<RecalledMemory> =
+        recall(files, userTexts = listOf(userText))
+
+    /**
+     * @param userTexts 最近几条用户消息,按时间正序(最后一个是最新的);空串会被忽略
      * @return 命中的记忆条目,按相关度从高到低;无命中返回空列表
      */
-    fun recall(files: List<MemoryFile>, userText: String): List<RecalledMemory> {
-        val query = normalize(userText)
-        if (query.length < MIN_QUERY_CHARS) return emptyList()
+    fun recall(files: List<MemoryFile>, userTexts: List<String>): List<RecalledMemory> {
+        val queries = userTexts
+            .map { normalize(it) }
+            .filter { it.length >= MIN_QUERY_CHARS }
+            .takeLast(MAX_QUERIES)
+        if (queries.isEmpty()) return emptyList()
 
         val scored = mutableListOf<Scored>()
         for (file in files) {
             if (file.path in PINNED_PATHS) continue
-            var section: String? = null
-            for (raw in file.body.lineSequence()) {
-                val line = raw.trim()
-                if (line.isEmpty()) continue
-                if (line.startsWith("#")) {
-                    section = line.trimStart('#').trim().ifEmpty { null }
-                    continue
-                }
-                val entry = stripEntryPrefix(line)
-                if (entry.length < MIN_MATCH_CJK) continue
-                val matched = longestCommonSubstring(normalize(entry), query)
-                if (!isMeaningful(matched)) continue
-                // 命中越长越可信;条目越短,说明这条就是专门讲它的,略加分
-                val score = matched.length * 10 + if (entry.length <= 80) 2 else 0
-                scored += Scored(RecalledMemory(file.path, section, entry), score)
+            val entries = parseEntries(file)
+            if (entries.isEmpty()) continue
+
+            // 文件级命中:别名/描述提到这个文件,整份文件算相关
+            val fileLevel = bestFileLevelHit(file, queries)
+            // 条目级命中:正文与用户话的字面重合
+            val entryLevel = entries.map { it to bestEntryScore(it.text, queries) }
+
+            for ((entry, score) in entryLevel) {
+                val total = maxOf(score, fileLevel.score)
+                if (total <= 0) continue
+                // 别名/描述压过正文时,把"为什么召回"记成别名
+                val alias = if (fileLevel.score > score) fileLevel.alias else null
+                scored += Scored(file.path, entry.section, entry.text, total, file.updatedAt, alias)
             }
         }
         if (scored.isEmpty()) return emptyList()
 
         val out = mutableListOf<RecalledMemory>()
+        val perFile = HashMap<String, Int>()
         var usedChars = 0
-        val seen = HashSet<String>()
-        for (item in scored.sortedWith(compareByDescending<Scored> { it.score }.thenBy { it.entry.path })) {
-            if (out.size >= MAX_ENTRIES) break
-            val key = item.entry.path + '\u0000' + item.entry.text
-            if (!seen.add(key)) continue
-            if (usedChars + item.entry.text.length > MAX_CHARS && out.isNotEmpty()) break
-            out += item.entry
-            usedChars += item.entry.text.length
+        scored
+            .sortedWith(
+                compareByDescending<Scored> { it.score }
+                    .thenByDescending { it.updatedAt }   // 同分时新近的优先:只做 tiebreaker,不压命中长度
+                    .thenBy { it.path }
+            )
+            .forEach { item ->
+                if (out.size >= MAX_ENTRIES) return@forEach
+                val count = perFile[item.path] ?: 0
+                if (count >= MAX_PER_FILE) return@forEach
+                val text = item.text
+                if (out.any { it.path == item.path && it.text == text }) return@forEach
+                if (usedChars + text.length > MAX_CHARS && out.isNotEmpty()) return@forEach
+                out += RecalledMemory(item.path, item.section, text, item.matchedAlias)
+                perFile[item.path] = count + 1
+                usedChars += text.length
+            }
+        return out.take(MAX_ENTRIES)
+    }
+
+    /** 别名优先于描述;两者都按多条查询各自的衰减后取最高分 */
+    private data class FileLevelHit(val score: Int, val alias: String?)
+
+    private fun bestFileLevelHit(file: MemoryFile, queries: List<String>): FileLevelHit {
+        var best = FileLevelHit(0, null)
+        val aliases = file.aliases.map { it to normalize(it) }.filter { isMeaningfulAlias(it.second) }
+        val desc = normalize(file.description)
+
+        for (i in queries.indices) {
+            val query = queries[i]
+            val decay = decayOf(i, queries.size)
+
+            for ((raw, norm) in aliases) {
+                if (!query.contains(norm)) continue
+                val score = (ALIAS_BASE_SCORE + norm.length * ALIAS_CHAR_SCORE) * decay / 100
+                if (score > best.score) best = FileLevelHit(score, raw)
+            }
+
+            if (desc.isNotEmpty()) {
+                val matched = longestCommonSubstring(desc, query)
+                if (isMeaningfulDesc(matched)) {
+                    val score = (DESC_BASE_SCORE + matched.length * DESC_CHAR_SCORE) * decay / 100
+                    if (score > best.score) best = FileLevelHit(score, null)
+                }
+            }
+        }
+        return best
+    }
+
+    private fun bestEntryScore(text: String, queries: List<String>): Int {
+        val normEntry = normalize(text)
+        var best = 0
+        for (i in queries.indices) {
+            val matched = longestCommonSubstring(normEntry, queries[i])
+            if (!isMeaningful(matched)) continue
+            val score = matched.length * ENTRY_CHAR_SCORE +
+                if (text.length <= SHORT_ENTRY_CHARS) SHORT_ENTRY_BONUS else 0
+            val weighted = score * decayOf(i, queries.size) / 100
+            if (weighted > best) best = weighted
+        }
+        return best
+    }
+
+    /** index 0 是窗口里最旧的一条,权重最低 */
+    private fun decayOf(index: Int, size: Int): Int {
+        val offset = (QUERY_DECAY.size - size).coerceAtLeast(0)
+        return QUERY_DECAY[(index + offset).coerceIn(0, QUERY_DECAY.size - 1)]
+    }
+
+    /** 按行切条目,记住所属小节标题;跳过空行与小节标题本身 */
+    private fun parseEntries(file: MemoryFile): List<Entry> {
+        val out = mutableListOf<Entry>()
+        var section: String? = null
+        for (raw in file.body.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            if (line.startsWith("#")) {
+                section = line.trimStart('#').trim().ifEmpty { null }
+                continue
+            }
+            val text = stripEntryPrefix(line)
+            if (text.length < MIN_MATCH_CJK) continue
+            out += Entry(section, text)
         }
         return out
     }
@@ -105,6 +233,24 @@ internal object MemoryRecall {
         if (matched.all { it in FUNCTION_CHARS }) return false
         val hasCjk = matched.any { isCjk(it) }
         return if (hasCjk) matched.length >= MIN_MATCH_CJK else matched.length >= MIN_MATCH_LATIN
+    }
+
+    /** 别名比正文宽松:两个汉字就算命中,但仍要挡掉虚词与噪音词 */
+    private fun isMeaningfulAlias(normalizedAlias: String): Boolean {
+        if (normalizedAlias.isEmpty()) return false
+        if (normalizedAlias in NOISE_MATCHES) return false
+        if (normalizedAlias.all { it in FUNCTION_CHARS }) return false
+        val hasCjk = normalizedAlias.any { isCjk(it) }
+        return if (hasCjk) normalizedAlias.length >= MIN_ALIAS_CJK else normalizedAlias.length >= MIN_ALIAS_LATIN
+    }
+
+    /** 描述同理:主题词两个汉字就够,但仍要挡虚词与噪音词 */
+    private fun isMeaningfulDesc(matched: String): Boolean {
+        if (matched.isEmpty()) return false
+        if (matched in NOISE_MATCHES) return false
+        if (matched.all { it in FUNCTION_CHARS }) return false
+        val hasCjk = matched.any { isCjk(it) }
+        return if (hasCjk) matched.length >= MIN_DESC_CJK else matched.length >= MIN_DESC_LATIN
     }
 
     private fun isCjk(c: Char): Boolean = c.code in 0x3400..0x9FFF || c.code in 0xF900..0xFAFF

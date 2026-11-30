@@ -21,6 +21,15 @@ private val MEMORY_FORMAT_PROMPT = """
 
     Write the title, description, aliases and entries in the language the user used. The path is only an identifier and can stay a short English slug; the title is what the user reads, so a user who writes in Chinese should see 饮食, not Food.
 
+    ## Aliases are the recall index
+
+    aliases feed a keyword matcher that pulls the file in automatically when the user mentions one of them, so a file without aliases can only be found by its body text.
+
+    - /people/* and /areas/*: always write 2-5 aliases — the name, the short form, and how the user actually refers to it ("我妈", "母亲", "老妈"; "那个项目", "改版项目").
+    - /topics/*: add aliases when the topic has a common alternative word ("咖啡", "喝咖啡").
+    - Keep them specific. "家", "朋友", "工作" match everywhere and make recall noisy.
+    - When an existing file already covers the subject, add the new name to its aliases instead of creating a second file.
+
     ## Layout (one topic per file)
 
     - /profile.md: who the user is. Name, occupation, location and other facts that will still hold in three months. Under 300 words.
@@ -167,15 +176,16 @@ internal fun buildMemoryConsolidationPrompt(fullReview: Boolean): String = build
 /**
  * 主对话 system prompt 里的记忆片段：全文注入 profile 和 preferences，其余文件只给清单。
  *
- * 另外按 [userText] 做一次行级预取：用户这句话提到的名字/主题若出现在某条记忆条目里，把那条直接带进来
- * （`<memory_recall>`），模型不用再为了这一条去调 memory_read。预取不到就不加，等于现状。
+ * 另外按 [userTexts]（最近几条用户消息，正序）做一次行级预取：提到的名字、别名或主题若命中记忆，
+ * 把命中的那几条直接带进来（`<memory_recall>`），模型不用再为了它们去调 memory_read。
+ * 预取不到就不加，等于现状。
  */
-internal fun buildMemoryPrompt(files: List<MemoryFile>, userText: String = ""): String = buildString {
+internal fun buildMemoryPrompt(files: List<MemoryFile>, userTexts: List<String> = emptyList()): String = buildString {
     appendLine("<memory_system>")
     appendLine(MEMORY_SYSTEM_INTRO)
     appendLine()
     appendMemoryState(files)
-    appendRecalledMemory(files, userText)
+    appendRecalledMemory(files, userTexts)
     appendLine()
     appendLine(MEMORY_SYSTEM_RULES)
     appendLine("</memory_system>")
@@ -233,19 +243,20 @@ private fun StringBuilder.appendMemoryState(files: List<MemoryFile>) {
 
 /**
  * 行级预取：只补命中的那几条记忆，不动文件清单、不改写入格式。
- * 明确告诉模型内容已经在手，避免它再去 memory_read 同一批条目。
+ * 明确告诉模型这只是关键词/别名的粗筛结果，可能不完整——相关但细节不够时该补读。
  */
-private fun StringBuilder.appendRecalledMemory(files: List<MemoryFile>, userText: String) {
-    if (userText.isBlank()) return
-    val hits = MemoryRecall.recall(files, userText)
+private fun StringBuilder.appendRecalledMemory(files: List<MemoryFile>, userTexts: List<String>) {
+    if (userTexts.none { it.isNotBlank() }) return
+    val hits = MemoryRecall.recall(files, userTexts)
     if (hits.isEmpty()) return
     appendLine()
     appendLine(
-        """<memory_recall note="matched by keyword from the user's latest message; these entries are already loaded, use them directly and do not call memory_read for them">"""
+        """<memory_recall note="rough match by keyword or alias from the user's recent messages; these entries are already loaded and may be incomplete — use them directly, and call memory_list / memory_read when the topic matters but the details are missing">"""
     )
     hits.forEach { hit ->
         val section = hit.section?.let { " section=\"${escapeMemoryTag(it)}\"" }.orEmpty()
-        appendLine("<entry path=\"${escapeMemoryTag(hit.path)}\"$section>")
+        val via = hit.matchedAlias?.let { " via-alias=\"${escapeMemoryTag(it)}\"" }.orEmpty()
+        appendLine("<entry path=\"${escapeMemoryTag(hit.path)}\"$section$via>")
         appendLine(escapeMemoryTag(hit.text))
         appendLine("</entry>")
     }
