@@ -974,7 +974,11 @@ private fun MessagePartsBlock(
     }
 
     // Annotations (always rendered at the end)
-    if (annotations.isNotEmpty()) {
+    // r382: 心声注解不是网页引用——旧代码拿 annotations.isNotEmpty()/size 判显隐和计数,
+    // 导致消息只有一条 InnerVoice 时气泡下冒出「1 条引用」,点开还是空白(展开列表里被 else 过滤)。
+    // 这里只认真正的 UrlCitation;心声继续由气泡下的 ✧心声 折叠角标单独呈现。
+    val citationAnnotations = annotations.filterIsInstance<UIMessageAnnotation.UrlCitation>()
+    if (citationAnnotations.isNotEmpty()) {
         Column(
             modifier = Modifier.animateContentSize(),
         ) {
@@ -998,7 +1002,7 @@ private fun MessagePartsBlock(
                             .padding(4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        annotations.fastForEachIndexed { index, annotation ->
+                        citationAnnotations.fastForEachIndexed { index, annotation ->
                             when (annotation) {
                                 is UIMessageAnnotation.UrlCitation -> {
                                     Row(
@@ -1027,7 +1031,7 @@ private fun MessagePartsBlock(
                     expand = !expand
                 }
             ) {
-                Text(stringResource(R.string.citations_count, annotations.size))
+                Text(stringResource(R.string.citations_count, citationAnnotations.size))
             }
         }
     }
