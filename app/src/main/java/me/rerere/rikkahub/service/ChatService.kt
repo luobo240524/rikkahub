@@ -2700,15 +2700,18 @@ class ChatService(
         var edited = false
 
         val updatedNodes = currentConversation.messageNodes.map { node ->
-            if (!node.messages.any { it.id == messageId }) {
-                return@map node
-            }
+            // r383: 取到被编辑的原消息,编辑分支追加时把它的 annotations 一起带过去。
+            // 心声(以及引用)挂在 annotations 上;旧代码新建 UIMessage 只给 role+parts,
+            // 注解全丢——编辑(含编辑思维链)后气泡下 ✧心声 就消失(原消息退到旧分支不再选中)。
+            val original = node.messages.firstOrNull { it.id == messageId }
+                ?: return@map node
             edited = true
 
             node.copy(
                 messages = node.messages + UIMessage(
                     role = node.role,
                     parts = processedParts,
+                    annotations = original.annotations,
                 ),
                 selectIndex = node.messages.size
             )
