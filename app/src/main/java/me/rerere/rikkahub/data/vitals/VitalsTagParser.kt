@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.vitals
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * 协议字段:v=效价(-1~1) a=唤醒(0~1) emo=情绪名 cause=起因 w=强度(0~1,可选) neg=否定(可选)
  * 内心世界扩展(r378+):iv=一句第一人称心声(≤20字,可选) th=一个冒出来的念头(≤30字,可选)
  * 事件扩展(r379+):ev=本轮事件标签(夸奖/关心/想念/邀约/分享/暧昧/承诺/倾诉/冷落/争吵,可选)
+ * 识别加固(r388+):ev 允许 1~2 个(字符串逗号分隔或 JSON 数组),conf=事件识别置信度 0~1
  */
 object VitalsTagParser {
     data class Parsed(
@@ -26,7 +28,9 @@ object VitalsTagParser {
         val neg: Boolean, // 否定(「不难受」)
         val iv: String = "", // 内心世界:心声一句(可选,没吐=空)
         val th: String = "", // 内心世界:冒出来的念头(可选,没吐=空)
-        val ev: String = "", // 内心世界:本轮事件标签(可选,没吐=空;查 DriveEngine.EVENT_RULES)
+        val ev: String = "", // 内心世界:本轮事件标签原始串(兼容旧字段)
+        val evs: List<String> = emptyList(), // 事件标签解析结果(最多两个)
+        val conf: Float? = null, // 事件识别置信度;null=模型没报(按不达标处理)
     )
 
     // 未闭合也要剥(流式中途标签只来了一半):闭了吃闭,没闭吃到结尾。
@@ -47,6 +51,9 @@ object VitalsTagParser {
     private val LENIENT_IV = Regex("[\"']?iv[\"']?\\s*:\\s*[\"']?([^\"\\n}]*)")
     private val LENIENT_TH = Regex("[\"']?th[\"']?\\s*:\\s*[\"']?([^\"\\n}]*)")
     private val LENIENT_EV = Regex("[\"']?ev[\"']?\\s*:\\s*[\"']?([^\"\\n}]*)")
+    // ev 为 JSON 数组时单独抓括号内内容(严格解析失败才走到这里)
+    private val LENIENT_EV_ARRAY = Regex("[\"']?ev[\"']?\\s*:\\s*\\[([^\\]]*)\\]")
+    private val LENIENT_CONF = Regex("[\"']?conf[\"']?\\s*:\\s*(\\d+(?:\\.\\d+)?)")
     private val FENCE_REGEX = Regex("```(?:json)?")
 
     fun stripTag(text: String): String = text.replace(TAG_REGEX, "").trimEnd()
@@ -69,6 +76,18 @@ object VitalsTagParser {
             }
     }
 
+    /** 事件标签串/数组 → 最多两个标签;未知词不在这里过滤(由 DriveEngine 规则表负责) */
+    private fun parseEventList(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        return raw
+            .replace("[", " ").replace("]", " ")
+            .split(',', '，', '/', '、', '|', '\n')
+            .map { it.trim().trim('"', '\'', ' ') }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(2)
+    }
+
     /** 解析标签内的 JSON(严格 JSON 优先,失败退宽松正则);整段受保护绝不抛出 */
     fun parseVitals(raw: String): Parsed? = runCatching {
         val cleaned = clean(raw)
@@ -76,6 +95,10 @@ object VitalsTagParser {
             val obj = Json.parseToJsonElement(cleaned).jsonObject
             val v = obj.numField("v") ?: return@runCatching null
             val a = obj.numField("a") ?: return@runCatching null
+            val evRaw = obj["ev"]?.let { el ->
+                if (el is JsonArray) el.mapNotNull { it.jsonPrimitive.contentOrNull }.joinToString(",")
+                else el.jsonPrimitive.contentOrNull
+            }?.trim().orEmpty()
             return Parsed(
                 v = v,
                 a = a,
@@ -85,7 +108,9 @@ object VitalsTagParser {
                 neg = obj.negField(),
                 iv = obj["iv"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
                 th = obj["th"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
-                ev = obj["ev"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
+                ev = evRaw,
+                evs = parseEventList(evRaw),
+                conf = obj.numField("conf")?.coerceIn(0f, 1f),
             )
         }
         // 宽松兜底:引号可有可无,值允许裸数字/裸词
@@ -97,8 +122,10 @@ object VitalsTagParser {
         val neg = LENIENT_NEG.find(cleaned)?.groupValues?.get(1)?.let { it == "true" || it == "1" } ?: false
         val iv = LENIENT_IV.find(cleaned)?.groupValues?.get(1)?.trim().orEmpty()
         val th = LENIENT_TH.find(cleaned)?.groupValues?.get(1)?.trim().orEmpty()
-        val ev = LENIENT_EV.find(cleaned)?.groupValues?.get(1)?.trim().orEmpty()
-        Parsed(v, a, emo, cause, w, neg, iv, th, ev)
+        val evRaw = (LENIENT_EV_ARRAY.find(cleaned)?.groupValues?.get(1)
+            ?: LENIENT_EV.find(cleaned)?.groupValues?.get(1))?.trim().orEmpty()
+        val conf = LENIENT_CONF.find(cleaned)?.groupValues?.get(1)?.toFloatOrNull()?.coerceIn(0f, 1f)
+        Parsed(v, a, emo, cause, w, neg, iv, th, evRaw, parseEventList(evRaw), conf)
     }.getOrNull()
 
     /**

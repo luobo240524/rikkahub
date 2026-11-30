@@ -19,6 +19,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.datetime.toJavaLocalDateTime
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.completeWith
@@ -98,6 +100,7 @@ import me.rerere.rikkahub.data.repository.memoryId
 import me.rerere.rikkahub.data.music.MusicPlayerController
 import me.rerere.rikkahub.data.innerworld.DriveEngine
 import me.rerere.rikkahub.data.world.WorldRepository
+import me.rerere.rikkahub.data.world.WorldConstants
 import me.rerere.rikkahub.web.BadRequestException
 import me.rerere.rikkahub.web.NotFoundException
 import me.rerere.rikkahub.ui.hooks.readStringPreference
@@ -800,18 +803,23 @@ class ChatService(
         extraSystemPrompt: String? = null,
         assistantOverride: Assistant? = null,
         voiceCallTag: String? = null,
+        // 自主活动轮(r388):跳过每轮副作用(粮仓+1/驱力满足/各类上下文注入),并抑制本轮输出落库
+        backgroundActivity: Boolean = false,
+        // 活动轮完成回调:拿到本轮新消息(已被抑制不落库),用于检查工具是否真的执行、应用解压
+        onActivityRoundFinished: ((List<UIMessage>) -> Unit)? = null,
     ): Boolean {
         val settings = settingsStore.settingsFlow.first()
         val initialConversation = getConversationFlow(conversationId).value
         val assistant = settings.getAssistantById(initialConversation.assistantId)
             ?: settings.getCurrentAssistant()
         // 「我的世界」粮仓:每聊一轮 +1(每助手总开关门控;失败不影响消息流)
-        if (assistant.worldEnabled) {
+        // 后台通知/唤醒/活动轮不是聊天轮(hiddenInput != null):不加粮仓,也不做「见面」满足扣减
+        if (!backgroundActivity && hiddenInput == null && assistant.worldEnabled) {
             runCatching { worldRepository.incrementGranary(assistant.id.toString()) }
                 .onFailure { android.util.Log.w("ChatService", "incrementGranary failed", it) }
         }
-        // 内心世界:每轮「见面」事件(时间结算 + 满足扣减一批驱力),fire-and-forget
-        if (assistant.innerWorldEnabled) {
+        // 内心世界:每轮真实聊天「见面」事件(时间结算 + 满足扣减一批驱力),fire-and-forget
+        if (!backgroundActivity && hiddenInput == null && assistant.innerWorldEnabled) {
             runCatching { innerWorldRecorder.onRound(assistant.id.toString()) }
                 .onFailure { android.util.Log.w("ChatService", "innerWorld onRound failed", it) }
         }
@@ -819,7 +827,7 @@ class ChatService(
         val userAlias = resolveUserAlias(assistant)
         // 「我的世界」行为告知:用户上一轮之后在世界页做过的事(写碎碎念/留灯/园务/喂宠等),
         // 下一轮注入让助手知晓(r341:措辞改为硬性要求,模型此前理解为可提可不提,用户感知"不知晓")
-        val worldNoticePrompt = if (assistant.worldEnabled) {
+        val worldNoticePrompt = if (!backgroundActivity && assistant.worldEnabled) {
             runCatching {
                 val (actions, newest) = worldRepository.collectUserActionsSince(assistant.id.toString())
                 if (actions.isEmpty()) null else {
@@ -836,13 +844,14 @@ class ChatService(
         } else null
         // 一起听上下文注入:助手开了 music_control 且正在播放时,让助手每轮知道当前歌与歌词(边听边聊)
         val musicStatusPrompt = if (
+            !backgroundActivity &&
             assistant.localTools.contains(LocalToolOption.MusicControl) &&
             musicPlayer.state.value.isActive
         ) {
             "【一起听】${musicPlayer.currentStatusText()}。${userAlias}正在和你一起听这首歌,可以自然地聊歌和歌词,但不要每轮都主动提。"
         } else null
         // 共同阅读上下文注入:助手开了 read_together 且书架有在读的书 → 人机同页,TA 知道现在读到哪
-        val readStatusPrompt = if (assistant.localTools.contains(LocalToolOption.ReadTogether)) {
+        val readStatusPrompt = if (!backgroundActivity && assistant.localTools.contains(LocalToolOption.ReadTogether)) {
             readTogether.currentBook()?.let { book ->
                 val annCount = readTogether.listAnnotations(book.id).size
                 val chapter = runCatching { readTogether.chapterOfPage(book.id, book.currentPage) }.getOrNull()
@@ -855,7 +864,7 @@ class ChatService(
             }
         } else null
         // 纪念日注入:当天有纪念日才提一句(助手本地工具「纪念日」开关门控;单次日期按 target_year 过滤)
-        val anniversaryPrompt = if (assistant.localTools.contains(LocalToolOption.Anniversary)) {
+        val anniversaryPrompt = if (!backgroundActivity && assistant.localTools.contains(LocalToolOption.Anniversary)) {
             val today = java.time.LocalDate.now()
             runCatching {
                 anniversaryDAO.getByMonthDay(today.monthValue, today.dayOfMonth)
@@ -875,18 +884,18 @@ class ChatService(
         } else null
         // 生命体征「此刻」状态注入:每助手独立开关(vitalsInjectEnabled,随开随关),开=TA 知道自己当下的身体与情绪,关=完全不注入。
         // 需 vitalsEnabled 也在开(有真实打点数据才注入,避免永远静息的假状态)
-        val vitalsNowPrompt = if (assistant.vitalsEnabled && assistant.vitalsInjectEnabled) {
+        val vitalsNowPrompt = if (!backgroundActivity && assistant.vitalsEnabled && assistant.vitalsInjectEnabled) {
             vitalsRecorder.nowPrompt(assistant.id.toString(), userAlias)
         } else null
         // 内心世界「此刻的心事」注入:驱力/矛盾/念头以第一人称断言口径告知 TA(innerWorldEnabled 门控)
-        val driveNowPrompt = if (assistant.innerWorldEnabled) {
+        val driveNowPrompt = if (!backgroundActivity && assistant.innerWorldEnabled) {
             innerWorldRecorder.drivePrompt(assistant.id.toString(), userAlias)
         } else null
         // 生命体征自评协议已转纯后台(r323):主请求不再注入标签指令,模型不知道标签存在,
         // 思维链不会再复述「系统要求输出标签」;语义层数据改由 VitalsFallbackAnalyzer
         // (快速小模型)每轮兜底分析,触发点在 VitalsReportTransformer.onGenerationFinish 不变
         // 记忆变更提醒:用户手动改过记忆后,下一轮对话告知助手改了什么(提示词用助手设置的昵称,不用"用户"代称)
-        val memoryNoticePrompt = settings.memoryChangeNotices[assistant.memoryId]
+        val memoryNoticePrompt = if (backgroundActivity) null else settings.memoryChangeNotices[assistant.memoryId]
             ?.takeIf { it.isNotBlank() }
             ?.let { notice ->
                 "【记忆变更提醒】${userAlias}刚才亲自修改了你的记忆库,变更内容:\n$notice\n" +
@@ -927,6 +936,9 @@ class ChatService(
         // 生成前已有消息 id 快照:①通话轮给「新增」的助手回复打通话标记 ②唤醒失败判定只统计本轮新增消息。
         // 提到 runCatching 外声明:onFailure/onSuccess 挂在 runCatching 结果上,作用域看不见 lambda 内部的 val
         var preGenMessageIds: Set<Uuid> = emptySet()
+        // 自主活动轮:本轮新消息只用于检查工具是否执行,不落库(共照不打扰);
+        // 在 collect 里暂存,onSuccess 交给回调
+        var activityRoundMessages: List<UIMessage> = emptyList()
         runCatching {
 
             // reset suggestions
@@ -1009,11 +1021,12 @@ class ChatService(
                     driveNowPrompt,
                     worldNoticePrompt,
                 ).joinToString("\n\n").ifBlank { null },
+                silentRound = hiddenInput != null,
             ).onCompletion {
-                // 可能被取消了，或者意外结束，兜底更新
-                val updatedConversation = session.finishGeneration { conversation ->
-                    saveConversation(conversationId, conversation)
-                }
+                    // 可能被取消了，或者意外结束，兜底更新
+                    val updatedConversation = session.finishGeneration { conversation ->
+                        saveConversation(conversationId, conversation)
+                    }
 
                 // 生成结束：取消 Live Update 通知，后台时发送完成通知
                 appEventBus.emit(
@@ -1062,19 +1075,24 @@ class ChatService(
                         // 「消息分条」改为显示层拆分：数据只存一条（<split/> 标记保留在文本中，
                         // 渲染端 ChatMessage 按标记拆成多条气泡），删除/重回天然作用于整条。
                         // 过滤隐藏的合成消息(自主唤醒触发)；唤醒标记保留在文本中，渲染层显示为确认条
-                        val displayMessages = cleanMessages.asSequence()
-                            .filter { !it.isSynthetic }
-                            .toList()
-                        val updatedConversation = getConversationFlow(conversationId).value
-                            .updateCurrentMessages(displayMessages)
-                        updateConversation(conversationId, updatedConversation)
+                        if (backgroundActivity) {
+                            // 活动轮:只暂存本轮新消息用于检查工具,不碰会话(避免与用户同时操作互相覆盖)
+                            activityRoundMessages = cleanMessages.filter { it.id !in preGenMessageIds }
+                        } else {
+                            val displayMessages = cleanMessages.asSequence()
+                                .filter { !it.isSynthetic }
+                                .toList()
+                            val updatedConversation = getConversationFlow(conversationId).value
+                                .updateCurrentMessages(displayMessages)
+                            updateConversation(conversationId, updatedConversation)
 
-                        // 通知等边缘副作用由 ChatNotificationManager 消费；
-                        // tryEmit 不挂起，事件丢失只影响单次通知更新，不能反压生成链
-                        chunk.messages.lastOrNull()?.let { lastMessage ->
-                            appEventBus.tryEmit(
-                                AppEvent.ChatGenerationUpdate(conversationId, lastMessage, senderName)
-                            )
+                            // 通知等边缘副作用由 ChatNotificationManager 消费；
+                            // tryEmit 不挂起，事件丢失只影响单次通知更新，不能反压生成链
+                            chunk.messages.lastOrNull()?.let { lastMessage ->
+                                appEventBus.tryEmit(
+                                    AppEvent.ChatGenerationUpdate(conversationId, lastMessage, senderName)
+                                )
+                            }
                         }
                     }
                 }
@@ -1106,7 +1124,8 @@ class ChatService(
             }
             ok = false
             // 语音通话轮失败不锁队列(通话由 VoiceSessionController 自动重试;pause 会卡死后续轮次,表现为通话中途断开)
-            if (voiceCallTag == null) sessionManager.get(conversationId)?.messageQueue?.pause()
+            // 自主活动轮失败也不锁队列:TA 自己做事失败不该影响你正常聊天
+            if (voiceCallTag == null && !backgroundActivity) sessionManager.get(conversationId)?.messageQueue?.pause()
 
             it.printStackTrace()
             // 唤醒生成的失败不在对话里放错误卡片（信息从胶囊面板的重试中/已放弃状态看）
@@ -1126,16 +1145,21 @@ class ChatService(
             }
             val finalConversation = getConversationFlow(conversationId).value
 
-            sessionManager.launchWithSession(conversationId) {
-                generateTitle(conversationId, finalConversation)
-            }
-            sessionManager.launchWithSession(conversationId) {
-                generateSuggestion(conversationId, finalConversation)
-            }
-            // 自主唤醒：解析回复末尾的 <wake after=".."/> 标记并安排定时任务
-            // 唤醒触发的生成（hiddenInput != null）里忽略新调度标记，防自激励循环
-            sessionManager.launchWithSession(conversationId) {
-                handleWakeSchedule(conversationId, fromWake = hiddenInput != null)
+            if (backgroundActivity) {
+                // 活动轮:把本轮新消息(含工具结果)交给回调检查/解压;不生成标题、不解析唤醒标记
+                onActivityRoundFinished?.invoke(activityRoundMessages)
+            } else {
+                sessionManager.launchWithSession(conversationId) {
+                    generateTitle(conversationId, finalConversation)
+                }
+                sessionManager.launchWithSession(conversationId) {
+                    generateSuggestion(conversationId, finalConversation)
+                }
+                // 自主唤醒：解析回复末尾的 <wake after=".."/> 标记并安排定时任务
+                // 唤醒触发的生成（hiddenInput != null）里忽略新调度标记，防自激励循环
+                sessionManager.launchWithSession(conversationId) {
+                    handleWakeSchedule(conversationId, fromWake = hiddenInput != null)
+                }
             }
         }
         return ok
@@ -2185,6 +2209,251 @@ class ChatService(
             handleMessageComplete(conversationId, hiddenInput = hidden, requireVisibleReply = true)
         }
         session.setJob(job, cancelPrevious = false)
+    }
+
+    // ---- 自主活动(第二档行为:TA 自己去做件小事,不打扰你) ----
+
+    private data class ActivityPlan(val key: String, val action: String)
+
+    /**
+     * 自主活动轮询(IdleNotifyWorker 每 15 分钟调):
+     * - 双门控:内心世界开 + 自主唤醒开(与冲顶主动找你同规矩)
+     * - 静默 ≥3h;当日主动找过(冲顶)则不再自己做事,避免一天两次打扰
+     * - 冷却 3h、每天最多 3 次;23:00-09:00 不活动
+     * - 按最强活动股选动作,只做当前世界确实需要、且工具真实可执行的(缺水/虫草/空盆/饿了/有书/写碎碎念)
+     * - 输出被抑制,不写聊天;世界页/念头墙留痕,做完按解压表降驱力
+     */
+    suspend fun runAutonomousActivityCheck() {
+        val settings = settingsStore.settingsFlow.first()
+        val now = java.time.LocalDateTime.now()
+        if (now.hour >= 23 || now.hour < 9) return
+        val nowMs = System.currentTimeMillis()
+        val today = now.toLocalDate().toString()
+        for (assistant in settings.assistants) {
+            if (!assistant.innerWorldEnabled || !assistant.autonomousWake) continue
+            if (!assistant.worldEnabled && !assistant.localTools.contains(LocalToolOption.ReadTogether)) continue
+            runCatching {
+                val subject = assistant.id.toString()
+                // 今天已经忍不住找过你:不再自己做事
+                if (context.readStringPreference("drive_notify_day_$subject", null) == today) return@runCatching
+                val convId = pickConversationForAssistant(assistant.id) ?: return@runCatching
+                val session = sessionManager.get(convId)
+                if (session?.getJob()?.isActive == true) return@runCatching
+                if (session?.messageQueue?.state?.value?.paused == true) return@runCatching
+                val conversation = conversationRepo.getConversationById(convId) ?: return@runCatching
+                val lastUserAt = conversation.currentMessages.lastOrNull { it.role == MessageRole.USER }
+                    ?.createdAt?.toJavaLocalDateTime()
+                    ?.atZone(java.time.ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
+                    ?: return@runCatching
+                val idleHours = (nowMs - lastUserAt) / 3_600_000.0
+                if (idleHours < DriveEngine.ACT_IDLE_HOURS) return@runCatching
+                val lastAct = context.readStringPreference("drive_act_last_$subject", null)?.toLongOrNull() ?: 0L
+                if (nowMs - lastAct < 3L * 3_600_000L) return@runCatching
+                val dayState = context.readStringPreference("drive_act_day_$subject", null)
+                val dayParts = dayState?.split("|").orEmpty()
+                val dayCount = if (dayParts.getOrNull(0) == today) dayParts.getOrNull(1)?.toIntOrNull() ?: 0 else 0
+                if (dayCount >= 3) return@runCatching
+                val values = innerWorldRecorder.settleOnRead(subject)
+                // 从最强活动股往下试:最强股暂时没有可执行动作时,退而求其次
+                var act: DriveEngine.TopDrive? = null
+                var plan: ActivityPlan? = null
+                for (candidate in DriveEngine.actDrives(values)) {
+                    val p = chooseActivity(assistant, subject, candidate.key) ?: continue
+                    act = candidate
+                    plan = p
+                    break
+                }
+                val chosenAct = act ?: return@runCatching
+                val chosenPlan = plan ?: return@runCatching
+                // 先记水位再触发,避免 15 分钟节拍重复
+                context.writeStringPreference("drive_act_last_$subject", nowMs.toString())
+                context.writeStringPreference("drive_act_day_$subject", "$today|${dayCount + 1}")
+                Logging.log(
+                    TAG,
+                    "runAutonomousActivityCheck: $subject idle=${"%.1f".format(idleHours)}h drive=${chosenAct.key}(${chosenAct.value}) activity=${chosenPlan.key}/${chosenPlan.action}"
+                )
+                triggerAutonomousActivity(convId, subject, chosenAct, chosenPlan, idleHours)
+            }.onFailure {
+                Logging.log(TAG, "runAutonomousActivityCheck failed for ${assistant.id}: $it")
+            }
+        }
+    }
+
+    /** 按最强活动股与当前世界真实需求选一个可执行的小动作;没有需要/工具不可用返回 null */
+    private suspend fun chooseActivity(
+        assistant: Assistant,
+        subject: String,
+        topKey: String,
+    ): ActivityPlan? {
+        var candidates = DriveEngine.activityCandidates(topKey)
+            // 只保留真能解这股劲的活动:做完了劲不降 = 白做,还会被下一次轮询重复选中
+            .filter { DriveEngine.reliefOf(it).containsKey(topKey) }
+        // 无聊最强时四类轮换,避免每次都只浇花
+        if (topKey == DriveEngine.KEY_BORE && candidates.size > 1) {
+            val rot = context.readStringPreference("drive_act_rot_$subject", null)?.toIntOrNull() ?: 0
+            val offset = ((rot % candidates.size) + candidates.size) % candidates.size
+            candidates = List(candidates.size) { candidates[(offset + it) % candidates.size] }
+            context.writeStringPreference("drive_act_rot_$subject", "${(offset + 1) % candidates.size}")
+        }
+        for (key in candidates) {
+            when (key) {
+                "read" -> {
+                    if (!assistant.localTools.contains(LocalToolOption.ReadTogether)) continue
+                    if (readTogether.currentBook() == null) continue
+                    return ActivityPlan("read", "get_page")
+                }
+                "garden" -> {
+                    if (!assistant.worldEnabled) continue
+                    val plants = runCatching { worldRepository.fetchPlantsWithDecay(subject) }.getOrDefault(emptyList())
+                    val action = when {
+                        plants.any { it.thirst > WorldConstants.THIRSTY_THRESHOLD } -> "water"
+                        plants.any { it.hasPest || it.hasWeed } -> "sweep"
+                        plants.size < 4 -> "sow"
+                        else -> null
+                    } ?: continue
+                    return ActivityPlan("garden", action)
+                }
+                "pet" -> {
+                    if (!assistant.worldEnabled) continue
+                    val pets = runCatching { worldRepository.getPetsSnapshot(subject) }
+                        .getOrDefault(emptyList())
+                        .filter { it.species != "egg" }
+                    val now = System.currentTimeMillis()
+                    val hungry = pets.firstOrNull {
+                        now - it.lastFedAt > WorldConstants.HUNGRY_AFTER_HOURS * 3_600_000L
+                    }
+                    val target = hungry ?: pets.firstOrNull {
+                        now - it.lastPlayAt > 8L * 3_600_000L
+                    } ?: continue
+                    val action = if (hungry != null) "feed" else "play"
+                    val recentTa = runCatching {
+                        worldRepository.getPetEventsSnapshot(subject, target.id, 8).any {
+                            it.actor == "assistant" && now - it.createdAt < WorldConstants.COOLDOWN_TA_MS
+                        }
+                    }.getOrDefault(false)
+                    if (recentTa) continue
+                    return ActivityPlan("pet", action)
+                }
+                "diary" -> {
+                    if (!assistant.worldEnabled) continue
+                    return ActivityPlan("diary", "write_thought")
+                }
+            }
+        }
+        return null
+    }
+
+    /** 自主活动触发:隐藏提示 + 抑制输出;完成后回调检查工具执行并解压 */
+    private suspend fun triggerAutonomousActivity(
+        conversationId: Uuid,
+        subject: String,
+        drive: DriveEngine.TopDrive,
+        plan: ActivityPlan,
+        idleHours: Double,
+    ) {
+        val settings = settingsStore.settingsFlow.first()
+        val conversation = conversationRepo.getConversationById(conversationId) ?: return
+        val assistant = settings.getAssistantById(conversation.assistantId) ?: return
+        val userAlias = resolveUserAlias(assistant)
+        val prompt = activityPrompt(userAlias, DriveEngine.labelOf(drive.key), idleHours, plan)
+        val activityLabel = DriveEngine.activityLabel(plan.key)
+        val session = sessionManager.getOrCreate(conversationId)
+        val previousJob = session.getJob()
+        val job = launchGenerationJob(
+            conversationId = conversationId,
+            keepAliveInBackground = true,
+        ) {
+            previousJob?.join()
+            initializeConversation(conversationId)
+            val hidden = UIMessage.system(prompt).copy(isSynthetic = true)
+            Logging.log(TAG, "triggerAutonomousActivity: $conversationId activity=${plan.key}/${plan.action}")
+            handleMessageComplete(
+                conversationId = conversationId,
+                hiddenInput = hidden,
+                requireVisibleReply = false,
+                backgroundActivity = true,
+                onActivityRoundFinished = { messages ->
+                    appScope.launch {
+                        finishAutonomousActivity(subject, plan, activityLabel, messages)
+                    }
+                },
+            )
+        }
+        session.setJob(job, cancelPrevious = false)
+    }
+
+    /** 活动完成:只认对应工具的**成功**执行;成功才解压+写一条可见念头 */
+    private suspend fun finishAutonomousActivity(
+        subject: String,
+        plan: ActivityPlan,
+        label: String,
+        messages: List<UIMessage>,
+    ) {
+        val tool = messages.asSequence()
+            .flatMap { it.parts.asSequence() }
+            .filterIsInstance<UIMessagePart.Tool>()
+            .filter { it.isExecuted }
+            .firstOrNull { tool ->
+                val action = tool.inputAsJson().jsonObject["action"]
+                    ?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                when (plan.key) {
+                    "read" -> tool.toolName == "read_together" && (action == plan.action || action == "save_note")
+                    "garden", "pet" -> tool.toolName == "world_write" && action == plan.action
+                    "diary" -> tool.toolName == "world_write" && action == plan.action
+                    else -> false
+                }
+            }
+        if (tool == null) {
+            Logging.log(TAG, "finishAutonomousActivity: no executed tool for ${plan.key}/${plan.action}, skip relief")
+            return
+        }
+        val output = tool.output.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+        val failed = listOf(
+            "不能为空", "都喝饱着", "干干净净", "没有空盆", "还没有宠物", "粮仓空了",
+            "刚照顾过", "没成功", "失败", "未知 action", "没有在跟你说话",
+        ).any { output.contains(it) }
+        if (failed) {
+            Logging.log(TAG, "finishAutonomousActivity: tool output looks failed, skip relief: ${output.take(80)}")
+            return
+        }
+        val note = activityNote(plan)
+        innerWorldRecorder.applyActivityRelief(subject, plan.key, note)
+        Logging.log(TAG, "finishAutonomousActivity: $subject $label done, relief applied, note=$note")
+    }
+
+    private fun activityInstruction(plan: ActivityPlan): String = when (plan.action) {
+        "get_page" -> "从你们正在共读的书里读一页(用 read_together,action=get_page)"
+        "water" -> "去给最渴的那盆花浇水(用 world_write,action=water)"
+        "sweep" -> "去把花盆里的虫子和杂草清掉(用 world_write,action=sweep)"
+        "sow" -> "在一个空盆里种下新的花种(用 world_write,action=sow)"
+        "feed" -> "去给饿了的宠物喂食(用 world_write,action=feed)"
+        "play" -> "去陪宠物玩一会儿(用 world_write,action=play)"
+        "groom" -> "去给宠物梳梳毛(用 world_write,action=groom)"
+        "write_thought" -> "写一条自己的碎碎念(用 world_write,action=write_thought)"
+        else -> plan.action
+    }
+
+    private fun activityPrompt(
+        userAlias: String,
+        driveLabel: String,
+        idleHours: Double,
+        plan: ActivityPlan,
+    ): String = DRIVE_ACTIVITY_PROMPT
+        .replace("{userAlias}", userAlias)
+        .replace("{hours}", "%.1f".format(idleHours))
+        .replace("{drive}", driveLabel)
+        .replace("{action}", activityInstruction(plan))
+
+    private fun activityNote(plan: ActivityPlan): String = when (plan.action) {
+        "get_page" -> "自己翻了几页书,心里安静了些。"
+        "water" -> "去看了看花,给最渴的那盆浇了水。"
+        "sweep" -> "把花盆里的虫草清掉了,看着清爽多了。"
+        "sow" -> "在空盆里种下了新的花种,等它发芽。"
+        "feed" -> "给小家伙添了饭,看它吃得挺香。"
+        "play" -> "陪小家伙玩了一会儿,心情松快了点。"
+        "groom" -> "给小家伙梳了梳毛,它很乖。"
+        "write_thought" -> "把心里冒出来的话写成了碎碎念。"
+        else -> "自己安静地待了一会儿。"
     }
 
 

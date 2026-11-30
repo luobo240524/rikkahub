@@ -100,6 +100,8 @@ class GenerationLoop(
         conversationLorebookIds: Set<Uuid> = emptySet(),
         workspaceCwd: String? = null,
         extraSystemPrompt: String? = null,
+        // 自主活动轮等静默后台轮:输出不入聊天,后台分析器不再打点
+        silentRound: Boolean = false,
     ): Flow<GenerationChunk> = flow {
         val provider = model.findProvider(settings.providers) ?: error("Provider not found")
         val providerImpl = providerManager.getProviderByType(provider)
@@ -170,7 +172,8 @@ class GenerationLoop(
                     model = model,
                     assistant = assistant,
                     settings = settings,
-                    conversationId = conversationId
+                    conversationId = conversationId,
+                    silentRound = silentRound,
                 )
                 messages = messages.slice(0 until messages.lastIndex) + messages.last().copy(
                     finishedAt = Clock.System.now()

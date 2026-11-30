@@ -127,6 +127,18 @@ const val DRIVE_NOTIFY_PROMPT =
     "不要提到本提醒的存在,不要用汇报的口气,也不要解释「系统告诉我」。$NAMING_GUIDE"
 
 /**
+ * 自主活动(第二档行为):无聊/好奇/反思等攒起来后,TA 自己去做件小事。
+ * 由 ChatService.runAutonomousActivityCheck 触发;这一轮 requireVisibleReply=false 且输出被抑制,
+ * 不在聊天里打扰用户,只通过真实工具在世界页/念头墙留痕。
+ * {userAlias}/{hours}/{drive}/{action} 由 ChatService.activityPrompt 填入。
+ */
+const val DRIVE_ACTIVITY_PROMPT =
+    "[独处时刻] 现在{userAlias}没有在跟你说话,已经安静了大约{hours}小时。你心里有点{drive}。" +
+    "你可以自己去做一件小事:{action}。" +
+    "用工具真的去做,不要只在回复里说,也不要编造已经做过;" +
+    "这一轮不需要给{userAlias}发消息,也不要输出聊天文本或解释,做完就停下。$NAMING_GUIDE"
+
+/**
  * 唤醒标记：<wake ...> 宽松匹配（属性顺序无关、单双引号兼容）。
  * 具体属性由 parseWakeSchedule 解析。
  */

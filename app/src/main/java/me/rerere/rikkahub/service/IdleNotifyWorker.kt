@@ -25,6 +25,8 @@ class IdleNotifyWorker(
             chat.runIdleNotifyCheck()
             // 内心世界驱力冲顶检查(想她/牵挂/偏爱 ≥90 → TA 忍不住来找你)同周期顺带跑
             chat.runDrivePeakCheck()
+            // 自主活动检查(无聊/好奇/反思等攒起来 → TA 自己去看书/浇花/喂宠/写日记,不打扰用户)
+            chat.runAutonomousActivityCheck()
         }
         // 失败也不重试:下个 15 分钟周期自然会再查
         return Result.success()

@@ -10,6 +10,8 @@ import me.rerere.rikkahub.data.db.entity.InnerDriveEntity
 import me.rerere.rikkahub.data.db.entity.InnerDreamEntity
 import me.rerere.rikkahub.data.db.entity.InnerThoughtEntity
 import me.rerere.rikkahub.data.innerworld.DriveEngine
+import me.rerere.rikkahub.data.innerworld.DriveLexicon
+import me.rerere.common.android.Logging
 import me.rerere.rikkahub.data.vitals.VitalsEngine
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -169,8 +171,82 @@ class InnerWorldRecorder(
         }
     }
 
-    /** 注入用「此刻的心事」:先结算再拼断言体感文案 */
-    suspend fun drivePrompt(subject: String, userAlias: String): String? = runCatching {
+    // ================= 识别信号融合(r388) =================
+
+    /**
+     * 分析器每轮产出的「事件标签 + 关键词」融合落库:
+     * 模型事件优先(conf<0.6 全部忽略),本地关键词只补模型没覆盖的股,整体封顶 0.03。
+     * 精度优先:拿不准就不改数值;每次写一条日志,实机可核对识别是否正确。
+     */
+    suspend fun onDriveSignal(
+        subject: String,
+        userText: String,
+        replyText: String,
+        events: List<String>,
+        confidence: Float,
+    ) = withContext(Dispatchers.IO) {
+        runCatching {
+            val fused = DriveLexicon.fuse(userText, replyText, events, confidence)
+            if (fused.deltas.isEmpty()) return@runCatching
+            val (settled, now) = settleNow(subject)
+            val after = DriveEngine.applyDeltas(settled, fused.deltas)
+            writeBack(subject, settled, after, now)
+            Logging.log("InnerWorldRecorder", "driveSignal subject=$subject ${fused.evidence} -> ${fused.deltas}")
+        }
+    }
+
+    /**
+     * 自主活动完成后的解压:只在该动作真实执行成功时调用。
+     * 同时写一条 source=act 的念头,作为世界/念头墙上的可见痕迹与下一轮上下文。
+     */
+    suspend fun applyActivityRelief(subject: String, activity: String, note: String): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val (settled, now) = settleNow(subject)
+                val after = DriveEngine.applyActivityRelief(settled, activity)
+                writeBack(subject, settled, after, now)
+                if (note.isNotBlank()) {
+                    innerWorldDAO.insertThought(
+                        InnerThoughtEntity(
+                            subject = subject,
+                            text = note.take(60),
+                            source = "act",
+                            createdAt = now,
+                        )
+                    )
+                    innerWorldDAO.trimThoughts(subject, THOUGHT_KEEP)
+                }
+                Logging.log(
+                    "InnerWorldRecorder",
+                    "activityRelief subject=$subject activity=$activity relief=${DriveEngine.reliefOf(activity)} note=$note"
+                )
+                true
+            }.getOrDefault(false)
+        }
+
+    /** 结算并按时间落库,返回(结算后的值, 本次时间戳);私有,供信号/活动复用 */
+    private suspend fun settleNow(subject: String): Pair<Map<String, Float>, Long> {
+        val now = System.currentTimeMillis()
+        val rows = innerWorldDAO.getDrives(subject)
+        val current = if (rows.isEmpty()) {
+            ensureRows(subject, now).associate { it.key to it.value }
+        } else {
+            rows.associate { it.key to it.value }
+        }
+        val updatedAt = rows.minOfOrNull { it.updatedAt } ?: now
+        val vitals = vitalsDAO.getState(subject)
+        val settled = DriveEngine.settle(
+            current = current,
+            nowMs = now,
+            updatedAtMs = updatedAt,
+            valence = vitals?.valence ?: 0f,
+            lastInteractionAtMs = vitals?.updatedAt,
+        )
+        writeBack(subject, current, settled, now)
+        return settled to now
+    }
+
+    /** 注入用「此刻的心事」:先结算再拼断言体感文案 */    suspend fun drivePrompt(subject: String, userAlias: String): String? = runCatching {
         val values = settleOnRead(subject)
         val latest = innerWorldDAO.latestThought(subject)?.text
         DriveEngine.describeForPrompt(values, latest, userAlias)

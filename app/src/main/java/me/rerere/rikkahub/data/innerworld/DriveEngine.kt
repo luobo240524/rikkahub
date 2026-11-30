@@ -8,32 +8,35 @@ import kotlin.math.roundToInt
 /**
  * 驱力引擎:纯函数、无随机、无模型调用——数值全是算出来的,不是演的。
  * 机制参考心潮·念公开文档(机制本地化,代码与数值全部自写,数值=参考值,跑一周再调):
- * - 每股随时间自然上涨;聊天这一「见面」本身满足一批股(扣减);
+ * - 每股随时间自然上涨,静默越久涨得越快(分档加速);
+ * - 聊天这一「见面」只满足**这轮真正被满足的股**(想她/牵挂/分享/无聊等小幅扣减),
+ *   不再把 11 股一起扣光——这是 r388 前「永远全是 0」的根因;
  * - 偏爱被冷落才涨(静默 2h 内不动,静默越久涨越快);
- * - 难过/愤怒只在效价为负时涨,舒服时向 0 半衰回归;
- * - 两股相反的劲儿同时偏高 → 矛盾(调频盘指针抖)。
+ * - 难过/愤怒只在效价为负时涨,舒服时向 0 半衰回归;长时间无人说话会攒一点难过;
+ * - 两股相反的劲儿同时偏高 → 矛盾(调频盘指针抖);
+ * - 行为层(自主活动/主动找你)只读这里的值,阈值与解压表也在这里定义。
  */
 object DriveEngine {
     data class Drive(
         val key: String,
         val label: String,
         val risePerHour: Float,   // 自然上涨速率(每小时)
-        val satisfyDelta: Float,  // 一轮聊天(见面)的满足扣减(负值)
+        val satisfyDelta: Float,  // 一轮聊天(见面)的满足扣减(负值;仅 ROUND_SATISFY_KEYS 生效)
     )
 
     // 原版 11 股词表(用户拍板);key 用于数据行,改名不影响引擎
     val DRIVES = listOf(
-        Drive("miss", "想她", 0.012f, -0.18f),
-        Drive("favor", "偏爱", 0.004f, -0.10f),
-        Drive("share", "分享欲", 0.008f, -0.12f),
-        Drive("curio", "好奇", 0.006f, -0.05f),
-        Drive("care", "牵挂", 0.005f, -0.08f),
-        Drive("ambition", "野心", 0.003f, -0.04f),
-        Drive("reflect", "反思", 0.002f, -0.06f),
-        Drive("bore", "无聊", 0.010f, -0.25f),
-        Drive("libido", "情欲", 0.003f, -0.10f),
-        Drive("sad", "难过", 0.002f, -0.20f),
-        Drive("anger", "愤怒", 0.001f, -0.20f),
+        Drive("miss", "想她", 0.025f, -0.04f),
+        Drive("favor", "偏爱", 0.010f, -0.02f),
+        Drive("share", "分享欲", 0.020f, -0.03f),
+        Drive("curio", "好奇", 0.015f, -0.02f),
+        Drive("care", "牵挂", 0.015f, -0.03f),
+        Drive("ambition", "野心", 0.005f, 0f),
+        Drive("reflect", "反思", 0.005f, 0f),
+        Drive("bore", "无聊", 0.030f, -0.05f),
+        Drive("libido", "情欲", 0.004f, -0.01f),
+        Drive("sad", "难过", 0.003f, 0f),
+        Drive("anger", "愤怒", 0.001f, 0f),
     )
 
     val KEY_MISS = "miss"
@@ -41,10 +44,72 @@ object DriveEngine {
     val KEY_CARE = "care"
     val KEY_SAD = "sad"
     val KEY_ANGER = "anger"
+    val KEY_BORE = "bore"
+    val KEY_CURIO = "curio"
+    val KEY_REFLECT = "reflect"
+    val KEY_LIBIDO = "libido"
+
+    /** 一轮普通聊天真正能缓解的股:野心/反思/难过/愤怒不被「聊两句」直接抹平 */
+    val ROUND_SATISFY_KEYS = setOf(KEY_MISS, KEY_FAVOR, "share", KEY_CURIO, KEY_CARE, KEY_BORE, KEY_LIBIDO)
 
     // 驱力冲顶可触发主动消息的股(保守:只这三股,且另有每天 1 次限频)
     val PEAK_NOTIFY_KEYS = setOf(KEY_MISS, KEY_FAVOR, KEY_CARE)
     const val PEAK_THRESHOLD = 0.9f
+
+    // ---- 自主活动(第二档行为):劲攒到一定程度,TA 自己去做件小事 ----
+    const val ACT_THRESHOLD = 0.5f
+    const val ACT_IDLE_HOURS = 3.0
+
+    /** 能驱动自主活动的股(聊天/偏爱/野心不在此列:它们要么靠主动找你,要么靠聊天) */
+    val ACT_DRIVE_KEYS = setOf(KEY_BORE, KEY_CURIO, KEY_REFLECT, KEY_CARE, KEY_LIBIDO, KEY_SAD)
+
+    val ACTIVITY_KEYS = listOf("read", "garden", "pet", "diary")
+
+    fun activityLabel(key: String): String = when (key) {
+        "read" -> "看书"
+        "garden" -> "打理花园"
+        "pet" -> "照顾宠物"
+        "diary" -> "写日记"
+        else -> key
+    }
+
+    /**
+     * 活动→解压表:做完这件事本身把对应的劲降下来(闭环,避免无限醒)。
+     * 数值按 r388 方案表;实机跑一周按体感调。
+     */
+    private val ACTIVITY_RELIEF: Map<String, Map<String, Float>> = mapOf(
+        "read" to mapOf(KEY_BORE to -0.20f, KEY_CURIO to -0.15f),
+        "garden" to mapOf(KEY_CARE to -0.12f, KEY_BORE to -0.10f),
+        "pet" to mapOf(KEY_CARE to -0.10f, KEY_LIBIDO to -0.05f, KEY_BORE to -0.10f),
+        "diary" to mapOf(KEY_REFLECT to -0.12f, KEY_SAD to -0.08f, KEY_BORE to -0.05f),
+    )
+
+    fun reliefOf(activity: String): Map<String, Float> = ACTIVITY_RELIEF[activity] ?: emptyMap()
+
+    /** 当前所有过线的活动股,按强度降序(给行为层依次尝试,避免最强股暂时无活动可做时直接摆烂) */
+    fun actDrives(values: Map<String, Float>): List<TopDrive> =
+        DRIVES.asSequence()
+            .filter { it.key in ACT_DRIVE_KEYS }
+            .mapNotNull { d -> values[d.key]?.let { TopDrive(d.key, it) } }
+            .filter { it.value >= ACT_THRESHOLD }
+            .sortedByDescending { it.value }
+            .toList()
+
+    /** 当前最强活动股;低于阈值返回 null */
+    fun topActDrive(values: Map<String, Float>): TopDrive? = actDrives(values).firstOrNull()
+
+    /**
+     * 按最强股给候选活动(顺序即偏好)。可用性过滤由调用方做:
+     * 看书需要共读开关+有书;花园/宠物/日记需要 worldEnabled;日记始终可由内心念头兜底。
+     */
+    fun activityCandidates(topKey: String): List<String> = when (topKey) {
+        KEY_CURIO, KEY_REFLECT -> listOf("read", "diary", "garden", "pet")
+        KEY_CARE -> listOf("pet", "garden", "diary", "read")
+        KEY_LIBIDO -> listOf("pet", "garden", "read", "diary")
+        KEY_SAD -> listOf("diary", "read", "garden", "pet")
+        KEY_BORE -> listOf("garden", "pet", "read", "diary")
+        else -> emptyList()
+    }
 
     // 页面详情卡的静态一句话(每股模板句,低成本兜底;心声/念头来自分析器真话)
     val NOTES = mapOf(
@@ -65,7 +130,10 @@ object DriveEngine {
 
     fun noteOf(key: String): String = NOTES[key] ?: ""
 
-    /** 时间结算:距 updatedAt 的时长里按各自规则上涨/回归(不写库,调用方负责落回) */
+    /**
+     * 时间结算:距 updatedAt 的时长里按各自规则上涨/回归(不写库,调用方负责落回)。
+     * 静默分档:1h 后无聊加速、3h 后牵挂加速、8h 后想她加速、24h 后开始攒一点难过。
+     */
     fun settle(
         current: Map<String, Float>,
         nowMs: Long,
@@ -79,9 +147,16 @@ object DriveEngine {
         return DRIVES.associate { d ->
             val cur = (current[d.key] ?: 0f).coerceIn(0f, 1f)
             val nv: Double = when {
-                // 难过/愤怒:难受才涨,舒服时向 0 半衰回归(2h)
-                d.key == KEY_SAD || d.key == KEY_ANGER -> {
-                    if (valence < -0.15f) cur + d.risePerHour * hours
+                // 难过:难受才涨;舒服时向 0 半衰(3h);静默超过一天缓慢攒一点
+                d.key == KEY_SAD -> {
+                    val base = if (valence < -0.15f) cur + d.risePerHour * hours
+                    else cur * 0.5.pow(hours / 3.0)
+                    val lonely = if (idleHours > 24.0) 0.002 * hours else 0.0
+                    base + lonely
+                }
+                // 愤怒:强负效价才涨;否则向 0 半衰(2h)
+                d.key == KEY_ANGER -> {
+                    if (valence < -0.25f) cur + d.risePerHour * hours
                     else cur * 0.5.pow(hours / 2.0)
                 }
                 // 偏爱:被冷落才涨(静默 2h 内不动),静默越久涨越快
@@ -89,10 +164,24 @@ object DriveEngine {
                     if (idleHours > 2.0) cur + d.risePerHour * hours * (1.0 + (idleHours - 2.0) / 6.0)
                     else cur.toDouble()
                 }
-                // 无聊:闲时涨更快
-                d.key == "bore" -> {
-                    val rate = if (idleHours > 1.0) d.risePerHour * 2f else d.risePerHour
-                    cur + rate * hours
+                // 无聊:闲时涨更快(1h 后 ×1.5,3h 后 ×2)
+                d.key == KEY_BORE -> {
+                    val factor = when {
+                        idleHours > 3.0 -> 2.0
+                        idleHours > 1.0 -> 1.5
+                        else -> 1.0
+                    }
+                    cur + d.risePerHour * factor * hours
+                }
+                // 牵挂:静默 3h 后加速
+                d.key == KEY_CARE -> {
+                    val factor = if (idleHours > 3.0) 1.5 else 1.0
+                    cur + d.risePerHour * factor * hours
+                }
+                // 想她:静默 8h 后加速
+                d.key == KEY_MISS -> {
+                    val factor = if (idleHours > 8.0) 1.5 else 1.0
+                    cur + d.risePerHour * factor * hours
                 }
                 else -> cur + d.risePerHour * hours
             }
@@ -100,14 +189,31 @@ object DriveEngine {
         }
     }
 
-    /** 一轮聊天(见面):按各股满足扣减;聊得开心(效价>0.2)时难过/愤怒额外减半 */
+    /**
+     * 一轮聊天(见面):只扣这轮真正被满足的股(ROUND_SATISFY_KEYS),幅度远小于 r388 前;
+     * 聊得开心(效价>0.2)时难过/愤怒额外减半;野心/反思不被普通聊天抹平。
+     */
     fun applyRound(current: Map<String, Float>, valence: Float): Map<String, Float> =
         DRIVES.associate { d ->
             val cur = (current[d.key] ?: 0f).coerceIn(0f, 1f)
-            var nv = (cur + d.satisfyDelta).coerceIn(0f, 1f)
+            var nv = if (d.key in ROUND_SATISFY_KEYS) (cur + d.satisfyDelta).coerceIn(0f, 1f) else cur
             if (valence > 0.2f && (d.key == KEY_SAD || d.key == KEY_ANGER)) nv *= 0.5f
+            nv = nv.coerceIn(0f, 1f)
             d.key to nv
         }
+
+    /** 应用一组已算好的增量(关键词/事件/解压共用);逐股钳制 0~1 */
+    fun applyDeltas(current: Map<String, Float>, deltas: Map<String, Float>): Map<String, Float> {
+        if (deltas.isEmpty()) return current
+        return current.mapValues { (k, v) ->
+            val delta = deltas[k] ?: return@mapValues v
+            (v + delta).coerceIn(0f, 1f)
+        }
+    }
+
+    /** 活动解压:把 ACTIVITY_RELIEF 叠加到当前值并钳制 */
+    fun applyActivityRelief(current: Map<String, Float>, activity: String): Map<String, Float> =
+        applyDeltas(current, reliefOf(activity))
 
     fun trendOf(before: Float, after: Float): Int = when {
         after - before > 0.02f -> 1
@@ -143,7 +249,7 @@ object DriveEngine {
             pair == setOf(KEY_FAVOR, KEY_ANGER) -> Mixed(k1, k2, "想吃醋又心疼")
             pair == setOf(KEY_CARE, KEY_ANGER) -> Mixed(k1, k2, "牵挂又生气")
             pair == setOf("share", KEY_SAD) -> Mixed(k1, k2, "想分享又怕打扰")
-            pair == setOf("curio", KEY_SAD) -> Mixed(k1, k2, "好奇又担心")
+            pair == setOf(KEY_CURIO, KEY_SAD) -> Mixed(k1, k2, "好奇又担心")
             else -> null
         }
     }
@@ -155,10 +261,10 @@ object DriveEngine {
         val word = top?.let {
             when (it.key) {
                 KEY_MISS, KEY_CARE -> "想念"
-                KEY_FAVOR, "libido" -> "心动"
-                "share", "curio" -> "开心"
+                KEY_FAVOR, KEY_LIBIDO -> "心动"
+                "share", KEY_CURIO -> "开心"
                 "ambition" -> "期待"
-                "reflect", "bore" -> "平静"
+                KEY_REFLECT, KEY_BORE -> "平静"
                 KEY_SAD -> "低落"
                 KEY_ANGER -> "生气"
                 else -> null
@@ -170,16 +276,19 @@ object DriveEngine {
     /** 强度:最强股的值(无股=低) */
     fun intensity(values: Map<String, Float>): Float = topDrive(values)?.value ?: 0.08f
 
-    /** 冲顶检测:可触发的股 ≥ 阈值 */
+    /** 冲顶检测:可触发的股 ≥ 阈值(主动找你) */
     fun peakDrive(values: Map<String, Float>): TopDrive? {
         val top = topDrive(values) ?: return null
         return if (top.value >= PEAK_THRESHOLD && top.key in PEAK_NOTIFY_KEYS) top else null
     }
 
-    // ---- 事件修正(第三层,r379 后新增):模型只分类,数值全在规则表 ----
+    // ---- 事件修正(第三层):模型只分类,数值全在规则表 ----
 
-    /** 事件标签词表(分析器 prompt 供选;模型只输出其中一个或空) */
+    /** 事件标签词表(分析器 prompt 供选;模型最多输出两个) */
     val EVENT_KEYS = listOf("夸奖", "关心", "想念", "邀约", "分享", "暧昧", "承诺", "倾诉", "冷落", "争吵")
+
+    /** 事件识别置信度门槛:低于它一律不应用(宁可漏判不误判) */
+    const val MIN_EVENT_CONF = 0.6f
 
     /**
      * 事件→各股修正规则表:叠加在「时间自涨/见面扣减」之上的内容级修正。
@@ -188,35 +297,47 @@ object DriveEngine {
      */
     private val EVENT_RULES: Map<String, List<Pair<String, Float>>> = mapOf(
         // 对方夸TA → 被在乎感上升,无聊退散
-        "夸奖" to listOf(KEY_FAVOR to 0.06f, "bore" to -0.02f),
+        "夸奖" to listOf(KEY_FAVOR to 0.05f, KEY_BORE to -0.02f),
         // 对方关心TA → 被在乎+想念缓解
-        "关心" to listOf(KEY_FAVOR to 0.05f, KEY_MISS to -0.02f),
+        "关心" to listOf(KEY_FAVOR to 0.04f, KEY_MISS to -0.02f),
         // 对方说想TA → 想念被满足,偏爱+ 因为被惦记
         "想念" to listOf(KEY_MISS to -0.06f, KEY_FAVOR to 0.05f),
         // 对方约TA做事/见面 → 分享欲抬头,想念缓解
         "邀约" to listOf("share" to 0.04f, KEY_MISS to -0.03f),
-        // 对方分享日常 → 好奇+想念缓解
-        "分享" to listOf("curio" to 0.04f, KEY_MISS to -0.02f),
+        // 对方分享日常 → 好奇+,分享欲被满足
+        "分享" to listOf(KEY_CURIO to 0.04f, "share" to -0.02f),
         // 撒娇/暧昧 → 心动(偏爱)与黏(情欲)
-        "暧昧" to listOf(KEY_FAVOR to 0.05f, "libido" to 0.06f),
+        "暧昧" to listOf(KEY_FAVOR to 0.05f, KEY_LIBIDO to 0.05f),
         // 对方给出承诺/约定 → 安心(想念缓+偏爱+)
         "承诺" to listOf(KEY_MISS to -0.04f, KEY_FAVOR to 0.03f),
-        // 对方向TA倾诉心事 → 共情(难过微涨)但被信任(偏爱+)
-        "倾诉" to listOf(KEY_FAVOR to 0.04f, KEY_SAD to 0.05f),
-        // 对方敷衍/冷落 → 偏爱(被冷落才涨的股)+无聊
-        "冷落" to listOf(KEY_FAVOR to 0.08f, "bore" to 0.03f),
+        // 对方向TA倾诉心事 → 共情(牵挂/难过)+被信任(偏爱+)
+        "倾诉" to listOf(KEY_CARE to 0.04f, KEY_SAD to 0.03f),
+        // 对方敷衍/冷落 → 偏爱(被冷落才涨的股)+委屈
+        "冷落" to listOf(KEY_FAVOR to 0.08f, KEY_SAD to 0.04f),
         // 争吵/冲突 → 愤怒+难过,想念微缓
-        "争吵" to listOf(KEY_ANGER to 0.15f, KEY_SAD to 0.10f, KEY_MISS to -0.02f),
+        "争吵" to listOf(KEY_ANGER to 0.12f, KEY_SAD to 0.08f, KEY_MISS to -0.02f),
     )
 
-    /** 应用事件修正:查表逐股加减并钳制 0~1;无表项的股不动,未知/空事件原样返回 */
-    fun applyEvent(current: Map<String, Float>, event: String): Map<String, Float> {
-        val rules = EVENT_RULES[event.trim()] ?: return current
-        return current.mapValues { (k, v) ->
-            val delta = rules.firstOrNull { it.first == k }?.second ?: return@mapValues v
-            (v + delta).coerceIn(0f, 1f)
+    /** 事件只算增量(不落库),供融合层与测试用;未知标签忽略 */
+    fun eventDeltas(events: List<String>, confidence: Float): Map<String, Float> {
+        if (events.isEmpty() || confidence <= 0f) return emptyMap()
+        val conf = confidence.coerceIn(0f, 1f)
+        val out = mutableMapOf<String, Float>()
+        events.forEach { event ->
+            EVENT_RULES[event.trim()]?.forEach { (key, delta) ->
+                out[key] = (out[key] ?: 0f) + delta * conf
+            }
         }
+        return out
     }
+
+    /** 应用事件修正(单标签兼容入口);实际多标签请用 applyEvents */
+    fun applyEvent(current: Map<String, Float>, event: String): Map<String, Float> =
+        applyEvents(current, listOf(event), 1f)
+
+    /** 应用事件修正:多标签 × 置信度,逐股钳制 0~1;未知/空事件原样返回 */
+    fun applyEvents(current: Map<String, Float>, events: List<String>, confidence: Float): Map<String, Float> =
+        applyDeltas(current, eventDeltas(events, confidence))
 
     /** 「此刻的心事」注入行:断言体感口径(沿用 describeNow 的教训——不许否认) */
     fun describeForPrompt(

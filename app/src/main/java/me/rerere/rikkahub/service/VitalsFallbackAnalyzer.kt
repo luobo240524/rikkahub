@@ -47,6 +47,8 @@ class VitalsFallbackAnalyzer(
     ) {
         appScope.launch {
             runCatching {
+                // 自主活动轮会被上层抑制输出(replyText 为空):不分析,避免污染 vitals/驱力
+                if (replyText.isBlank()) return@launch
                 val now = System.currentTimeMillis()
                 val last = lastFallbackAt[subject] ?: 0L
                 // r386: 15s 节流只拦 vitals 报数,不再拦心声/念头——每轮都要产心声
@@ -62,13 +64,14 @@ class VitalsFallbackAnalyzer(
                 val prompt = buildString {
                     append("你是情绪分析器。根据下面的对话记录,判断${name}此刻真实的内在状态。")
                     append("只输出一行JSON,不要输出任何其他文字,格式:")
-                    append("{\"v\":效价-1到1,\"a\":唤醒0到1,\"emo\":\"一两个词的情绪\",\"cause\":\"起因一句话\",\"w\":强度0到1,\"neg\":false,\"iv\":\"一句第一人称心声不超过20字\",\"th\":\"一个此刻冒出来的具体念头不超过30字\",\"ev\":\"事件标签\"}")
+                    append("{\"v\":效价-1到1,\"a\":唤醒0到1,\"emo\":\"一两个词的情绪\",\"cause\":\"起因一句话\",\"w\":强度0到1,\"neg\":false,\"iv\":\"一句第一人称心声不超过20字\",\"th\":\"一个此刻冒出来的具体念头不超过30字\",\"ev\":\"事件标签\",\"conf\":0到1}")
                     append("。如实评估不表演:普通闲聊 v 接近 0、a 较低;被夸/被关心/兴奋才明显非零;被冷落/难过/委屈为负。")
                     // r386: iv 必须每轮都有——普通闲聊也要有一句轻描淡写的内心独白,不再允许留空
                     append("iv 用${name}自己的口吻写一句内心独白,每轮都必须填、不能留空;")
                     append("哪怕只是平静地 noting 当下也写一句(如「就这样待着也挺好」),不超过20字。")
                     append("th 写一个具体的、和对话有关的念头;不想写可留空。")
-                    append("ev 从这十个里选一个最贴近本轮对话的:夸奖/关心/想念/邀约/分享/暧昧/承诺/倾诉/冷落/争吵;都不贴就留空字符串。")
+                    append("ev 从这十个里选最贴近本轮对话的 1 到 2 个:夸奖/关心/想念/邀约/分享/暧昧/承诺/倾诉/冷落/争吵;多个用中文逗号分隔;都不贴就留空字符串。")
+                    append("conf 表示你对 ev 判断的确定程度 0 到 1;拿不准就给 0.3 以下,不要为了填而填。")
                     append("\n【${userAlias}的消息】")
                     append(userText.trim().take(USER_MAX))
                     append("\n【${name}的回复】")
@@ -98,10 +101,17 @@ class VitalsFallbackAnalyzer(
                         negated = parsed.neg,
                     )
                 }
-                // 内心世界:心声/念头落念头池 + 事件修正驱力(iv/th/ev 都是同一次请求的副产物,零额外开销)
+                // 内心世界:心声/念头落念头池 + 事件/关键词融合改驱力(iv/th/ev 都是同一次请求的副产物,零额外开销)
                 if (innerWorldEnabled) {
                     innerWorldRecorder.onInnerVoice(subject, parsed.iv, parsed.th)
-                    innerWorldRecorder.onDriveEvent(subject, parsed.ev)
+                    innerWorldRecorder.onDriveSignal(
+                        subject = subject,
+                        userText = userText,
+                        replyText = replyText,
+                        events = parsed.evs,
+                        // 没报 conf 视为不达标:只允许本地关键词做微调(precision-first)
+                        confidence = parsed.conf ?: 0f,
+                    )
                     // 心声写回该轮助手消息(气泡下折叠角标)。r386:提示词已硬性要求每轮吐 iv,
                     // 空串时不再静默跳过——用一个兜底短句,保证每轮气泡都有心声角标。
                     if (conversationId != null && replyId != null) {

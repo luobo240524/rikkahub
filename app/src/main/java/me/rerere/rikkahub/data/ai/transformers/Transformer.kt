@@ -18,6 +18,7 @@ class TransformerContext(
     val processingStatus: MutableStateFlow<String?> = MutableStateFlow(null),
     val workspaceCwd: String? = null,
     val conversationId: Uuid? = null, // r379+ 心声注解写回用(onGenerationFinish 链路传入)
+    val silentRound: Boolean = false, // r388+ 自主活动轮:输出被抑制,后台分析器不再打点
 )
 
 interface MessageTransformer {
@@ -112,8 +113,13 @@ suspend fun List<UIMessage>.onGenerationFinish(
     assistant: Assistant,
     settings: Settings,
     conversationId: Uuid? = null,
+    silentRound: Boolean = false,
 ): List<UIMessage> {
-    val ctx = TransformerContext(context, model, assistant, settings, conversationId = conversationId)
+    val ctx = TransformerContext(
+        context, model, assistant, settings,
+        conversationId = conversationId,
+        silentRound = silentRound,
+    )
     return transformers.fold(this) { acc, transformer ->
         if (transformer is OutputMessageTransformer) {
             transformer.onGenerationFinish(ctx, acc)

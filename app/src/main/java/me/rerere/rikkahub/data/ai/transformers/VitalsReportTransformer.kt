@@ -75,6 +75,8 @@ object VitalsReportTransformer : OutputMessageTransformer, KoinComponent {
         ctx: TransformerContext,
         messages: List<UIMessage>,
     ): List<UIMessage> {
+        // 自主活动轮/静默后台轮:输出被抑制,不能拿这轮去报体征或改驱力
+        if (ctx.silentRound) return messages
         // r386: vitals 或 内心世界任一开启,都要跑本轮分析——心声每轮都产。
         if (ctx.assistant.vitalsEnabled || ctx.assistant.innerWorldEnabled) {
             val last = messages.lastOrNull { it.role == MessageRole.ASSISTANT }

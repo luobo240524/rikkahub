@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 驱力引擎纯函数测试:时间结算/互动满足/偏爱冷落才涨/负情绪回归/矛盾规则/词映射/冲顶。
- * 全部可追溯:任何变化都来自时长或事件,不引入随机。
+ * 驱力引擎纯函数测试:时间结算/静默分档/精准满足/偏爱冷落才涨/负情绪回归/矛盾/词映射/冲顶/
+ * 事件融合/活动解压。全部可追溯:任何变化都来自时长或事件,不引入随机。
  */
 class DriveEngineTest {
 
@@ -21,10 +21,29 @@ class DriveEngineTest {
     // ---- 时间结算 ----
 
     @Test
-    fun `时间上涨_想她每小时012_一天约029`() {
-        val settled = DriveEngine.settle(full(), nowMs = HOUR * 24, updatedAtMs = 0, valence = 0f, lastInteractionAtMs = null)
+    fun `时间上涨_想她24小时约60%`() {
+        // 最后互动=现在(静默 0)时只吃基础速率:0.025 * 24 = 0.6
+        val settled = DriveEngine.settle(
+            full(), nowMs = HOUR * 24, updatedAtMs = 0,
+            valence = 0f, lastInteractionAtMs = HOUR * 24,
+        )
         val miss = settled["miss"] ?: 0f
-        assertTrue("24h 想她应约 0.288,实际 $miss", miss in 0.27f..0.30f)
+        assertTrue("24h 想她应约 0.60,实际 $miss", miss in 0.59f..0.61f)
+    }
+
+    @Test
+    fun `静默越久涨越快_想她牵挂无聊分档加速`() {
+        val miss4 = DriveEngine.settle(full(), HOUR * 4, 0, 0f, 0)["miss"]!!
+        val miss10 = DriveEngine.settle(full(), HOUR * 10, 0, 0f, 0)["miss"]!!
+        assertTrue("静默 10h 想她应明显高于 4h:$miss4 vs $miss10", miss10 > miss4 * 2.5f)
+
+        val care2 = DriveEngine.settle(full(), HOUR * 2, 0, 0f, 0)["care"]!!
+        val care4 = DriveEngine.settle(full(), HOUR * 4, 0, 0f, 0)["care"]!!
+        assertTrue("静默 4h 牵挂应高于 2h:$care2 vs $care4", care4 > care2 * 2.5f)
+
+        val bore2 = DriveEngine.settle(full(), HOUR * 2, 0, 0f, 0)["bore"]!!
+        val bore4 = DriveEngine.settle(full(), HOUR * 4, 0, 0f, 0)["bore"]!!
+        assertTrue("静默 4h 无聊应高于 2h:$bore2 vs $bore4", bore4 > bore2 * 2.5f)
     }
 
     @Test
@@ -72,20 +91,38 @@ class DriveEngineTest {
         assertTrue("舒服时难过应衰减", (calm["sad"] ?: 0f) < 0.5f)
     }
 
-    // ---- 互动满足 ----
+    @Test
+    fun `长时间静默_会攒一点难过`() {
+        val lonely = DriveEngine.settle(full(), HOUR * 30, 0, valence = 0f, lastInteractionAtMs = 0)
+        assertTrue("静默超过一天应有轻微难过", (lonely["sad"] ?: 0f) > 0f)
+    }
+
+    // ---- 互动满足:只扣真正被满足的股 ----
 
     @Test
-    fun `一轮聊天_想她与无聊明显满足`() {
+    fun `一轮聊天_想她与无聊小幅满足`() {
         val after = DriveEngine.applyRound(full("miss" to 0.8f, "bore" to 0.6f), valence = 0.3f)
-        assertEquals(0.62f, after["miss"]!!, 0.0001f)   // 0.8 - 0.18
-        assertEquals(0.35f, after["bore"]!!, 0.0001f)   // 0.6 - 0.25
+        assertEquals(0.76f, after["miss"]!!, 0.0001f)   // 0.8 - 0.04
+        assertEquals(0.55f, after["bore"]!!, 0.0001f)   // 0.6 - 0.05
+    }
+
+    @Test
+    fun `普通聊天不抹平野心与反思`() {
+        val after = DriveEngine.applyRound(
+            full("miss" to 1f, "bore" to 1f, "ambition" to 1f, "reflect" to 1f),
+            valence = 0f,
+        )
+        assertEquals(0.96f, after["miss"]!!, 0.0001f)
+        assertEquals(0.95f, after["bore"]!!, 0.0001f)
+        assertEquals(1f, after["ambition"]!!, 0.0001f)
+        assertEquals(1f, after["reflect"]!!, 0.0001f)
     }
 
     @Test
     fun `聊得开心_难过愤怒额外减半`() {
         val after = DriveEngine.applyRound(full("sad" to 0.4f, "anger" to 0.3f), valence = 0.5f)
-        assertEquals(0.10f, after["sad"]!!, 0.0001f)    // (0.4-0.2)*0.5
-        assertEquals(0.05f, after["anger"]!!, 0.0001f)  // (0.3-0.2)*0.5
+        assertEquals(0.20f, after["sad"]!!, 0.0001f)    // 0.4 * 0.5(聊天不直接扣难过)
+        assertEquals(0.15f, after["anger"]!!, 0.0001f)  // 0.3 * 0.5
     }
 
     // ---- 矛盾 ----
@@ -115,16 +152,45 @@ class DriveEngineTest {
         assertEquals("沉睡", DriveEngine.emotionWord(full("miss" to 0.7f), 0f, 0f, true))
     }
 
-    // ---- 冲顶 ----
+    // ---- 冲顶与自主活动阈值 ----
 
     @Test
     fun `冲顶_阈值以上且属可触发股`() {
         assertNotNull(DriveEngine.peakDrive(full("miss" to 0.92f)))
         assertNotNull(DriveEngine.peakDrive(full("favor" to 0.95f)))
-        // 野心不在可触发名单
         assertNull(DriveEngine.peakDrive(full("ambition" to 0.99f)))
-        // 阈值以下
         assertNull(DriveEngine.peakDrive(full("miss" to 0.85f)))
+    }
+
+    @Test
+    fun `自主活动股_过线才算_且排除想她偏爱`() {
+        assertNotNull(DriveEngine.topActDrive(full("bore" to 0.51f)))
+        assertNull(DriveEngine.topActDrive(full("bore" to 0.49f)))
+        assertNull("想她不该驱动自己做事", DriveEngine.topActDrive(full("miss" to 0.9f)))
+        assertEquals("pet", DriveEngine.activityCandidates("care").first())
+        assertEquals("read", DriveEngine.activityCandidates("curio").first())
+        assertEquals("diary", DriveEngine.activityCandidates("sad").first())
+        // 多股过线时按强度降序,行为层可依次尝试
+        assertEquals(
+            listOf("bore", "curio"),
+            DriveEngine.actDrives(full("bore" to 0.6f, "curio" to 0.55f)).map { it.key },
+        )
+    }
+
+    @Test
+    fun `活动解压_看书降无聊好奇`() {
+        val after = DriveEngine.applyActivityRelief(full("bore" to 0.8f, "curio" to 0.6f), "read")
+        assertEquals(0.60f, after["bore"]!!, 0.0001f)
+        assertEquals(0.45f, after["curio"]!!, 0.0001f)
+        // 不相关股不动
+        assertEquals(0f, after["miss"]!!, 0.0001f)
+    }
+
+    @Test
+    fun `活动解压_写日记降反思难过`() {
+        val after = DriveEngine.applyActivityRelief(full("reflect" to 0.5f, "sad" to 0.5f), "diary")
+        assertEquals(0.38f, after["reflect"]!!, 0.0001f)
+        assertEquals(0.42f, after["sad"]!!, 0.0001f)
     }
 
     // ---- 注入文案 ----
@@ -151,23 +217,22 @@ class DriveEngineTest {
     @Test
     fun `事件修正_夸奖_偏爱涨无聊降`() {
         val after = DriveEngine.applyEvent(full("favor" to 0.5f, "bore" to 0.4f), "夸奖")
-        assertEquals(0.56f, after["favor"]!!, 0.0001f)
+        assertEquals(0.55f, after["favor"]!!, 0.0001f)
         assertEquals(0.38f, after["bore"]!!, 0.0001f)
-        // 无表项的股不动
         assertEquals(0f, after["miss"]!!, 0.0001f)
     }
 
     @Test
     fun `事件修正_争吵_愤怒难过涨想念微缓`() {
         val after = DriveEngine.applyEvent(full("anger" to 0.2f, "sad" to 0.1f, "miss" to 0.3f), "争吵")
-        assertEquals(0.35f, after["anger"]!!, 0.0001f)
-        assertEquals(0.20f, after["sad"]!!, 0.0001f)
+        assertEquals(0.32f, after["anger"]!!, 0.0001f)
+        assertEquals(0.18f, after["sad"]!!, 0.0001f)
         assertEquals(0.28f, after["miss"]!!, 0.0001f)
     }
 
     @Test
     fun `事件修正_钳制上下限`() {
-        val after = DriveEngine.applyEvent(full("favor" to 0.97f), "冷落") // +0.08 → 钳到 1
+        val after = DriveEngine.applyEvent(full("favor" to 0.97f), "冷落")
         assertEquals(1.0f, after["favor"]!!, 0.0001f)
     }
 
@@ -176,18 +241,23 @@ class DriveEngineTest {
         val base = full("favor" to 0.4f)
         assertEquals(base, DriveEngine.applyEvent(base, ""))
         assertEquals(base, DriveEngine.applyEvent(base, "不存在的标签"))
-        // 带空格的标签 trim 后应命中规则:偏爱 +0.06
-        assertEquals(0.46f, DriveEngine.applyEvent(base, " 夸奖 ")["favor"]!!, 0.0001f)
+        // 带空格的标签 trim 后应命中规则:偏爱 +0.05
+        assertEquals(0.45f, DriveEngine.applyEvent(base, " 夸奖 ")["favor"]!!, 0.0001f)
+    }
+
+    @Test
+    fun `多事件按置信度缩放`() {
+        // 夸奖 favor+0.05、关心 favor+0.04,conf=0.5 → +0.045
+        val after = DriveEngine.applyEvents(full("favor" to 0.5f), listOf("夸奖", "关心"), 0.5f)
+        assertEquals(0.545f, after["favor"]!!, 0.0001f)
     }
 
     @Test
     fun `事件规则表完整性_股键合法_增量幅度有界`() {
-        val validKeys = DriveEngine.DRIVES.map { it.key }.toSet()
         DriveEngine.EVENT_KEYS.forEach { key ->
             assertTrue("词表标签应命中规则表产生变化:$key", DriveEngine.applyEvent(full(), key) != full())
         }
         assertTrue("词表应为 10 个标签", DriveEngine.EVENT_KEYS.size == 10)
-        // 用反射不便,直接验证每个标签的修正都在 0~0.2 之间:逐标签跑一遍并核对变化量
         DriveEngine.EVENT_KEYS.forEach { key ->
             val after = DriveEngine.applyEvent(full(), key)
             DriveEngine.DRIVES.forEach { d ->
