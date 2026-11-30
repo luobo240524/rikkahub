@@ -247,8 +247,9 @@ fun ChatMessage(
             }
         }
 
-        if (avatarAtSide && showHeaderRow && !message.parts.isEmptyUIMessage()) {
-            // r384 side 模式:头像贴气泡两侧、顶部对齐(微信/QQ 风格),昵称文字留在气泡上方
+        if (avatarAtSide && !message.parts.isEmptyUIMessage()) {
+            // r385 side 模式:每条消息都显示头像、不显示名称(微信/QQ 风格),头像贴气泡两侧顶部对齐。
+            // 不再受 showHeaderRow/showModelInfo 门控(那是 top 模式分条时的逻辑)。
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
@@ -260,26 +261,6 @@ fun ChatMessage(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = if (isUserMessage) Alignment.End else Alignment.Start,
                 ) {
-                    if (isUserMessage) {
-                        Text(
-                            text = assistant?.userNickname?.takeIf { it.isNotBlank() }
-                                ?: settings.userNickname.ifEmpty { stringResource(R.string.user_default_name) },
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    } else if (settings.showModelName) {
-                        Text(
-                            text = if (assistant?.useAssistantAvatar == true) {
-                                assistant.name.ifEmpty { stringResource(R.string.assistant_page_default_assistant) }
-                            } else {
-                                model?.displayName ?: stringResource(R.string.assistant_page_default_assistant)
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
                     messageBody()
                 }
                 if (isUserMessage) {

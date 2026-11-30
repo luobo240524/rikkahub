@@ -460,6 +460,23 @@ class GenerationLoop(
                     appendLine()
                     append(HISTORY_REASONING_CONTINUITY_PROMPT)
                 }
+                // r385: 把历史心声放进 system 让模型读到,但明确要求只作内心参考、不得输出。
+                // 放 system 而非消息 part——r384 塞进消息正文被模型当成自己说过的话逐字复述到气泡,
+                // 既外显又和折叠角标里的当前条对不上。
+                if (assistant.innerWorldEnabled) {
+                    val voiceLines = messages.mapNotNull { m ->
+                        m.annotations.filterIsInstance<UIMessageAnnotation.InnerVoice>()
+                            .firstOrNull()?.text?.trim()?.takeIf { it.isNotBlank() }
+                    }.takeLast(8)
+                    if (voiceLines.isNotEmpty()) {
+                        appendLine()
+                        append("【你自己的心声，仅供你内心参考】以下是你之前若干轮真实的心声。")
+                        append("它们是你私人的内心感受，不是你说过的话，也不是需要回复的内容。")
+                        append("你必须在心里记得它们，但绝对不要在你的回复里复述、引用、摘录或提及这些句子本身，")
+                        append("也不要解释你知道这些心声——只让它们悄悄影响你的语气和态度即可。")
+                        voiceLines.forEach { append("\n- $it") }
+                    }
+                }
                 // 场景级附加指令(如语音通话的口语化约束):拼在 system 最末尾,不落库不显示
                 if (!extraSystemPrompt.isNullOrBlank()) {
                     appendLine()
@@ -481,14 +498,8 @@ class GenerationLoop(
             processingStatus = processingStatus,
             workspaceCwd = workspaceCwd,
         ).map { message ->
-            // r384: 让助手看到自己历史消息上挂的心声注解(此前只有用户 UI 角标能看到,模型读不到)。
-            // 只在发给模型的副本上把每条 InnerVoice 注解转成一段第一人称文本,真实消息与历史不变。
-            // 用明确标记,避免模型把它当成用户说的话或当轮正文。
-            val voices = message.annotations.filterIsInstance<UIMessageAnnotation.InnerVoice>()
-            val voiceParts = if (voices.isNotEmpty()) {
-                listOf(UIMessagePart.Text(voices.joinToString("\n") { "（你当时的心声：${it.text}）" }))
-            } else emptyList()
-            // 替换占位符同样只针对发给模型的副本,用户自然文本不会被改写。
+            // 只在发给模型的副本上替换占位符;真实消息与历史不变。
+            // 替换只针对专属占位符,用户自然文本不会被改写。
             message.copy(
                 parts = message.parts.map { part ->
                     if (part is UIMessagePart.Text) {
@@ -499,7 +510,7 @@ class GenerationLoop(
                             )
                         )
                     } else part
-                } + voiceParts
+                }
             )
         }
 
