@@ -16,7 +16,8 @@ import kotlin.uuid.Uuid
  * 生命体征小模型兜底:主模型没吐自评标签时,用「设置→模型→快速小模型」读本轮对话,
  * 补一次情绪分析并走同一条 report 落库(VAD 词典两级算分同样生效)。
  * 用户配免费小模型则零成本;快速小模型没配置就静默跳过。
- * 节流:同助手 15 秒内只兜一次(多步工具循环每步都会触发 onGenerationFinish)。
+ * 节流(r386):15s 只约束 vitals 报数(多步工具循环每步都会触发 onGenerationFinish,避免高频打点);
+ * 心声/念头不受节流——只要内心世界开启,每轮都产,保证气泡角标每轮都有心声。
  * 全程 fire-and-forget + runCatching,绝不影响聊天主链路。
  */
 class VitalsFallbackAnalyzer(
@@ -42,13 +43,15 @@ class VitalsFallbackAnalyzer(
         innerWorldEnabled: Boolean = false,
         conversationId: Uuid? = null, // 心声注解写回用;null=旧调用方/无法定位消息,只落念头池
         replyId: Uuid? = null,
+        reportVitals: Boolean = true, // r386:主模型已报数时传 false,本次兜底只补心声不重复打点
     ) {
         appScope.launch {
             runCatching {
                 val now = System.currentTimeMillis()
                 val last = lastFallbackAt[subject] ?: 0L
-                if (now - last < THROTTLE_MS) return@launch
-                lastFallbackAt[subject] = now
+                // r386: 15s 节流只拦 vitals 报数,不再拦心声/念头——每轮都要产心声
+                val throttled = now - last < THROTTLE_MS
+                if (!throttled) lastFallbackAt[subject] = now
 
                 val settings = settingsStore.settingsFlow.first()
                 val model = settings.findModelById(settings.fastModelId) ?: return@launch
@@ -61,7 +64,10 @@ class VitalsFallbackAnalyzer(
                     append("只输出一行JSON,不要输出任何其他文字,格式:")
                     append("{\"v\":效价-1到1,\"a\":唤醒0到1,\"emo\":\"一两个词的情绪\",\"cause\":\"起因一句话\",\"w\":强度0到1,\"neg\":false,\"iv\":\"一句第一人称心声不超过20字\",\"th\":\"一个此刻冒出来的具体念头不超过30字\",\"ev\":\"事件标签\"}")
                     append("。如实评估不表演:普通闲聊 v 接近 0、a 较低;被夸/被关心/兴奋才明显非零;被冷落/难过/委屈为负。")
-                    append("iv 用${name}自己的口吻写内心独白,th 写一个具体的、和对话有关的念头;不想写就留空字符串。")
+                    // r386: iv 必须每轮都有——普通闲聊也要有一句轻描淡写的内心独白,不再允许留空
+                    append("iv 用${name}自己的口吻写一句内心独白,每轮都必须填、不能留空;")
+                    append("哪怕只是平静地 noting 当下也写一句(如「就这样待着也挺好」),不超过20字。")
+                    append("th 写一个具体的、和对话有关的念头;不想写可留空。")
                     append("ev 从这十个里选一个最贴近本轮对话的:夸奖/关心/想念/邀约/分享/暧昧/承诺/倾诉/冷落/争吵;都不贴就留空字符串。")
                     append("\n【${userAlias}的消息】")
                     append(userText.trim().take(USER_MAX))
@@ -80,24 +86,29 @@ class VitalsFallbackAnalyzer(
                 )
 
                 val parsed = VitalsTagParser.parseFlexible(result.message.toText()) ?: return@launch
-                vitalsRecorder.report(
-                    subject = subject,
-                    valenceTarget = parsed.v,
-                    arousalTarget = parsed.a,
-                    emo = parsed.emo,
-                    cause = parsed.cause,
-                    intensity = parsed.w,
-                    negated = parsed.neg,
-                )
+                // vitals 报数仍按 15s 节流,且主模型已报数时跳过;心声/念头每轮都走
+                if (reportVitals && !throttled) {
+                    vitalsRecorder.report(
+                        subject = subject,
+                        valenceTarget = parsed.v,
+                        arousalTarget = parsed.a,
+                        emo = parsed.emo,
+                        cause = parsed.cause,
+                        intensity = parsed.w,
+                        negated = parsed.neg,
+                    )
+                }
                 // 内心世界:心声/念头落念头池 + 事件修正驱力(iv/th/ev 都是同一次请求的副产物,零额外开销)
                 if (innerWorldEnabled) {
                     innerWorldRecorder.onInnerVoice(subject, parsed.iv, parsed.th)
                     innerWorldRecorder.onDriveEvent(subject, parsed.ev)
-                    // 心声写回该轮助手消息(气泡下折叠角标);会话/消息定位不到就跳过,不影响念头池
-                    if (!parsed.iv.isBlank() && conversationId != null && replyId != null) {
+                    // 心声写回该轮助手消息(气泡下折叠角标)。r386:提示词已硬性要求每轮吐 iv,
+                    // 空串时不再静默跳过——用一个兜底短句,保证每轮气泡都有心声角标。
+                    if (conversationId != null && replyId != null) {
+                        val voice = parsed.iv.trim().ifEmpty { "…" }
                         runCatching {
                             GlobalContext.get().get<ChatService>()
-                                .attachInnerVoice(conversationId, replyId, parsed.iv)
+                                .attachInnerVoice(conversationId, replyId, voice)
                         }
                     }
                 }

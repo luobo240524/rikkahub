@@ -75,10 +75,13 @@ object VitalsReportTransformer : OutputMessageTransformer, KoinComponent {
         ctx: TransformerContext,
         messages: List<UIMessage>,
     ): List<UIMessage> {
-        if (ctx.assistant.vitalsEnabled) {
+        // r386: vitals 或 内心世界任一开启,都要跑本轮分析——心声每轮都产。
+        if (ctx.assistant.vitalsEnabled || ctx.assistant.innerWorldEnabled) {
             val last = messages.lastOrNull { it.role == MessageRole.ASSISTANT }
             val cached = last?.id?.toString()?.let { pendingReports.remove(it) }
             if (cached != null) {
+                // 主模型偶然吐了自评标签(协议提示词 r323 已停用,极少见):体征仍按原样用它的。
+                // 主模型这边不额外要求 iv,不稀释注意力;心声一律由下面的快速模型产出。
                 runCatching {
                     get<VitalsRecorder>().report(
                         subject = ctx.assistant.id.toString(),
@@ -102,8 +105,11 @@ object VitalsReportTransformer : OutputMessageTransformer, KoinComponent {
                         label = "⚠️本轮没收到自评",
                     )
                 }
-                // 小模型兜底:主模型没吐标签时,用快速小模型读本轮对话补一次情绪分析
-                // (免费小模型则零成本;节流与失败静默都在 analyzer 内部)
+            }
+            // r386: 快速小模型每轮都跑,心声/念头不受节流、每轮都产。
+            // 主模型那边完全不注入任何标签指令(r323 起如此),不稀释它的注意力;
+            // 心声一律来自这里。cached!=null(主模型偶然吐了标签)时体征已报过,只补心声不重复打点。
+            if (ctx.assistant.innerWorldEnabled) {
                 runCatching {
                     val userText = messages.lastOrNull { it.role == MessageRole.USER }?.toText().orEmpty()
                     val replyText = last?.toText().orEmpty()
@@ -113,9 +119,11 @@ object VitalsReportTransformer : OutputMessageTransformer, KoinComponent {
                         userAlias = ctx.assistant.userNickname?.takeIf { it.isNotBlank() } ?: "TA",
                         userText = userText,
                         replyText = replyText,
-                        innerWorldEnabled = ctx.assistant.innerWorldEnabled,
+                        innerWorldEnabled = true,
                         conversationId = ctx.conversationId,
                         replyId = last?.id,
+                        // 只在开了生命体征、且主模型没报过时补数;只开心灵世界时纯粹产心声
+                        reportVitals = ctx.assistant.vitalsEnabled && cached == null,
                     )
                 }
             }
