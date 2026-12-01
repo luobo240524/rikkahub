@@ -369,6 +369,19 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                             )
                         },
                     )
+                    // r394: 缓存友好注入——动态状态注入位置切换(尾部隐藏消息 vs system 尾拼)
+                    item(
+                        headlineContent = { Text(stringResource(R.string.setting_general_page_cache_friendly_inject_title)) },
+                        supportingContent = { Text(stringResource(R.string.setting_general_page_cache_friendly_inject_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = settings.cacheFriendlyInject,
+                                onCheckedChange = {
+                                    vm.updateSettings(settings.copy(cacheFriendlyInject = it))
+                                }
+                            )
+                        },
+                    )
                 }
             }
         }

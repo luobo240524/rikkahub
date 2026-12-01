@@ -47,6 +47,7 @@ import me.rerere.ai.provider.providers.groupPartsByToolBoundary
 import me.rerere.ai.provider.stream.SseEvent
 import me.rerere.ai.ui.ImageGenerationItem
 import me.rerere.ai.ui.StreamChunk
+import me.rerere.ai.ui.mergedSystemMessages
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.ClaudeReasoningMetadata
 import me.rerere.ai.ui.ServerToolMetadata
@@ -458,7 +459,8 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
             put("stream", stream)
 
             // system prompt
-            val systemMessage = messages.firstOrNull { it.role == MessageRole.SYSTEM }
+            // r394: mergedSystemMessages 把消息列表中尾部隐藏 system 注入合并进首条,防静默丢弃
+            val systemMessage = messages.mergedSystemMessages()
             val systemTextParts = systemMessage?.parts?.filterIsInstance<UIMessagePart.Text>().orEmpty()
             if (systemTextParts.isNotEmpty()) {
                 put("system", buildJsonArray {

@@ -49,6 +49,7 @@ import me.rerere.ai.ui.ServerToolMetadata
 import me.rerere.ai.ui.ServerToolProtocol
 import me.rerere.ai.ui.ServerToolStatus
 import me.rerere.ai.ui.StreamChunk
+import me.rerere.ai.ui.mergedSystemMessages
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessageAnnotation
 import me.rerere.ai.ui.stickerSemanticText
@@ -347,7 +348,8 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         params: TextGenerationParams
     ): JsonObject = buildJsonObject {
         // System message if available
-        val systemMessage = messages.firstOrNull { it.role == MessageRole.SYSTEM }
+        // r394: mergedSystemMessages 把消息列表中尾部隐藏 system 注入合并进首条,防静默丢弃
+        val systemMessage = messages.mergedSystemMessages()
         if (systemMessage != null && !params.model.outputModalities.contains(Modality.IMAGE)) {
             put("systemInstruction", buildJsonObject {
                 putJsonArray("parts") {

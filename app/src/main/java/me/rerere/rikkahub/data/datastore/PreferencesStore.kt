@@ -618,6 +618,11 @@ data class Settings(
     val translatePrompt: String = DEFAULT_TRANSLATION_PROMPT,
     val translateThinkingBudget: Int = 0,
     val enableSuggestion: Boolean = true,
+    // r394: 缓存友好注入——每轮必变的动态状态(心声/体征/驱力/共读)从 system 尾部
+    // 挪到消息列表尾部的隐藏 system 消息(不落库不显示),DeepSeek 前缀缓存按逐字前缀
+    // 命中,system 尾部每轮变化会把其后全部历史 token 打成 miss;挪到尾部后历史前缀
+    // 逐字稳定,命中率可回到 90%+。关=回旧行为(拼在 system 尾部)。
+    val cacheFriendlyInject: Boolean = true,
     val suggestionPrompt: String = DEFAULT_SUGGESTION_PROMPT,
     val ocrModelId: Uuid = Uuid.random(),
     val ocrPrompt: String = DEFAULT_OCR_PROMPT,

@@ -93,6 +93,25 @@ data class UIMessage(
 }
 
 /**
+ * r394: 取首条 system 消息,并把消息列表中其余位置(中间/尾部)的 system 消息文本合并进它的末尾。
+ * 背景: 缓存友好注入(r394)把每轮必变的动态状态作为隐藏 system 消息尾插到消息列表;
+ * Claude/Gemini/ResponseAPI 只认第一条 system、其余会被静默丢弃——用本函数兜底,
+ * 保证这些供应商不丢注入内容(它们暂时吃不到尾部缓存收益,但功能不缺失)。
+ * 只有一条 system 时原样返回,行为与旧版完全一致。
+ */
+fun List<UIMessage>.mergedSystemMessages(): UIMessage? {
+    val systems = filter { it.role == MessageRole.SYSTEM }
+    val first = systems.firstOrNull() ?: return null
+    if (systems.size == 1) return first
+    val extraText = systems.drop(1).asSequence()
+        .flatMap { it.parts.asSequence() }
+        .filterIsInstance<UIMessagePart.Text>()
+        .joinToString("\n") { it.text }
+    if (extraText.isBlank()) return first
+    return first.copy(parts = first.parts + UIMessagePart.Text(extraText))
+}
+
+/**
  * 判断这个消息是否有有任何用户**可输入内容**
  *
  * 例如: 文本，图片, 文档

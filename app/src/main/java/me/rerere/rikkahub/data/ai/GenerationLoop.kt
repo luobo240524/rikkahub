@@ -475,18 +475,12 @@ class GenerationLoop(
                 // r385: 把历史心声放进 system 让模型读到,但明确要求只作内心参考、不得输出。
                 // 放 system 而非消息 part——r384 塞进消息正文被模型当成自己说过的话逐字复述到气泡,
                 // 既外显又和折叠角标里的当前条对不上。
-                if (assistant.innerWorldEnabled) {
-                    val voiceLines = messages.mapNotNull { m ->
-                        m.annotations.filterIsInstance<UIMessageAnnotation.InnerVoice>()
-                            .firstOrNull()?.text?.trim()?.takeIf { it.isNotBlank() }
-                    }.takeLast(8)
-                    if (voiceLines.isNotEmpty()) {
+                // r394: 缓存友好注入开启时改由 ChatService 尾插同一文案(见 buildInnerVoiceBlock),
+                // 不再拼进 system——system 尾部每轮变化会打穿 DeepSeek 前缀缓存。
+                if (assistant.innerWorldEnabled && !settings.cacheFriendlyInject) {
+                    buildInnerVoiceBlock(messages)?.let {
                         appendLine()
-                        append("【你自己的心声，仅供你内心参考】以下是你之前若干轮真实的心声。")
-                        append("它们是你私人的内心感受，不是你说过的话，也不是需要回复的内容。")
-                        append("你必须在心里记得它们，但绝对不要在你的回复里复述、引用、摘录或提及这些句子本身，")
-                        append("也不要解释你知道这些心声——只让它们悄悄影响你的语气和态度即可。")
-                        voiceLines.forEach { append("\n- $it") }
+                        append(it)
                     }
                 }
                 // 场景级附加指令(如语音通话的口语化约束):拼在 system 最末尾,不落库不显示
@@ -711,4 +705,23 @@ class GenerationLoop(
         ) + nonTextParts
     }
 
+}
+
+/**
+ * r394: 历史心声块(文案与 r385 版完全一致)。cacheFriendlyInject 关闭时由 GenerationLoop
+ * 拼进 system 末尾;开启时由 ChatService 尾插为独立隐藏 system 消息——两处共用,保证文案唯一。
+ */
+fun buildInnerVoiceBlock(messages: List<UIMessage>): String? {
+    val voiceLines = messages.mapNotNull { m ->
+        m.annotations.filterIsInstance<UIMessageAnnotation.InnerVoice>()
+            .firstOrNull()?.text?.trim()?.takeIf { it.isNotBlank() }
+    }.takeLast(8)
+    if (voiceLines.isEmpty()) return null
+    return buildString {
+        append("【你自己的心声，仅供你内心参考】以下是你之前若干轮真实的心声。")
+        append("它们是你私人的内心感受，不是你说过的话，也不是需要回复的内容。")
+        append("你必须在心里记得它们，但绝对不要在你的回复里复述、引用、摘录或提及这些句子本身，")
+        append("也不要解释你知道这些心声——只让它们悄悄影响你的语气和态度即可。")
+        voiceLines.forEach { append("\n- $it") }
+    }
 }

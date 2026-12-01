@@ -984,6 +984,24 @@ class ChatService(
 
             // start generating
             val session = sessionManager.getOrCreate(conversationId)
+            // r394: 缓存友好注入——每轮必变的动态状态(心声/体征/驱力/共读)不再拼进 system 尾部
+            // (每轮变化会把 DeepSeek 前缀缓存其后全部历史打成 miss),改为尾插一条隐藏 system 消息
+            // (不落库不显示,与唤醒 hiddenInput 同机制)。关开关即回旧行为。
+            val cacheFriendly = settings.cacheFriendlyInject
+            val tailInjectMessage = if (cacheFriendly) {
+                listOfNotNull(
+                    me.rerere.rikkahub.data.ai.buildInnerVoiceBlock(
+                        conversation.currentMessages.let {
+                            if (messageRange != null) it.subList(messageRange.start, messageRange.endInclusive + 1) else it
+                        }
+                    ),
+                    vitalsNowPrompt,
+                    driveNowPrompt,
+                    readStatusPrompt,
+                ).joinToString("\n\n").takeIf { it.isNotBlank() }?.let {
+                    UIMessage.system(it).copy(isSynthetic = true)
+                }
+            } else null
             generationLoop.generateText(
                 settings = settings,
                 model = model,
@@ -995,7 +1013,9 @@ class ChatService(
                         it
                     }
                     // 自主唤醒：注入隐藏的合成触发消息(不落库不显示)
-                    if (hiddenInput != null) base + listOf(hiddenInput) else base
+                    // r394: 动态状态注入在前(背景),唤醒指令压轴(任务)——离生成点越近权重越大
+                    val withTail = if (tailInjectMessage != null) base + listOf(tailInjectMessage) else base
+                    if (hiddenInput != null) withTail + listOf(hiddenInput) else withTail
                 },
                 assistant = effectiveAssistant,
                 conversationId = conversationId,
@@ -1014,11 +1034,12 @@ class ChatService(
                 extraSystemPrompt = listOfNotNull(
                     extraSystemPrompt,
                     musicStatusPrompt,
-                    readStatusPrompt,
+                    // r394: cacheFriendly 开启时 vitals/drive/read 四项移至消息尾部隐藏注入(见 tailInjectMessage)
+                    if (cacheFriendly) null else readStatusPrompt,
                     anniversaryPrompt,
                     memoryNoticePrompt,
-                    vitalsNowPrompt,
-                    driveNowPrompt,
+                    if (cacheFriendly) null else vitalsNowPrompt,
+                    if (cacheFriendly) null else driveNowPrompt,
                     worldNoticePrompt,
                 ).joinToString("\n\n").ifBlank { null },
                 silentRound = hiddenInput != null,
