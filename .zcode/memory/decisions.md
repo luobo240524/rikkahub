@@ -112,3 +112,6 @@ status: active
 - [2026-11-29] **UI 预览稿定稿后才入库(用户纠正 v1 误推)** — 「每完成一段立即 commit+push」只针对代码交付物;预览稿是等拍板的草稿,误推用 revert 撤(共享分支禁 force push),v1/v2/v3 内心世界预览稿全部留本地
 - [2026-11-29] **内心世界唤醒治理三项拍板(用户,升 r379)** — ①驱力冲顶「主动找你」挂唤醒系统总开关之下(autonomousWake 双门控,与静默提醒同规矩);②innerWorldEnabled 默认改 false(与 vitals/worldEnabled 同口径,新建助手不再被静默打开);③存量助手经 settings v4 迁移一次性全置关,想开的助手页手动开(驱力 DB 数值不动,重开接着涨)。背景:r378 默认开+冲顶只看 innerWorldEnabled,想她在不聊天的助手身上涨最快,从未开启的助手反而最先冲顶醒来(想她0.012/h≈3.4天满);用户确认开关关着还醒时,最可能是默认开期间冲顶或预约信(r367 到点读信唤醒)/静默提醒等设计内路径
 - [2026-11-29] **windowInsets→WebView CSS 注入口径(状态栏让位)** — 全屏 WebView 页的 HTML 顶栏让位用「原生算 statusBars inset 换算 CSS px→桥 DTO 下发→iw.css calc(14px+var(--safe-top))」而非 Compose statusBarsPadding(会出异色横带,深色主题穿帮)或 env(safe-area-inset)(Android WebView 不可靠);注意 WindowInsets.statusBars 是 @Composable 属性必须组合期直读,裹 remember{} 会报 invocations 错
+- [2026-11-30] **情绪驱动行为范围(用户拍板,r390/r391)** — 只做「自主活动+主动找你+世界/念头可见痕迹」,不新增聊天语气规则;识别从严「宁可漏判不误判」(事件 conf<0.6 忽略、关键词高精度+否定跳过、行为阈值活动 0.5/主动找你 0.9);r399 其他窗口移除 driveNowPrompt 聊天注入,与本决定一致,drivePrompt 仅保留备用
+- [2026-11-30] **自主活动四项拍板(用户)** — 受 innerWorldEnabled+autonomousWake 双门控;静默 ≥3h、冷却 3h、每天 ≤3 次、23–9 安静;四类活动全开(看书/花园/宠物/写日记·碎碎念);按最强活动股且只选能解该股的活动,做完按解压表降驱力,工具失败不降并消耗冷却
+- [2026-11-30] **后台轮不再算「见面」** — hiddenInput!=null 的静默提醒/冲顶/信件/社交/活动轮不加粮仓、不做驱力满足、不跑体征/驱力分析(静默提醒原每小时扣一轮是全 0 隐藏根因);真实用户聊天轮(hiddenInput==null)才结算

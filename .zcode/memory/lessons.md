@@ -95,7 +95,6 @@ status: active
 - [2026-11-23] **Tool.execute 必须返回 List<UIMessagePart>** 不是 String——结果包 listOf(UIMessagePart.Text(text)),return@withContext 的 String 也要外层包;照 TimelineTool 尾部
 - [2026-11-23] **const val 不能嵌跨包模板引用**——`const val P="...${me.x.Y}..."` 编译不过,改 private val
 - [2026-11-23] **HONOR USB 无 ADB 接口**:Windows PnP 只见 MTP+HDB(报错)时=ADB 功能没暴露;USB 调试关再开+仅充电↔传输文件切一次强制重枚举;仍不行走无线调试(开发者选项→无线调试→配对码,adb pair+mDNS 拿 connect 端口);配对码随弹窗失效,protocol fault=重开拿新的
-- [2026-11-23] **npmmirror tarball 是 302**——curl 必须 -L(否则 150 字节跳转体);node(Windows)解析不了 git-bash /tmp 路径,脚本用相对路径;字体从 cn-fontsource/@fontsource 取 unicode-range 切片最省体积
 - [2026-11-23] **dist 包非 debuggable**(initWith release)——BuildConfig.DEBUG=false→WebView 调试不生效无 chrome inspect;页面 console 走 logcat `WebView` 标签;要 inspect 用本地 debug 变体
 - [2026-11-23] **keystore.properties 的 storeFile 相对 app/ 目录**——写 ../keystore/debug.keystore;本地直装必须与手机包同签名(CI export-keystore.yml 可导出),否则 INSTALL_FAILED_UPDATE_INCOMPATIBLE 需卸载丢数据
 - [2026-11-27] **新增世界页漏字体注入/壁纸跟随在浏览器看不出来**——envelope/postoffice 只写了业务脚本,实机字体退回 serif、背景不随壁纸;新页必须复制 `fzfangsong` link+GreatVibes+`world-fonts-injected`,并接 `AW.getWall()`+REGIONS 取色;验收用 `document.fonts.check` 与 `bg` computed style 探针
@@ -109,13 +108,13 @@ status: active
 - [2026-11-27] **签名改动要连测试调用点一起 grep**——`VoiceSessionController.start` 的 speak 从单参改 `(String, Boolean)` 后 `VoiceSessionControllerTest` 没跟上,测试源编译失败;CI 不跑测试所以长期未暴露
 - [2026-11-27] **整本分析必须单章容错**——300 章里一章 JSON 坏掉就整本中断,重跑仍卡同一章;逐章 catch 后记录失败数、继续下一章,最后提示可重跑补章
 - [2026-11-27] **整合侧分支代码回主线照样构建占号(r372 教训)**——paths-ignore 按 push 内**每一笔**的改动文件评估:push 里任何一笔碰了代码就触发,哪怕同内容代码在侧分支已花过号;run_number 在触发瞬间+1,取消/失败都不退号;规避=整合 push 的 HEAD commit message 带 `[skip ci]`(纯记忆提交单独推则被 paths-ignore 挡住,本就不构建)
-- [2026-11-28] **两个窗口并发跑 gradle 会互相打架(r377 教训)**——gradlew-ascii.ps1 的 subst 盘符是全局的:DeepSeek 窗口挂 R:/S: 时本窗口再跑就会撞字母;且共享 `C:\Users\文\.gradle` 的 daemon 注册表会被侧分支出包/单测污染,出现 `Cannot create directory 'U:\daemon\9.6.0'` 这类幽灵盘符错误;规避=编译显式指定 `GRADLE_USER_HOME="C:/Users/文/.gradle"` 重跑即好,单测避开另一窗口在跑的时段
 - [2026-11-29] **Kotlin 编译坑五连(r378 新文件)**——①`$name`后接中文并成中文标识符(r277 老坑复踩,`${name}`);②`Int + String` 无定义,报"expected Double"(Kotlin 左操作数 plus 候选);③kotlinx datetime 的 toJavaLocalDateTime 要显式 import kotlinx.datetime.toJavaLocalDateTime;④LocalDate.atStartOfDay(zone) 已返 ZonedDateTime,勿再链 .atZone(zone);⑤Map<String,Any> 过 kotlinx encodeToString 运行时炸,混合值类型要小 @Serializable DTO;⑥MessageRole 在 me.rerere.ai.core 不在 ai.ui
 - [2026-11-29] **JS TDZ 静默炸(r378 radio 页)**——let 变量必须声明在 initPage/onData 回调引用之前:回调先行执行时读未初始化的 let 直接 ReferenceError,后续渲染全断(marks=0+针不滑的根因);DOM 探针才发现
-- [2026-11-29] **gradlew-ascii 单测首跑 17m 崩(r378)**——worker 池栈、无测试结果文件,原样重跑即绿;日志别用 tail 截断(根因被吃掉);疑双窗口 gradle 干扰,复现再查
 - [2026-11-29] **WindowInsets.statusBars 是 @Composable 属性**——不能裹进 `remember{}` lambda(报 @Composable invocations can only happen from the context of a @Composable function),必须组合期直读;`getTop(density)/density.density` 即 CSS px 口径
 - [2026-11-29] **密封类 UIMessageAnnotation 加成员要补 else**——ChatMessage 引用列表的 `when(annotation)` 原来只列 UrlCitation 无 else,加 InnerVoice 后编译失败;sealed 加成员一律 grep 全部穷尽 when(老坑复踩,本次靠本地编译兜住)
-- [2026-11-29] **新写测试断言也要对照实现推演**——「 夸奖 」trim 后应命中规则,却断言原样返回,与下一行 0.46 断言自相矛盾;编译过≠测试对,先脑内跑一遍每条断言
-- [2026-11-29] **单测失败日志别用 tail 截断**(r378 同款复踩)——`gradlew ... | tail -6` 把 What went wrong 全吃掉;全量落盘再 grep,优先读 app/build/test-results 下 XML 的 failure message
 - [2026-11-29→30] **异步写回会话消息的正确姿势(初版被 r387 证伪)**——不要用 session.getJob()?.isActive 跳过:onGenerationFinish 在生成协程内调用,快速模型异步产 iv 写回时本轮 job 往往仍 active,跳过会吞掉大量心声(r387 根因);正确=写回前重新读 session.state 最新快照再 read-modify-write(流式 chunk 同样读最新值更新,不会覆盖),会话未加载/消息已不在才跳过
 - [2026-11-30] **WebView 同 URL 二次跳转被结构相等吞掉(r388)**——自写 AndroidView.update 的页面回退后再点同一入口没反应:goBack 不改 `webViewState.content`,重复 `loadUrl` 同一 URL 时 `WebContent.Url` 是 data class、与旧值相等,Compose 不重组;`loadUrl` 置的 `forceReload` 是唯一能被 `OwnerSnapshotObserver` 跟踪的变化(AndroidViewHolder 用 observeReads 包住 update),update 必须读它并纳入加载条件、加载后复位。共享 WebView 组件已读,自建 WebView 的页面(WorldPage/InnerWorldPage)漏读即中招
+- [2026-11-30] **`isSynthetic` 是 @Transient 不落库(r390)**——想让后台活动轮的助手输出「生成后隐藏」不能只 copy(isSynthetic=true):DB JSON 不存该字段,重启/重载后变回可见气泡。正确=本轮新 assistant 消息根本不进落库路径(不 updateConversation,只在内存暂存给工具校验),或用持久 metadata+UI 过滤
+- [2026-11-30] **后台通知轮不是「见面」(r390 全 0 隐藏根因)**——静默提醒/冲顶/信件/社交/活动轮都走 handleMessageComplete;原逻辑无差别执行 onRound(驱力满足)与粮仓 +1。静默提醒每小时一次=>驱力每小时被扣一轮,再高的速率也永远是 0。判定必须用 `hiddenInput == null`;活动轮另用 `backgroundActivity` 跳过注入/抑制输出,`silentRound = hiddenInput != null` 拦住 VitalsReportTransformer/分析器(否则 stale 用户消息会被重复识别)
+- [2026-11-30] **本地增量编译缓存混根**——先用直连 `./gradlew`(D:\ 根)再跑 `tools/gradlew-ascii.ps1`(subst R:\ 根),Kotlin 报 “this and base files have different roots”;统一入口,或加 `-Pkotlin.incremental=false` 全量重跑。测试任务失败时别用 grep 过滤日志,先看 `^e:` 与 `What went wrong`
+- [2026-11-30] **活动选择必须按「能解这股劲」过滤(r390)**——只按候选顺序选,可能给 care 选到写日记(日记不解 care),做完驱力不降、下次又选它;用 `reliefOf(activity).containsKey(topKey)` 过滤,并按 actDrives 降序多股尝试。版本号也别按提交标签猜:提交写 r389 实际 r390,合并后 r391,以 run number/资产名为准
