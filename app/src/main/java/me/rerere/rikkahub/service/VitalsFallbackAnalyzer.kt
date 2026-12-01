@@ -3,6 +3,7 @@ package me.rerere.rikkahub.service
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.rerere.ai.provider.ProviderManager
+import me.rerere.common.android.Logging
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
@@ -28,10 +29,27 @@ class VitalsFallbackAnalyzer(
     private val appScope: AppScope,
 ) {
     companion object {
+        private const val TAG = "VitalsFallback"
         private val lastFallbackAt = ConcurrentHashMap<String, Long>()
         private const val THROTTLE_MS = 15_000L
         private const val USER_MAX = 150
         private const val REPLY_MAX = 700
+
+        // r392: 解析失败/空回复/模型失败时的兜底心声池——轮转取句,避免每轮都是「…」显得敷衍。
+        // 只用于气泡角标兜底,不落念头池、不改驱力,纯展示。
+        private val FALLBACK_VOICES = listOf(
+            "……",
+            "就这样待着也挺好。",
+            "此刻心里安安静静的。",
+            "有些话到了嘴边又咽回去了。",
+            "我在想刚才那句话。",
+            "说不上来是什么滋味。",
+        )
+        private val fallbackCounter = java.util.concurrent.atomic.AtomicInteger(0)
+        private fun fallbackVoice(): String {
+            val idx = (fallbackCounter.getAndIncrement() and Int.MAX_VALUE) % FALLBACK_VOICES.size
+            return FALLBACK_VOICES[idx]
+        }
     }
 
     fun analyzeFallback(
@@ -46,9 +64,26 @@ class VitalsFallbackAnalyzer(
         reportVitals: Boolean = true, // r386:主模型已报数时传 false,本次兜底只补心声不重复打点
     ) {
         appScope.launch {
+            // r392: 心声写回统一出口——任何失败路径都要补一句兜底,保证气泡角标不缺。
+            // 只有开了内心世界、且能定位到本轮消息时才真正写;否则只记日志。
+            fun writeVoice(text: String, reason: String) {
+                if (!innerWorldEnabled) return
+                Logging.log(TAG, "writeVoice[$reason]: $text")
+                if (conversationId != null && replyId != null) {
+                    runCatching {
+                        GlobalContext.get().get<ChatService>()
+                            .attachInnerVoice(conversationId, replyId, text.trim().take(40))
+                    }.onFailure { Logging.log(TAG, "attachInnerVoice failed: $it") }
+                }
+            }
+
             runCatching {
-                // 自主活动轮会被上层抑制输出(replyText 为空):不分析,避免污染 vitals/驱力
-                if (replyText.isBlank()) return@launch
+                // r392: 空回复轮(纯工具/自主活动)不调模型,避免污染 vitals/驱力;
+                // 但内心世界开启时仍补一句兜底心声——上层 silentRound 已挡掉真正的后台轮。
+                if (replyText.isBlank()) {
+                    writeVoice(fallbackVoice(), "empty-reply")
+                    return@launch
+                }
                 val now = System.currentTimeMillis()
                 val last = lastFallbackAt[subject] ?: 0L
                 // r386: 15s 节流只拦 vitals 报数,不再拦心声/念头——每轮都要产心声
@@ -56,8 +91,17 @@ class VitalsFallbackAnalyzer(
                 if (!throttled) lastFallbackAt[subject] = now
 
                 val settings = settingsStore.settingsFlow.first()
-                val model = settings.findModelById(settings.fastModelId) ?: return@launch
-                val provider = model.findProvider(settings.providers) ?: return@launch
+                // r392: 快速模型缺配置时也补兜底心声,不再静默吞
+                val model = settings.findModelById(settings.fastModelId)
+                if (model == null) {
+                    writeVoice(fallbackVoice(), "no-fast-model")
+                    return@launch
+                }
+                val provider = model.findProvider(settings.providers)
+                if (provider == null) {
+                    writeVoice(fallbackVoice(), "no-provider")
+                    return@launch
+                }
                 val handler = providerManager.getProviderByType(provider)
 
                 val name = assistantName.ifBlank { "TA" }
@@ -88,7 +132,15 @@ class VitalsFallbackAnalyzer(
                     ),
                 )
 
-                val parsed = VitalsTagParser.parseFlexible(result.message.toText()) ?: return@launch
+                val rawText = result.message.toText()
+                val parsed = VitalsTagParser.parseFlexible(rawText)
+                if (parsed == null) {
+                    // r392: 偶发缺心声的头号原因——小模型偶尔吐半截/夹解释文字,解析失败直接吞。
+                    // 现在补兜底 + 记原始输出前 120 字,便于定位是哪家模型爱犯。
+                    Logging.log(TAG, "parse failed, raw(head)=${rawText.take(120)}")
+                    writeVoice(fallbackVoice(), "parse-failed")
+                    return@launch
+                }
                 // vitals 报数仍按 15s 节流,且主模型已报数时跳过;心声/念头每轮都走
                 if (reportVitals && !throttled) {
                     vitalsRecorder.report(
@@ -112,16 +164,15 @@ class VitalsFallbackAnalyzer(
                         // 没报 conf 视为不达标:只允许本地关键词做微调(precision-first)
                         confidence = parsed.conf ?: 0f,
                     )
-                    // 心声写回该轮助手消息(气泡下折叠角标)。r386:提示词已硬性要求每轮吐 iv,
-                    // 空串时不再静默跳过——用一个兜底短句,保证每轮气泡都有心声角标。
-                    if (conversationId != null && replyId != null) {
-                        val voice = parsed.iv.trim().ifEmpty { "…" }
-                        runCatching {
-                            GlobalContext.get().get<ChatService>()
-                                .attachInnerVoice(conversationId, replyId, voice)
-                        }
-                    }
+                    // 心声写回该轮助手消息(气泡下折叠角标)。r392:空串也用轮转兜底句,
+                    // 不再永远显示「…」;统一走 writeVoice 出口。
+                    val voice = parsed.iv.trim().ifEmpty { fallbackVoice() }
+                    writeVoice(voice, "parsed")
                 }
+            }.onFailure {
+                // r392: 快速模型网络异常/请求失败也补兜底,不再静默吞
+                Logging.log(TAG, "analyzeFallback failed: $it")
+                writeVoice(fallbackVoice(), "exception")
             }
         }
     }
