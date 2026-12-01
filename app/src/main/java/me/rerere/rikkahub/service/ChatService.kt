@@ -893,10 +893,10 @@ class ChatService(
         val vitalsNowPrompt = if (!backgroundActivity && assistant.vitalsEnabled && assistant.vitalsInjectEnabled) {
             vitalsRecorder.nowPrompt(assistant.id.toString(), userAlias)
         } else null
-        // 内心世界「此刻的心事」注入:驱力/矛盾/念头以第一人称断言口径告知 TA(innerWorldEnabled 门控)
-        val driveNowPrompt = if (!backgroundActivity && assistant.innerWorldEnabled) {
-            innerWorldRecorder.drivePrompt(assistant.id.toString(), userAlias)
-        } else null
+        // 内心世界驱力注入已按设计门控移除(r399):驱力值只驱动「行为」——驱力冲顶主动找你
+        // (runDrivePeakCheck)、自主活动(runAutonomousActivityCheck)两处触发,各自 prompt 里自带 driveLabel;
+        // 聊天每轮不再注入「此刻的心事」(describeForPrompt 的「带着这股劲儿自然说话」强引导聊天风格,
+        // 用户拍板驱力不影响聊天风格)。InnerWorldRecorder.drivePrompt 保留备用,当前无调用方。
         // 生命体征自评协议已转纯后台(r323):主请求不再注入标签指令,模型不知道标签存在,
         // 思维链不会再复述「系统要求输出标签」;语义层数据改由 VitalsFallbackAnalyzer
         // (快速小模型)每轮兜底分析,触发点在 VitalsReportTransformer.onGenerationFinish 不变
@@ -1007,7 +1007,7 @@ class ChatService(
                         userTexts = me.rerere.rikkahub.data.ai.prompts.recentUserTextsForRecall(tailBase),
                     ),
                     vitalsNowPrompt,
-                    driveNowPrompt,
+                    // r399: driveNowPrompt 移除——驱力只驱动行为(冲顶/自主活动),不再影响聊天风格
                     readStatusPrompt,
                     // r394b: 一起听注入含当前歌词行(播放中每秒都变),听歌期间同样打穿缓存
                     musicStatusPrompt,
@@ -1060,7 +1060,7 @@ class ChatService(
                     anniversaryPrompt,
                     memoryNoticePrompt,
                     if (cacheFriendly) null else vitalsNowPrompt,
-                    if (cacheFriendly) null else driveNowPrompt,
+                    // r399: driveNowPrompt 已移除(驱力只驱动行为,不影响聊天风格)
                     worldNoticePrompt,
                 ).joinToString("\n\n").ifBlank { null },
                 silentRound = hiddenInput != null,
