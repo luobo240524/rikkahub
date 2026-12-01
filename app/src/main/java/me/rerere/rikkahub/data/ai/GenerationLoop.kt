@@ -422,14 +422,10 @@ class GenerationLoop(
                             files = memoryFiles,
                             // 行级预取：最近几条用户消息里提到的名字/别名/主题，命中的记忆条目直接带进来。
                             // 只看最近 3 条：更早的话题已经切换，把它们算进来只会带进无关条目。
-                            userTexts = messages.asReversed()
-                                .asSequence()
-                                .filter { it.role == MessageRole.USER }
-                                .map { it.toText() }
-                                .filter { it.isNotBlank() }
-                                .take(MemoryRecall.MAX_QUERIES)
-                                .toList()
-                                .asReversed(),
+                            userTexts = recentUserTextsForRecall(messages),
+                            // r394b: 缓存友好注入时召回块由 ChatService 尾插,不在 system 里
+                            // (召回结果按最近消息实时变化,留在 system 每轮打穿前缀缓存)
+                            includeRecall = !settings.cacheFriendlyInject,
                         )
                     )
                 }

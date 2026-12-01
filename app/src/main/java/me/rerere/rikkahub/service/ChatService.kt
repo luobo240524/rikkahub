@@ -851,8 +851,13 @@ class ChatService(
             "【一起听】${musicPlayer.currentStatusText()}。${userAlias}正在和你一起听这首歌,可以自然地聊歌和歌词,但不要每轮都主动提。"
         } else null
         // 共同阅读上下文注入:助手开了 read_together 且书架有在读的书 → 人机同页,TA 知道现在读到哪
+        // r394b: 加 24h 活跃门控——currentBook 永远返回最近读过的书(哪怕一个月没碰),
+        // 之前导致「没在读书 TA 也突然提共读进度」;只有最近 24h 内真的翻过页才注入,
+        // 且明确要求不主动提。currentBook 兜底分支(从未打开取最新导入)返回的书 lastReadAt=0,天然被拦。
         val readStatusPrompt = if (!backgroundActivity && assistant.localTools.contains(LocalToolOption.ReadTogether)) {
-            readTogether.currentBook()?.let { book ->
+            readTogether.currentBook()?.takeIf {
+                it.lastReadAt > 0 && System.currentTimeMillis() - it.lastReadAt < 24L * 3_600_000L
+            }?.let { book ->
                 val annCount = readTogether.listAnnotations(book.id).size
                 val chapter = runCatching { readTogether.chapterOfPage(book.id, book.currentPage) }.getOrNull()
                 val recap = chapter?.let { runCatching { readTogether.getDigest(book.id, it.index) }.getOrNull() }
@@ -860,7 +865,8 @@ class ChatService(
                     "共${book.totalPages}页,当前双方都读到第${book.currentPage}页(进度共享,${userAlias}翻页你会同步感知)。" +
                     (chapter?.let { "当前在第${it.index + 1}章「${it.title}」。" } ?: "") +
                     (if (recap != null) "这一章你已经读过并留了摘要,聊前章可用 get_recap。" else "这一章还没有摘要,可提醒${userAlias}点「让 TA 读这章」。") +
-                    "已有双方标注 $annCount 条。聊书时可用 read_together 的 get_page 看本页原文,别凭空编内容;有感触可在当前页 annotate 留下你的评论。"
+                    "已有双方标注 $annCount 条。聊书时可用 read_together 的 get_page 看本页原文,别凭空编内容;有感触可在当前页 annotate 留下你的评论。" +
+                    "这只是背景信息:除非${userAlias}主动聊这本书或对话自然相关,不要主动提起共读、进度或章节摘要。"
             }
         } else null
         // 纪念日注入:当天有纪念日才提一句(助手本地工具「纪念日」开关门控;单次日期按 target_year 过滤)
@@ -989,15 +995,22 @@ class ChatService(
             // (不落库不显示,与唤醒 hiddenInput 同机制)。关开关即回旧行为。
             val cacheFriendly = settings.cacheFriendlyInject
             val tailInjectMessage = if (cacheFriendly) {
+                val tailBase = conversation.currentMessages.let {
+                    if (messageRange != null) it.subList(messageRange.start, messageRange.endInclusive + 1) else it
+                }
+                val memoryFilesList = memoryRepository.getFiles(assistant.memoryId)
                 listOfNotNull(
-                    me.rerere.rikkahub.data.ai.buildInnerVoiceBlock(
-                        conversation.currentMessages.let {
-                            if (messageRange != null) it.subList(messageRange.start, messageRange.endInclusive + 1) else it
-                        }
+                    me.rerere.rikkahub.data.ai.buildInnerVoiceBlock(tailBase),
+                    // r394b: 记忆行级召回块——按最近3条用户消息实时变化,搬出 system 才保得住前缀缓存
+                    me.rerere.rikkahub.data.ai.prompts.buildMemoryRecallBlock(
+                        files = memoryFilesList,
+                        userTexts = me.rerere.rikkahub.data.ai.prompts.recentUserTextsForRecall(tailBase),
                     ),
                     vitalsNowPrompt,
                     driveNowPrompt,
                     readStatusPrompt,
+                    // r394b: 一起听注入含当前歌词行(播放中每秒都变),听歌期间同样打穿缓存
+                    musicStatusPrompt,
                 ).joinToString("\n\n").takeIf { it.isNotBlank() }?.let {
                     UIMessage.system(it).copy(isSynthetic = true)
                 }
@@ -1033,8 +1046,8 @@ class ChatService(
                 tools = tools,
                 extraSystemPrompt = listOfNotNull(
                     extraSystemPrompt,
-                    musicStatusPrompt,
-                    // r394: cacheFriendly 开启时 vitals/drive/read 四项移至消息尾部隐藏注入(见 tailInjectMessage)
+                    // r394b: cacheFriendly 开启时 心声/召回/体征/驱力/共读/一起听 六项移至消息尾部隐藏注入
+                    if (cacheFriendly) null else musicStatusPrompt,
                     if (cacheFriendly) null else readStatusPrompt,
                     anniversaryPrompt,
                     memoryNoticePrompt,

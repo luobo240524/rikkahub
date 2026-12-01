@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.data.ai.prompts
 
+import me.rerere.ai.core.MessageRole
+import me.rerere.ai.ui.UIMessage
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import java.time.Instant
@@ -180,17 +182,60 @@ internal fun buildMemoryConsolidationPrompt(fullReview: Boolean): String = build
  * 把命中的那几条直接带进来（`<memory_recall>`），模型不用再为了它们去调 memory_read。
  * 预取不到就不加，等于现状。
  */
-internal fun buildMemoryPrompt(files: List<MemoryFile>, userTexts: List<String> = emptyList()): String = buildString {
+internal fun buildMemoryPrompt(
+    files: List<MemoryFile>,
+    userTexts: List<String> = emptyList(),
+    // r394b: 缓存友好注入开启时=false——召回块按最近3条用户消息实时变化,留在 system 里
+    // 每轮都会打穿 DeepSeek 前缀缓存;改由 ChatService 尾插(见 buildMemoryRecallBlock)
+    includeRecall: Boolean = true,
+): String = buildString {
     appendLine("<memory_system>")
     appendLine(MEMORY_SYSTEM_INTRO)
     appendLine()
     appendMemoryState(files)
-    appendRecalledMemory(files, userTexts)
+    if (includeRecall) {
+        appendRecalledMemory(files, userTexts)
+    }
     appendLine()
     appendLine(MEMORY_SYSTEM_RULES)
     appendLine("</memory_system>")
     appendLine()
     appendLine(MEMORY_FORMAT_PROMPT)
+}
+
+/** r394b: 提取最近几条用户消息文本做召回查询(与 GenerationLoop 原提取逻辑一致,两处共用) */
+fun recentUserTextsForRecall(messages: List<UIMessage>): List<String> =
+    messages.asReversed()
+        .asSequence()
+        .filter { it.role == MessageRole.USER }
+        .map { it.toText() }
+        .filter { it.isNotBlank() }
+        .take(MemoryRecall.MAX_QUERIES)
+        .toList()
+        .asReversed()
+
+/**
+ * r394b: 单独构造召回块(不含 <memory_system> 外壳)。缓存友好注入开启时由 ChatService
+ * 尾插到消息尾部隐藏 system 消息;关闭时由 buildMemoryPrompt(includeRecall=true) 拼进 system。
+ * 两处共用同一实现,保证内容一致。
+ */
+fun buildMemoryRecallBlock(files: List<MemoryFile>, userTexts: List<String>): String? {
+    if (userTexts.none { it.isNotBlank() }) return null
+    val sb = StringBuilder()
+    val hits = MemoryRecall.recall(files, userTexts)
+    if (hits.isEmpty()) return null
+    sb.appendLine(
+        """<memory_recall note="rough match by keyword or alias from the user's recent messages; these entries are already loaded and may be incomplete — use them directly, and call memory_list / memory_read when the topic matters but the details are missing">"""
+    )
+    hits.forEach { hit ->
+        val section = hit.section?.let { " section=\"${escapeMemoryTag(it)}\"" }.orEmpty()
+        val via = hit.matchedAlias?.let { " via-alias=\"${escapeMemoryTag(it)}\"" }.orEmpty()
+        sb.appendLine("<entry path=\"${escapeMemoryTag(hit.path)}\"$section$via>")
+        sb.appendLine(escapeMemoryTag(hit.text))
+        sb.appendLine("</entry>")
+    }
+    sb.appendLine("</memory_recall>")
+    return sb.toString().trimEnd()
 }
 
 /** 一个对话里交给整理器的部分，消息已经转成文本 */
@@ -246,21 +291,10 @@ private fun StringBuilder.appendMemoryState(files: List<MemoryFile>) {
  * 明确告诉模型这只是关键词/别名的粗筛结果，可能不完整——相关但细节不够时该补读。
  */
 private fun StringBuilder.appendRecalledMemory(files: List<MemoryFile>, userTexts: List<String>) {
-    if (userTexts.none { it.isNotBlank() }) return
-    val hits = MemoryRecall.recall(files, userTexts)
-    if (hits.isEmpty()) return
+    // r394b: 复用 buildMemoryRecallBlock 单一实现(与 ChatService 尾插路径内容一致)
+    val block = buildMemoryRecallBlock(files, userTexts) ?: return
     appendLine()
-    appendLine(
-        """<memory_recall note="rough match by keyword or alias from the user's recent messages; these entries are already loaded and may be incomplete — use them directly, and call memory_list / memory_read when the topic matters but the details are missing">"""
-    )
-    hits.forEach { hit ->
-        val section = hit.section?.let { " section=\"${escapeMemoryTag(it)}\"" }.orEmpty()
-        val via = hit.matchedAlias?.let { " via-alias=\"${escapeMemoryTag(it)}\"" }.orEmpty()
-        appendLine("<entry path=\"${escapeMemoryTag(hit.path)}\"$section$via>")
-        appendLine(escapeMemoryTag(hit.text))
-        appendLine("</entry>")
-    }
-    appendLine("</memory_recall>")
+    appendLine(block)
 }
 
 /** 记忆内容是模型/用户写的，可能带尖括号，塞进标签前先转义 */

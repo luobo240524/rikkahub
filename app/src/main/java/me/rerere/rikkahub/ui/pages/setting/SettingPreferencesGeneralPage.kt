@@ -369,7 +369,13 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                             )
                         },
                     )
-                    // r394: 缓存友好注入——动态状态注入位置切换(尾部隐藏消息 vs system 尾拼)
+                }
+            }
+            // r394b: 缓存友好注入——独立分组,不混在 TTS/显示设置里
+            item {
+                CardGroup(
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                ) {
                     item(
                         headlineContent = { Text(stringResource(R.string.setting_general_page_cache_friendly_inject_title)) },
                         supportingContent = { Text(stringResource(R.string.setting_general_page_cache_friendly_inject_desc)) },
