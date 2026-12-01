@@ -45,6 +45,7 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.ai.prompts.MemoryRecall
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
+import me.rerere.rikkahub.data.ai.prompts.recentUserTextsForRecall
 import java.io.File
 import java.io.IOException
 import java.net.ConnectException
