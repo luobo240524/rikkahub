@@ -1026,8 +1026,16 @@ class ChatService(
                         it
                     }
                     // 自主唤醒：注入隐藏的合成触发消息(不落库不显示)
-                    // r394: 动态状态注入在前(背景),唤醒指令压轴(任务)——离生成点越近权重越大
-                    val withTail = if (tailInjectMessage != null) base + listOf(tailInjectMessage) else base
+                    // r397: 动态状态注入改插在「最后一条用户消息之前」——r396 放在用户消息之后,
+                    // 模型生成时最后读到的是状态块而不是用户刚说的话,接话不贴(用户反馈「怪怪的」)。
+                    // 插到用户消息之前后压轴的回到用户消息,行为贴近旧版;且该位置仍在上一轮请求
+                    // 前缀(以上一条用户消息结尾)之后的新增区,DeepSeek 缓存不受影响。
+                    // 唤醒轮 hiddenInput 仍压轴(唤醒指令就是本轮任务)。
+                    val withTail = if (tailInjectMessage != null) {
+                        val insertIdx = base.indexOfLast { it.role == MessageRole.USER }
+                            .takeIf { it >= 0 } ?: base.size
+                        base.subList(0, insertIdx) + listOf(tailInjectMessage) + base.subList(insertIdx)
+                    } else base
                     if (hiddenInput != null) withTail + listOf(hiddenInput) else withTail
                 },
                 assistant = effectiveAssistant,
