@@ -66,7 +66,7 @@ class VitalsFallbackAnalyzer(
         appScope.launch {
             // r392: 心声写回统一出口——任何失败路径都要补一句兜底,保证气泡角标不缺。
             // 只有开了内心世界、且能定位到本轮消息时才真正写;否则只记日志。
-            fun writeVoice(text: String, reason: String) {
+            suspend fun writeVoice(text: String, reason: String) {
                 if (!innerWorldEnabled) return
                 Logging.log(TAG, "writeVoice[$reason]: $text")
                 if (conversationId != null && replyId != null) {
@@ -172,7 +172,7 @@ class VitalsFallbackAnalyzer(
             }.onFailure {
                 // r392: 快速模型网络异常/请求失败也补兜底,不再静默吞
                 Logging.log(TAG, "analyzeFallback failed: $it")
-                writeVoice(fallbackVoice(), "exception")
+                appScope.launch { writeVoice(fallbackVoice(), "exception") }
             }
         }
     }
