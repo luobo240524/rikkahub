@@ -1034,7 +1034,7 @@ class ChatService(
                     val withTail = if (tailInjectMessage != null) {
                         val insertIdx = base.indexOfLast { it.role == MessageRole.USER }
                             .takeIf { it >= 0 } ?: base.size
-                        base.subList(0, insertIdx) + listOf(tailInjectMessage) + base.subList(insertIdx)
+                        base.subList(0, insertIdx) + listOf(tailInjectMessage) + base.subList(insertIdx, base.size)
                     } else base
                     if (hiddenInput != null) withTail + listOf(hiddenInput) else withTail
                 },
