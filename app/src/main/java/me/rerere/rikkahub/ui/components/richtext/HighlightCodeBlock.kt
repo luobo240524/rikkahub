@@ -367,6 +367,7 @@ private fun HighlightCodeActions(
     onTogglePreviewMode: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    var showSvgPreview by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -462,15 +463,26 @@ private fun HighlightCodeActions(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
                         .onClick {
-                            val content = buildCodePreviewHtml(code = code, language = normalizedLanguage)
-                            val contentId = WebViewContentCache.store(context.cacheDir, content)
-                            navController.navigate(Screen.WebView(contentId = contentId))
+                            if (normalizedLanguage == "svg") {
+                                // SVG 在对话框里按矢量图原样渲染，不再跳整页 WebView
+                                showSvgPreview = true
+                            } else {
+                                val content = buildCodePreviewHtml(code = code, language = normalizedLanguage)
+                                val contentId = WebViewContentCache.store(context.cacheDir, content)
+                                navController.navigate(Screen.WebView(contentId = contentId))
+                            }
                         }
                         .padding(4.dp)
                         .size(iconSize)
                 )
             }
         }
+    }
+    if (showSvgPreview) {
+        SvgPreviewDialog(
+            svg = code,
+            onDismissRequest = { showSvgPreview = false },
+        )
     }
 }
 

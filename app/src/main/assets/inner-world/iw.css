@@ -18,6 +18,16 @@ body.iw3::before { content: ""; position: fixed; inset: 0; pointer-events: none;
   background-image: var(--deco-dots, none); background-size: 16px 16px; }
 body.iw3::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
   background-image: var(--deco-stars, none), var(--deco-wash, none); background-size: 100% 100%, 100% 100%; }
+
+/* ===== 页间过渡 =====
+ * entering:新文档首帧先透明(URL 参数已在 head 上好主题,底色是目标纸色);
+ * ready:淡入;leaving:导航前淡出,旧页被冻结在透明态,回退时由原生 FADE_IN_JS 恢复。 */
+html.iw3-entering body { opacity: 0; }
+html.iw3-ready body { opacity: 1; transition: opacity .22s ease; }
+html.iw3-leaving body { opacity: 0; transition: opacity .18s ease; }
+@media (prefers-reduced-motion: reduce) {
+  html.iw3-entering body, html.iw3-ready body, html.iw3-leaving body { opacity: 1; transition: none; }
+}
 .mono { font-family: var(--font-mono); }
 
 /* ===== 凹凸光影 ===== */
@@ -309,29 +319,6 @@ body.iw3::after { content: ""; position: fixed; inset: 0; pointer-events: none; 
 .iw3 .iw3-words { display: flex; gap: 18px; flex-wrap: wrap; padding: 0 2px; }
 .iw3 .iw3-words span { font-family: var(--font-serif); font-size: 22px; font-weight: 900; color: var(--ink4);
   text-shadow: 1px 1px 0 rgba(var(--hi), .95), -1px -1px 0 rgba(var(--sh), .35); }
-
-/* ===== 封面 ===== */
-.iw3 .iw3-cover { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 18px; padding: 30px 20px; text-align: center; }
-.iw3 .iw3-cover-title { font-family: var(--font-serif); font-size: 40px; font-weight: 900; letter-spacing: .12em;
-  color: var(--ink); }
-.iw3 .iw3-cover-sub { font-size: 13px; color: var(--ink3); letter-spacing: .3em; }
-.iw3 .iw3-cover-state { width: 260px; max-width: 88%; border-radius: 20px; padding: 16px 18px; background: var(--paper);
-  display: flex; flex-direction: column; gap: 10px; align-items: center; }
-.iw3 .iw3-cover-state svg { display: block; width: 200px; height: 40px; }
-.iw3 .iw3-cover-state path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round;
-  animation: iw3EcgMove var(--ecg-dur) linear infinite; }
-.iw3 .iw3-cover-emotion { font-family: var(--font-serif); font-size: 22px; font-weight: 900; color: var(--accentInk); }
-.iw3 .iw3-cover-meta { font-size: 11.5px; color: var(--ink3); }
-.iw3 .iw3-cover-base { display: flex; gap: 16px; font-size: 11.5px; color: var(--ink3); }
-.iw3 .iw3-cover-base b { color: var(--ink2); font-weight: 600; }
-.iw3 .iw3-knock { border: none; cursor: pointer; font: inherit; font-size: 14px; letter-spacing: .2em;
-  color: var(--onAccent); background: var(--accent); border-radius: 999px; padding: 12px 34px; text-decoration: none;
-  display: inline-block;
-  box-shadow: calc(var(--lx) * 1px) calc(var(--ly) * 2px) 4px rgba(var(--sh), .2),
-    calc(var(--lx) * 6px) calc(var(--ly) * 12px) 20px rgba(var(--sh), .16);
-  transition: transform .15s; }
-.iw3 .iw3-knock:active { transform: translateY(2px); }
 
 /* ===== 首页四牌 ===== */
 .iw3 .iw3-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

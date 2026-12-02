@@ -92,6 +92,7 @@ import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -132,6 +133,7 @@ fun ChatList(
     previewMode: Boolean,
     settings: Settings,
     hazeState: HazeState,
+    backdrop: LayerBackdrop? = null,
     errors: List<ChatError> = emptyList(),
     onDismissError: (Uuid) -> Unit = {},
     onClearAllErrors: () -> Unit = {},
@@ -175,6 +177,7 @@ fun ChatList(
                 processingStatus = processingStatus,
                 settings = settings,
                 hazeState = hazeState,
+                backdrop = backdrop,
                 errors = errors,
                 onDismissError = onDismissError,
                 onClearAllErrors = onClearAllErrors,
@@ -206,6 +209,7 @@ private fun ChatListNormal(
     processingStatus: String? = null,
     settings: Settings,
     hazeState: HazeState,
+    backdrop: LayerBackdrop? = null,
     errors: List<ChatError>,
     onDismissError: (Uuid) -> Unit,
     onClearAllErrors: () -> Unit,
@@ -400,6 +404,7 @@ private fun ChatListNormal(
                                     assistant = assistant,
                                     loading = loading && index == lastMessageIndex,
                                     hazeState = hazeState,
+                                    backdrop = backdrop,
                                     // 模糊降级守卫：消息超过 120 条时关闭玻璃/磨砂的背景模糊(保留透色填充)
                                     blurAllowed = conversation.messageNodes.size <= 120 ||
                                         !settings.displaySetting.lowPerfAutoDowngrade,

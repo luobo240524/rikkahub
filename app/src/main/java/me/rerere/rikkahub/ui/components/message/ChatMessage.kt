@@ -92,6 +92,7 @@ import me.rerere.rikkahub.data.model.BubbleBeautify
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.replaceRegexes
 import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
+import me.rerere.rikkahub.ui.components.richtext.SvgPreviewDialog
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -107,6 +108,13 @@ import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.glass.material3.Material3
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.isRuntimeShaderSupported
 import me.rerere.rikkahub.data.datastore.BackgroundEffectType
 import me.rerere.rikkahub.service.prettifyWakeTag
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
@@ -148,6 +156,7 @@ fun ChatMessage(
     showModelInfo: Boolean = true,
     onQuoteMessage: (UIMessage) -> Unit = {},
     hazeState: HazeState? = null,
+    backdrop: Backdrop? = null, // 液态玻璃采样源(聊天背景层),API33+ 才渲染
     blurAllowed: Boolean = true, // 模糊降级守卫:消息过多时由调用方传 false,玻璃/磨砂退化为无模糊透色
     onFork: () -> Unit,
     onRegenerate: () -> Unit,
@@ -223,6 +232,7 @@ fun ChatMessage(
                     loading = loading,
                     model = model,
                     hazeState = hazeState,
+                    backdrop = backdrop,
                     blurAllowed = blurAllowed,
                     onToolApproval = onToolApproval,
                     onToolAnswer = onToolAnswer,
@@ -395,6 +405,7 @@ private fun MessagePartsBlock(
     annotations: List<UIMessageAnnotation>,
     loading: Boolean,
     hazeState: HazeState? = null,
+    backdrop: Backdrop? = null, // 液态玻璃采样源(聊天背景层),API33+ 才渲染
     blurAllowed: Boolean = true, // 模糊降级守卫:消息过多时由调用方传 false,玻璃/磨砂退化为无模糊透色
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
@@ -482,6 +493,7 @@ private fun MessagePartsBlock(
     val mpEffGlassStyle = when (mpMaterial) {
         "glass" -> "glass"      // 玻璃
         "droplet" -> "liquid"   // 水珠
+        "backdrop" -> "liquid"  // 液态玻璃:API<33/降级时回退水珠 haze 样式
         "frost" -> "frost"      // 磨砂:底色填充+背景模糊
         else -> when {
             mpBubbleOverride?.bubbleGlassStyle != null -> mpBubbleOverride.bubbleGlassStyle
@@ -489,8 +501,32 @@ private fun MessagePartsBlock(
             else -> "none"
         }
     }
+    // 液态玻璃(Backdrop AGSL):API33+ 且拿到背景层且允许模糊时走真折射,否则回退 haze 水珠
+    val mpUseBackdrop = mpMaterial == "backdrop" && backdrop != null &&
+        blurAllowed && isRuntimeShaderSupported()
     // 模糊降级守卫:消息较多时自动去掉模糊(保留透色填充),避免长列表滚动掉帧
-    val mpUseHaze = mpEffGlassStyle != "none" && hazeState != null && blurAllowed
+    val mpUseHaze = mpEffGlassStyle != "none" && hazeState != null && blurAllowed && !mpUseBackdrop
+    // 气泡级液态玻璃修饰:Backdrop 的 Highlight 代替扫掠亮边(二选一,避免双边框)
+    val backdropModifier = remember(mpUseBackdrop, backdrop, mpBubbleShape) {
+        if (mpUseBackdrop && backdrop != null) {
+            Modifier.drawBackdrop(
+                backdrop = backdrop,
+                shape = { mpBubbleShape },
+                effects = {
+                    vibrancy()
+                    blur(3f.dp.toPx())
+                    lens(
+                        refractionHeight = 12f.dp.toPx(),
+                        refractionAmount = 24f.dp.toPx(),
+                        depthEffect = true,
+                        chromaticAberration = true,
+                    )
+                },
+                highlight = { Highlight.Default },
+                shadow = null,
+            )
+        } else Modifier
+    }
     groupedParts.fastForEach { block ->
         // 语音转写文本(voice_transcript 标记):由 Audio 分支在语音条下方渲染(可收起),这里跳过普通文本渲染
         val isVoiceTranscriptBlock = (block as? MessagePartBlock.ContentBlock)?.part?.let { pp ->
@@ -649,8 +685,8 @@ private fun MessagePartsBlock(
                         @Composable
                         fun effectiveBubbleColor(base: Color): Color {
                             val mat = assistant?.bubbleMaterial ?: ""
-                            if (mat == "droplet") {
-                                // 水珠：清透微亮珠体，立体感由折射边+rim光线提供(还原 r214 口径)
+                            if (mat == "droplet" || mat == "backdrop") {
+                                // 水珠/液态玻璃：清透微亮珠体，立体感由折射边+rim光线提供(还原 r214 口径)
                                 return Color.White.copy(alpha = 0.08f)
                             }
                             val baseColor = if (role == MessageRole.USER) {
@@ -746,6 +782,7 @@ private fun MessagePartsBlock(
                                             modifier = Modifier
                                                 .then(frostFallbackModifier)
                                                 .then(glassModifier)
+                                                .then(backdropModifier)
                                                 .then(beautifyBorderModifier)
                                         ) {
                                             Column(modifier = Modifier.padding(8.dp)) {
@@ -782,6 +819,7 @@ private fun MessagePartsBlock(
                                                 modifier = Modifier
                                                     .then(frostFallbackModifier)
                                                     .then(glassModifier)
+                                                    .then(backdropModifier)
                                                     .then(beautifyBorderModifier)
                                             ) {
                                                 Column(modifier = Modifier.padding(8.dp)) {
@@ -940,18 +978,26 @@ private fun MessagePartsBlock(
                     }
 
                     is UIMessagePart.Document -> {
+                        val isSvgDocument = part.mime.equals("image/svg+xml", ignoreCase = true) ||
+                            part.fileName.endsWith(".svg", ignoreCase = true)
+                        var showSvgDocument by remember(part.url) { mutableStateOf(false) }
                         Surface(
                             tonalElevation = 2.dp,
                             onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW)
-                                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                intent.data = FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    part.url.toUri().toFile()
-                                )
-                                val chooserIndent = Intent.createChooser(intent, null)
-                                context.startActivity(chooserIndent)
+                                if (isSvgDocument) {
+                                    // .svg 文件不交给外部应用，直接在对话框按矢量图渲染
+                                    showSvgDocument = true
+                                } else {
+                                    val intent = Intent(Intent.ACTION_VIEW)
+                                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    intent.data = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        part.url.toUri().toFile()
+                                    )
+                                    val chooserIndent = Intent.createChooser(intent, null)
+                                    context.startActivity(chooserIndent)
+                                }
                             },
                             modifier = Modifier,
                             shape = RoundedCornerShape(50),
@@ -997,6 +1043,12 @@ private fun MessagePartsBlock(
                                     )
                                 }
                             }
+                        }
+                        if (showSvgDocument) {
+                            SvgPreviewDialog(
+                                svg = part.url,
+                                onDismissRequest = { showSvgDocument = false },
+                            )
                         }
                     }
 

@@ -219,6 +219,16 @@ dependencies {
     implementation(libs.haze.glass)
     implementation(libs.haze.glass.material3)
 
+    // Backdrop (real liquid glass: AGSL refraction on API 33+)
+    implementation(libs.backdrop)
+
+    // AndroidX Ink (sketch/drawing canvas, ported from official RikkaHub)
+    implementation(libs.androidx.ink.authoring.compose)
+    implementation(libs.androidx.ink.brush)
+    implementation(libs.androidx.ink.geometry)
+    implementation(libs.androidx.ink.rendering)
+    implementation(libs.androidx.ink.strokes)
+
     // koin
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)

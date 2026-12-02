@@ -143,6 +143,7 @@
     <string name="assistant_page_bubble_material_default">預設</string>
     <string name="assistant_page_bubble_material_porcelain">瓷白</string>
     <string name="assistant_page_bubble_material_droplet">水珠</string>
+    <string name="assistant_page_bubble_material_backdrop">液態玻璃</string>
     <string name="assistant_page_bubble_material_frosted">毛玻璃</string>
     <string name="assistant_page_bubble_material_glass">玻璃</string>
     <string name="assistant_page_bubble_shape">氣泡形狀</string>
@@ -1578,4 +1579,25 @@
   <string name="error_fast_model_not_found">找不到快速模型。請在設定中選擇一個。</string>
   <string name="error_fast_model_provider_not_found">找不到快速模型的供應商</string>
   <string name="assistant_page_clone_with_memories">同時複製記憶</string>
+  <string name="sketch">草圖</string>
+  <string name="sketch_dialog_undo">復原</string>
+  <string name="sketch_dialog_redo">重做</string>
+  <string name="sketch_dialog_clear">清除</string>
+  <string name="sketch_dialog_eraser">橡皮擦</string>
+  <string name="sketch_dialog_discard_title">要捨棄草圖嗎？</string>
+  <string name="sketch_dialog_discard_message">您的繪圖將會遺失。</string>
+  <string name="sketch_dialog_custom_color">自訂顏色</string>
+  <string name="sketch_dialog_paper">畫布</string>
+  <string name="sketch_dialog_paper_auto">符合螢幕</string>
+  <string name="sketch_dialog_choose_image">選擇圖片</string>
+  <string name="sketch_dialog_remove_image">移除圖片</string>
+  <string name="sketch_dialog_image_load_failed">無法載入圖片</string>
+  <string name="sketch_dialog_brush_pen">鋼筆</string>
+  <string name="sketch_dialog_brush_marker">麥克筆</string>
+  <string name="sketch_dialog_brush_highlighter">螢光筆</string>
+  <string name="sketch_dialog_brush_dashed">虛線</string>
+  <string name="sketch_dialog_brush_calligraphy">毛筆</string>
+  <string name="sketch_dialog_brush_flat">平頭筆</string>
+  <string name="sketch_dialog_text">文字</string>
+  <string name="sketch_dialog_select">選擇</string>
 </resources>

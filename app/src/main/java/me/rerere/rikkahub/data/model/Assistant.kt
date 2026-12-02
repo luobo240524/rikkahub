@@ -53,7 +53,7 @@ data class Assistant(
     val bubbleAssistantColor: Long? = null, // 助手气泡颜色 ARGB(null = 主题色)
     val bubbleUserColor: Long? = null, // 用户气泡颜色 ARGB(null = 主题色)
     val bubbleGlassStyle: String = "none", // 玻璃风格: none/frost(磨砂)/liquid(液态) —— 旧字段,材质未设置时兜底
-    val bubbleMaterial: String = "", // 气泡材质: ""(默认)/frost(磨砂)/glass(玻璃)/droplet(水珠) —— 优先于玻璃风格(neumorph 实心立体已移除)
+    val bubbleMaterial: String = "", // 气泡材质: ""(默认)/frost(磨砂)/glass(玻璃)/droplet(水珠)/backdrop(液态玻璃,AGSL 折射,API33+ 否则回退水珠) —— 优先于玻璃风格(neumorph 实心立体已移除)
     val bubbleNeuEffect: String = "raised", // (已废弃)实心立体效果:材质已移除,字段仅为旧备份反序列化兼容保留
     val voiceServiceEnabled: Boolean = false, // 语音服务总开关(每个助手独立,默认关): 文字转语音(消息小喇叭/TTS工具/语音条)与语音通话都以此为准;关闭时消息上的喇叭图标直接隐藏,防误点产生 TTS 消费
     val voiceCallEnabled: Boolean = false, // 语音通话开关: 开启后发现页/侧边栏可拨打,助手获得主动来电(voice_call_ring)能力;需同时开语音服务总开关才生效
