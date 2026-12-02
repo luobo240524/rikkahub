@@ -1,10 +1,10 @@
 package me.rerere.rikkahub.ui.components.richtext
 
-import android.util.Base64
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
@@ -72,6 +73,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.rikkahub.ui.components.table.DataTable
@@ -312,29 +315,61 @@ private fun HtmlSvgBlock(
     element: Element,
     modifier: Modifier = Modifier,
 ) {
-    val dataUri = remember(element.outerHtml()) { svgToDataUri(element.outerHtml()) }
-    Box(
+    val raw = remember(element.outerHtml()) { element.outerHtml() }
+    val dataUri = remember(raw) { svgToDataUri(raw) }
+    val ratio = remember(raw) { svgAspectRatio(raw) }
+    // 按 viewBox/宽高比给容器定尺寸:否则 AsyncImage 会按 SVG 的固有尺寸量高,
+    // 小图只占一小块、外面全是底色空白(用户反馈「像缩略图」)
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val maxW = maxWidth
+        val maxH = 420.dp
+        val width: Dp
+        val height: Dp
+        if (ratio >= 1f) {
+            width = maxW
+            height = (maxW / ratio).coerceAtMost(maxH)
+        } else {
+            height = maxH
+            width = (maxH * ratio).coerceAtMost(maxW)
+        }
         ZoomableAsyncImage(
             model = dataUri,
             contentDescription = "SVG",
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 96.dp, max = 360.dp)
+                .size(width, height)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color.White)
-                .padding(8.dp),
+                .background(Color.White),
             contentScale = ContentScale.Fit,
         )
     }
 }
 
+/** 从 SVG 的 viewBox 或数字宽高取宽高比;取不到按 1:1 */
+internal fun svgAspectRatio(raw: String): Float {
+    val viewBox = Regex("""viewBox\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        .find(raw)?.groupValues?.getOrNull(1)
+    val parts = viewBox?.trim()?.split(Regex("[\\s,]+"))?.mapNotNull { it.toFloatOrNull() }
+    if (parts != null && parts.size == 4 && parts[2] > 0f && parts[3] > 0f) {
+        return parts[2] / parts[3]
+    }
+    val tag = Regex("""<svg\b[^>]*>""", RegexOption.IGNORE_CASE).find(raw)?.value ?: return 1f
+    val width = Regex("""(?:\s)width\s*=\s*["']([0-9.]+)(?:px)?["']""", RegexOption.IGNORE_CASE)
+        .find(tag)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+    val height = Regex("""(?:\s)height\s*=\s*["']([0-9.]+)(?:px)?["']""", RegexOption.IGNORE_CASE)
+        .find(tag)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+    return if (width != null && height != null && width > 0f && height > 0f) {
+        width / height
+    } else 1f
+}
+
 /** 裸 SVG 文本 → data URI;缺 xmlns 时补上(AndroidSVG/浏览器都需要命名空间) */
-private fun svgToDataUri(raw: String): String {
+@OptIn(ExperimentalEncodingApi::class)
+internal fun svgToDataUri(raw: String): String {
     val withNs = if (Regex("xmlns\\s*=", RegexOption.IGNORE_CASE).containsMatchIn(raw)) {
         raw
     } else {
@@ -343,7 +378,7 @@ private fun svgToDataUri(raw: String): String {
             "<svg xmlns=\"http://www.w3.org/2000/svg\"",
         )
     }
-    val base64 = Base64.encodeToString(withNs.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+    val base64 = Base64.encode(withNs.toByteArray(Charsets.UTF_8))
     return "data:image/svg+xml;base64,$base64"
 }
 

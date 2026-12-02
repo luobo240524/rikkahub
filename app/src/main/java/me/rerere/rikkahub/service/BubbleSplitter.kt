@@ -29,6 +29,8 @@ const val SPLIT_MESSAGES_PROMPT = """
 
 private val SPLIT_MARKER_LINE = Regex("""^\s*<\s*split\s*/?\s*>\s*$""")
 private val SPLIT_TAG_ANYWHERE = Regex("""<\s*/?\s*split\s*/?\s*>""")
+// 裸 SVG 块:分条时必须整体保留,不能被 <split/> 或段落/句子边界拆碎
+private val SVG_BLOCK = Regex("""<svg\b[\s\S]*?</svg\s*>|<svg\b[^>]*/>""", RegexOption.IGNORE_CASE)
 
 private const val FORCE_SPLIT_MAX_CHARS = 60
 
@@ -38,6 +40,13 @@ private const val FORCE_SPLIT_MAX_CHARS = 60
  * - 长文本按句子边界切分，累积到约 60 字成一条
  */
 fun forceSplitText(text: String): List<String> {
+    // 先把裸 SVG 块换成占位符,避免按空行/句子把它拆碎;分完再原样还原
+    val svgs = mutableListOf<String>()
+    val protectedText = SVG_BLOCK.replace(text) { match ->
+        val token = "\u0000SVG${svgs.size}\u0000"
+        svgs.add(match.value)
+        token
+    }
     val result = mutableListOf<String>()
     val buf = StringBuilder()
     fun flush() {
@@ -45,7 +54,7 @@ fun forceSplitText(text: String): List<String> {
         if (s.isNotEmpty()) result.add(s)
         buf.setLength(0)
     }
-    for (block in text.split(Regex("\n\n+"))) {
+    for (block in protectedText.split(Regex("\n\n+"))) {
         val b = block.trim()
         if (b.isEmpty()) continue
         if (b.startsWith("```") || b.startsWith("|") || b.length <= FORCE_SPLIT_MAX_CHARS) {
@@ -61,7 +70,13 @@ fun forceSplitText(text: String): List<String> {
         flush()
     }
     flush()
-    return result.ifEmpty { listOf(text) }
+    if (result.isEmpty()) return listOf(text)
+    return result.map { segment ->
+        if (svgs.isEmpty()) segment
+        else svgs.foldIndexed(segment) { index, acc, svg ->
+            acc.replace("\u0000SVG$index\u0000", svg)
+        }
+    }
 }
 
 /**
@@ -93,8 +108,8 @@ fun splitAssistantBubbles(messages: List<UIMessage>, forceSplit: Boolean = false
 
     if (segments.size <= 1) {
         if (!hasMarker) return messages
-        // 没有独占一行的标记；清理可能残留的行内标记后原样返回
-        val cleaned = SPLIT_TAG_ANYWHERE.replace(fullText, "").trim()
+        // 没有独占一行的标记；清理可能残留的行内标记后原样返回(SVG 块内的标记不动)
+        val cleaned = stripSplitMarkersOutsideSvg(fullText)
         if (cleaned == fullText.trim()) return messages
         return messages.dropLast(1) + last.copy(
             parts = nonTextParts + UIMessagePart.Text(cleaned)
@@ -145,9 +160,21 @@ fun splitAssistantBubbles(messages: List<UIMessage>, forceSplit: Boolean = false
  * 显示层分条（供渲染端使用）：数据只存一条消息，渲染时按 <split/> 标记
  * 切成多条气泡。forceSplit=true 时无标记也按句子硬拆（与强制分条同算法）。
  */
-/** 仅清理 <split/> 标记（不拆分）——分条关闭时防止标记原样显示 */
-fun stripSplitMarkers(text: String): String =
-    SPLIT_TAG_ANYWHERE.replace(text, "").trim()
+/** 仅清理 <split/> 标记（不拆分）——分条关闭时防止标记原样显示;裸 SVG 块内的标记不误删 */
+fun stripSplitMarkers(text: String): String = stripSplitMarkersOutsideSvg(text)
+
+private fun stripSplitMarkersOutsideSvg(text: String): String {
+    val svgs = mutableListOf<String>()
+    val protectedText = SVG_BLOCK.replace(text) { match ->
+        val token = "\u0000SVG${svgs.size}\u0000"
+        svgs.add(match.value)
+        token
+    }
+    val cleaned = SPLIT_TAG_ANYWHERE.replace(protectedText, "")
+    return svgs.foldIndexed(cleaned) { index, acc, svg ->
+        acc.replace("\u0000SVG$index\u0000", svg)
+    }.trim()
+}
 
 /**
  * 通话链路专用:剥离模型控制标记(<split/> 分条 + <wake .../> 唤醒)并清掉标记留下的空行。
@@ -175,15 +202,23 @@ private fun splitByMarker(text: String): List<String> {
     val segments = mutableListOf<String>()
     val current = StringBuilder()
     var inFence = false
+    var inSvg = false
     for ((index, line) in lines.withIndex()) {
+        if (!inSvg && line.contains("<svg", ignoreCase = true) &&
+            !line.contains("</svg", ignoreCase = true)
+        ) {
+            inSvg = true
+        }
         if (line.trimStart().startsWith("```")) inFence = !inFence
-        if (!inFence && SPLIT_MARKER_LINE.matches(line)) {
+        // 代码块与裸 SVG 块内的 <split/> 都不生效
+        if (!inFence && !inSvg && SPLIT_MARKER_LINE.matches(line)) {
             segments.add(current.toString().trim('\n'))
             current.setLength(0)
             continue
         }
         current.append(line)
         if (index != lines.lastIndex) current.append('\n')
+        if (inSvg && line.contains("</svg", ignoreCase = true)) inSvg = false
     }
     if (current.isNotBlank()) {
         segments.add(current.toString().trim('\n'))
