@@ -25,6 +25,7 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.Clock02
 import me.rerere.hugeicons.stroke.BookOpen01
+import me.rerere.hugeicons.stroke.Brain02
 import me.rerere.hugeicons.stroke.Earth
 import me.rerere.hugeicons.stroke.Favourite
 import me.rerere.hugeicons.stroke.InLove
@@ -171,7 +172,7 @@ fun DiscoverPage() {
                         item(
                             onClick = { navController.navigate(Screen.InnerWorld()) },
                             leadingContent = {
-                                Icon(HugeIcons.InLove, null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(HugeIcons.Brain02, null, tint = MaterialTheme.colorScheme.primary)
                             },
                             headlineContent = { Text("内心世界") },
                             supportingContent = { Text("TA 真实的心事 · 调频 · 驱力 · 梦") },

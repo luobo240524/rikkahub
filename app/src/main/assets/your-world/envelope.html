@@ -82,15 +82,11 @@
   if (!AW) return;
   document.body.classList.add('appmode');
 
-  /* 页面切换淡入淡出:前进先淡出再走原生 loadUrl,新页整体淡入(与其它页同款) */
+  /* 切页:原生侧抓旧页快照做交叉淡入,这里立即跳转,不再淡出空等 */
   var __navOrig = AW.nav.bind(AW);
-  AW.nav = function (p) {
-    document.body.style.transition = 'opacity .28s ease';
-    document.body.style.opacity = '0';
-    setTimeout(function () { __navOrig(p); }, 300);
-  };
+  AW.nav = function (p) { __navOrig(p); };
   document.body.style.opacity = '0';
-  document.body.style.transition = 'opacity .36s ease';
+  document.body.style.transition = 'opacity .24s ease';
   requestAnimationFrame(function () {
     requestAnimationFrame(function () { document.body.style.opacity = '1'; });
   });

@@ -87,36 +87,22 @@
   })();
 
   /* ===== 导航(桥优先,浏览器直开退链接) =====
-   * 先 170ms 淡出旧页再到原生 loadUrl,避免旧页瞬间消失 -> WebView 底色 -> 新页硬切;
+   * 原生侧在 loadUrl 前抓旧页快照做交叉淡入,这里立即发起跳转,不再先淡出空等;
    * 新页由 bootChrome 的 iw3-entering/iw3-ready 淡入。_navLock 防连点排队多次 loadUrl。 */
-  IW._leave = () => {
-    const html = document.documentElement;
-    html.classList.remove('iw3-ready', 'iw3-entering');
-    html.classList.add('iw3-leaving');
-  };
-  IW._reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   IW.nav = (page) => {
     if (!page || IW._navLock) return;
     IW._navLock = true;
-    const go = () => {
-      try { if (window.AndroidInner) { window.AndroidInner.nav(page); return; } } catch (e) {}
-      window.location.href = page + '.html';
-    };
-    if (IW._reduceMotion()) { go(); return; }
-    IW._leave();
-    setTimeout(go, 170);
+    setTimeout(() => { IW._navLock = false; }, 1200);
+    try { if (window.AndroidInner) { window.AndroidInner.nav(page); return; } } catch (e) {}
+    window.location.href = page + '.html';
   };
   IW.back = () => {
     if (IW._navLock) return;
     IW._navLock = true;
-    const go = () => {
-      try { if (window.AndroidInner) { window.AndroidInner.back(); return; } } catch (e) {}
-      if (window.history.length > 1) window.history.back();
-      // 封面已移除:home 作为初始页没有可退历史,浏览器直开时不再跳不存在的 cover.html
-    };
-    if (IW._reduceMotion()) { go(); return; }
-    IW._leave();
-    setTimeout(go, 160);
+    setTimeout(() => { IW._navLock = false; }, 1200);
+    try { if (window.AndroidInner) { window.AndroidInner.back(); return; } } catch (e) {}
+    if (window.history.length > 1) window.history.back();
+    // 封面已移除:home 作为初始页没有可退历史,浏览器直开时不再跳不存在的 cover.html
   };
 
   /* ===== mock(浏览器直开无桥时的演示数据;形状=桥 JSON) ===== */

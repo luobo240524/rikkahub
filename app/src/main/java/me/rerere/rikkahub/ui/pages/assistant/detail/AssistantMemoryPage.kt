@@ -5,6 +5,8 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
+import me.rerere.hugeicons.stroke.ArrowDown01
+import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Brain02
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.Folder01
@@ -434,6 +436,8 @@ private fun MemoryFilesTab(
     var pendingDeleteMemory by remember { mutableStateOf<MemoryFile?>(null) }
     var pendingDeleteFolder by remember { mutableStateOf<MemoryFolder?>(null) }
     var pendingMoveMemory by remember { mutableStateOf<MemoryFile?>(null) }
+    // 话题文件夹默认收起,只显示文件夹名+文件数;点标题行展开
+    var expandedFolders by remember { mutableStateOf(setOf<String>()) }
     val moveSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // /topics 下的文件夹 = 显式文件夹表 ∪ 文件路径派生目录;其余目录仍按原 groupByDirectory
@@ -503,17 +507,48 @@ private fun MemoryFilesTab(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             groups.fastForEach { group ->
+                val folder = group.folder
+                val expanded = folder == null || folder.path in expandedFolders
                 CardGroup(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (folder != null) {
+                                        Modifier.clickable {
+                                            expandedFolders = if (expanded) {
+                                                expandedFolders - folder.path
+                                            } else {
+                                                expandedFolders + folder.path
+                                            }
+                                        }
+                                    } else Modifier
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (folder != null) {
+                                Icon(
+                                    imageVector = if (expanded) HugeIcons.ArrowDown01 else HugeIcons.ArrowRight01,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                            }
                             Text(
-                                if (group.folder != null) group.folder.displayTitle
+                                if (folder != null) folder.displayTitle
                                 else memorySectionTitle(group.directory)
                             )
-                            if (group.folder != null) {
+                            if (folder != null) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = group.files.size.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.outline,
+                                )
                                 Spacer(modifier = Modifier.weight(1f))
                                 IconButton(
-                                    onClick = { pendingDeleteFolder = group.folder },
+                                    onClick = { pendingDeleteFolder = folder },
                                     modifier = Modifier.size(28.dp),
                                 ) {
                                     Icon(
@@ -526,6 +561,7 @@ private fun MemoryFilesTab(
                         }
                     },
                 ) {
+                    if (!expanded) return@CardGroup
                     if (group.files.isEmpty()) {
                         item(
                             leadingContent = { Icon(HugeIcons.Folder01, contentDescription = null) },

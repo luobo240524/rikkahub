@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.components.richtext
 
+import android.util.Base64
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -266,6 +268,10 @@ private fun HtmlBlockElement(
             }
         }
 
+        // 模型直接输出裸 <svg> 标签(GFM 原样透传,不是 ```svg 代码块):
+        // 走和图片相同的矢量渲染通道,否则会落到 else 分支只取文本子节点 -> 空白气泡
+        "svg" -> HtmlSvgBlock(element = element)
+
         "span" -> {
             // Block-level math span emitted directly into body
             if (element.hasClass("math") && element.attr("inline") != "true") {
@@ -295,6 +301,51 @@ private fun HtmlBlockElement(
 }
 
 // ---- Block renderers ----
+
+/**
+ * 裸 <svg> 标签渲染:转成 data URI 交给 Coil(项目已注册 SvgDecoder),
+ * 点击走 ZoomableAsyncImage 的 SvgPreviewDialog 全屏矢量预览。
+ * 无宽高、只有 viewBox 的 SVG 也能按容器尺寸缩放,不会再是空白。
+ */
+@Composable
+private fun HtmlSvgBlock(
+    element: Element,
+    modifier: Modifier = Modifier,
+) {
+    val dataUri = remember(element.outerHtml()) { svgToDataUri(element.outerHtml()) }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ZoomableAsyncImage(
+            model = dataUri,
+            contentDescription = "SVG",
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 96.dp, max = 360.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White)
+                .padding(8.dp),
+            contentScale = ContentScale.Fit,
+        )
+    }
+}
+
+/** 裸 SVG 文本 → data URI;缺 xmlns 时补上(AndroidSVG/浏览器都需要命名空间) */
+private fun svgToDataUri(raw: String): String {
+    val withNs = if (Regex("xmlns\\s*=", RegexOption.IGNORE_CASE).containsMatchIn(raw)) {
+        raw
+    } else {
+        raw.replaceFirst(
+            Regex("<svg", RegexOption.IGNORE_CASE),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"",
+        )
+    }
+    val base64 = Base64.encodeToString(withNs.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+    return "data:image/svg+xml;base64,$base64"
+}
 
 @Composable
 private fun HtmlParagraph(
@@ -333,8 +384,10 @@ private fun HtmlParagraphContent(
     val hasImages = element.select("img").isNotEmpty()
     // A span.math with inline != "true" is a block math element
     val hasBlockMath = element.select("span.math").any { it.attr("inline") != "true" }
+    // 行内裸 <svg>(模型把 SVG 直接写进段落):按块级矢量图渲染,不能当文本吞掉
+    val hasSvg = element.select("svg").isNotEmpty()
 
-    if (hasImages || hasBlockMath) {
+    if (hasImages || hasBlockMath || hasSvg) {
         // Mixed block content: render children individually in a FlowRow
         FlowRow(
             modifier = modifier.fillMaxWidth(),
@@ -774,6 +827,8 @@ private fun HtmlInlineAsComposable(node: Node, onClickCitation: (String) -> Unit
                         )
                     }
                 }
+
+                tag == "svg" -> HtmlSvgBlock(element = node)
 
                 tag == "span" && node.hasClass("math") && node.attr("inline") != "true" -> {
                     HtmlMathBlock(formula = node.text())

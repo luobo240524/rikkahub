@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.BookOpen01
+import me.rerere.hugeicons.stroke.Brain02
 import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.Clock02
 import me.rerere.hugeicons.stroke.Earth
@@ -168,7 +169,7 @@ fun WakeCapsule(
             if (assistant?.innerWorldEnabled == true) {
                 DropdownMenuItem(
                     text = { Text("内心世界") },
-                    leadingIcon = { Icon(HugeIcons.InLove, null) },
+                    leadingIcon = { Icon(HugeIcons.Brain02, null) },
                     onClick = {
                         menuOpen = false
                         navController.navigate(Screen.InnerWorld())
