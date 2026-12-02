@@ -144,14 +144,18 @@ class FilesManager(
         return newUris
     }
 
-    fun createChatFilesByByteArrays(byteArrays: List<ByteArray>): List<Uri> {
+    fun createChatFilesByByteArrays(
+        byteArrays: List<ByteArray>,
+        displayName: String = "image.png",
+        mimeType: String = "image/png",
+    ): List<Uri> {
         val newUris = mutableListOf<Uri>()
         val dir = context.filesDir.resolve(FileFolders.UPLOAD)
         if (!dir.exists()) {
             dir.mkdirs()
         }
         byteArrays.forEach { byteArray ->
-            val fileName = buildUuidFileName(displayName = "image.png", mimeType = "image/png")
+            val fileName = buildUuidFileName(displayName = displayName, mimeType = mimeType)
             val file = dir.resolve(fileName)
             if (!file.exists()) {
                 file.createNewFile()
@@ -163,8 +167,8 @@ class FilesManager(
             trackManagedFile(
                 folder = FileFolders.UPLOAD,
                 file = file,
-                displayName = "image.png",
-                mimeType = "image/png"
+                displayName = displayName,
+                mimeType = mimeType
             )
             newUris.add(newUri)
         }
@@ -188,8 +192,42 @@ class FilesManager(
                                         url.length > 10_000
                                     )
                             if (isInlineBase64) {
-                                val sourceByteArray = Base64.decode(url.substringAfter("base64,").toByteArray())
+                                // data URI 不一定是 base64：兼容 data:image/svg+xml;utf8,<svg ...> 的纯文本形式
+                                val isDataUri = url.startsWith("data:", ignoreCase = true)
+                                val isBase64Payload = !isDataUri || url.contains("base64,")
+                                val payload = if (isDataUri) url.substringAfter(',') else url
+                                val sourceByteArray = if (isBase64Payload) {
+                                    Base64.decode(payload.toByteArray())
+                                } else {
+                                    payload.toByteArray(Charsets.UTF_8)
+                                }
+                                // SVG 不能走 BitmapFactory 栅格化：按原始字节存成 .svg，渲染端用 Coil 矢量解码
+                                val declaredMime = if (url.startsWith("data:", ignoreCase = true)) {
+                                    url.substringAfter("data:").substringBefore(';').trim()
+                                } else ""
+                                if (declaredMime.equals("image/svg+xml", ignoreCase = true)) {
+                                    val urls = createChatFilesByByteArrays(
+                                        byteArrays = listOf(sourceByteArray),
+                                        displayName = "image.svg",
+                                        mimeType = "image/svg+xml",
+                                    )
+                                    Log.i(
+                                        TAG,
+                                        "convertBase64ImagePartToLocalFile: convert base64 svg to ${urls.joinToString(", ")}"
+                                    )
+                                    return@map part.copy(url = urls.first().toString())
+                                }
                                 val bitmap = BitmapFactory.decodeByteArray(sourceByteArray, 0, sourceByteArray.size)
+                                // 解码失败（异常图片数据）时保留原始字节，避免整张图丢失/崩溃
+                                if (bitmap == null) {
+                                    Log.w(TAG, "convertBase64ImagePartToLocalFile: bitmap decode failed, keep raw bytes")
+                                    val urls = createChatFilesByByteArrays(
+                                        byteArrays = listOf(sourceByteArray),
+                                        displayName = "image.bin",
+                                        mimeType = declaredMime.ifBlank { "application/octet-stream" },
+                                    )
+                                    return@map part.copy(url = urls.first().toString())
+                                }
                                 val byteArray = FileUtils.compressBitmapToPng(bitmap)
                                 val urls = createChatFilesByByteArrays(listOf(byteArray))
                                 Log.i(

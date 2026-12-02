@@ -2,6 +2,8 @@ package me.rerere.rikkahub.ui.pages.chat
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -54,6 +56,9 @@ import com.dokar.sonner.ToastType
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.rememberHazeState
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -199,6 +204,8 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
     }
 
     val hazeState = rememberHazeState()
+    // 液态玻璃采样层:只记录聊天背景(壁纸/渐变/底色),不记录消息列表
+    val layerBackdrop = rememberLayerBackdrop()
     when {
         isBigScreen -> {
             PermanentNavigationDrawer(
@@ -230,6 +237,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                     onDismissError = { vm.dismissError(it) },
                     onClearAllErrors = { vm.clearAllErrors() },
                     hazeState = hazeState,
+                    backdrop = layerBackdrop,
                 )
             }
         }
@@ -266,6 +274,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                     onDismissError = { vm.dismissError(it) },
                     onClearAllErrors = { vm.clearAllErrors() },
                     hazeState = hazeState,
+                    backdrop = layerBackdrop,
                 )
             }
             BackHandler(drawerState.isOpen) {
@@ -294,6 +303,7 @@ private fun ChatPageContent(
     onDismissError: (Uuid) -> Unit,
     onClearAllErrors: () -> Unit,
     hazeState: HazeState,
+    backdrop: LayerBackdrop,
 ) {
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
@@ -329,7 +339,20 @@ private fun ChatPageContent(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize()
     ) {
-        AssistantBackground(setting = setting, modifier = Modifier.hazeSource(hazeState))
+        // 液态玻璃采样层：底色+壁纸/渐变一起入层，壁纸半透明时合成结果才正确
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .layerBackdrop(backdrop)
+        ) {
+            AssistantBackground(
+                setting = setting,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(hazeState)
+            )
+        }
         Scaffold(
             topBar = {
                 TopBar(
@@ -491,6 +514,7 @@ private fun ChatPageContent(
                 previewMode = previewMode,
                 settings = setting,
                 hazeState = hazeState,
+                backdrop = backdrop,
                 errors = errors,
                 onDismissError = onDismissError,
                 onClearAllErrors = onClearAllErrors,
@@ -693,6 +717,7 @@ private fun ChatFilesPickerSheet(
             onPickVideo = attachmentPickerActions.onPickVideo,
             onPickAudio = attachmentPickerActions.onPickAudio,
             onPickFile = attachmentPickerActions.onPickFile,
+            onSketch = attachmentPickerActions.onSketch,
             enableSearch = enableSearch,
             onUpdateSearchMode = onUpdateSearchMode,
             onUpdateSearchService = onUpdateSearchService,

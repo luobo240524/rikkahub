@@ -64,8 +64,15 @@ fun ZoomableAsyncImage(
         },
     )
     if (showImageViewer) {
-        ImagePreviewDialog(images = listOf(model ?: "")) {
-            showImageViewer = false
+        // SVG 走原样矢量渲染对话框：ImagePager 依赖 intrinsicSize，无宽高的 SVG 会空白
+        if (isSvgSource(model)) {
+            SvgPreviewDialog(svg = model ?: "") {
+                showImageViewer = false
+            }
+        } else {
+            ImagePreviewDialog(images = listOf(model ?: "")) {
+                showImageViewer = false
+            }
         }
     }
 }

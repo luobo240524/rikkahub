@@ -1330,7 +1330,7 @@ internal fun AssistantBasicContent(
                     },
                 ) {
                     Select(
-                        options = listOf("", "frost", "glass", "droplet"),
+                        options = listOf("", "frost", "glass", "droplet", "backdrop"),
                         selectedOption = assistant.bubbleMaterial,
                         onOptionSelected = { onUpdate(assistant.copy(bubbleMaterial = it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -1339,6 +1339,7 @@ internal fun AssistantBasicContent(
                                 "frost" -> stringResource(R.string.assistant_page_bubble_material_frost)
                                 "glass" -> stringResource(R.string.assistant_page_bubble_material_glass)
                                 "droplet" -> stringResource(R.string.assistant_page_bubble_material_droplet)
+                                "backdrop" -> stringResource(R.string.assistant_page_bubble_material_backdrop)
                                 else -> stringResource(R.string.assistant_page_bubble_material_default)
                             }
                         },
@@ -1978,6 +1979,8 @@ private fun MiniBubblePreview(assistant: Assistant) {
     // 预览与聊天页渲染同口径(水珠=清透微亮珠体 / 深体翻白)
     fun previewFill(base: Color): Color = when (assistant.bubbleMaterial) {
         "droplet" -> Color.White.copy(alpha = 0.08f)
+        // 液态玻璃：实机由 Backdrop 折射渲染，预览只给清透底近似
+        "backdrop" -> Color.White.copy(alpha = 0.08f)
         "frost" -> base.copy(alpha = (0.40f + 0.38f * assistant.bubbleFrostLevel).coerceAtMost(0.95f))
         "glass" -> base.copy(alpha = (0.06f + 0.64f * assistant.bubbleAlpha).coerceIn(0.08f, 0.85f))
         else -> base.copy(alpha = assistant.bubbleOpacity ?: globalOpacity)

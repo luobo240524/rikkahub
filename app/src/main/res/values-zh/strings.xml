@@ -143,6 +143,7 @@
     <string name="assistant_page_bubble_material_default">默认</string>
     <string name="assistant_page_bubble_material_porcelain">瓷白</string>
     <string name="assistant_page_bubble_material_droplet">水珠</string>
+    <string name="assistant_page_bubble_material_backdrop">液态玻璃</string>
     <string name="assistant_page_bubble_material_frosted">毛玻璃</string>
     <string name="assistant_page_bubble_material_glass">玻璃</string>
     <string name="assistant_page_bubble_shape">气泡形状</string>
@@ -1599,4 +1600,25 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="assistant_page_clone_with_memories">同时复制记忆</string>
     <string name="setting_display_page_thinking_card_border_title">思考/工具卡描边</string>
     <string name="setting_display_page_thinking_card_border_desc">透明底的思考与工具调用卡片显示扫掠描边，与气泡风格一致</string>
+    <string name="sketch">草图</string>
+    <string name="sketch_dialog_undo">撤销</string>
+    <string name="sketch_dialog_redo">重做</string>
+    <string name="sketch_dialog_clear">清除</string>
+    <string name="sketch_dialog_eraser">橡皮擦</string>
+    <string name="sketch_dialog_discard_title">放弃草图？</string>
+    <string name="sketch_dialog_discard_message">您的绘图将丢失。</string>
+    <string name="sketch_dialog_custom_color">自定义颜色</string>
+    <string name="sketch_dialog_paper">画布</string>
+    <string name="sketch_dialog_paper_auto">适应屏幕</string>
+    <string name="sketch_dialog_choose_image">选择图片</string>
+    <string name="sketch_dialog_remove_image">移除图片</string>
+    <string name="sketch_dialog_image_load_failed">无法加载图片</string>
+    <string name="sketch_dialog_brush_pen">钢笔</string>
+    <string name="sketch_dialog_brush_marker">马克笔</string>
+    <string name="sketch_dialog_brush_highlighter">荧光笔</string>
+    <string name="sketch_dialog_brush_dashed">虚线</string>
+    <string name="sketch_dialog_brush_calligraphy">毛笔</string>
+    <string name="sketch_dialog_brush_flat">平头笔</string>
+    <string name="sketch_dialog_text">文字</string>
+    <string name="sketch_dialog_select">选择</string>
 </resources>

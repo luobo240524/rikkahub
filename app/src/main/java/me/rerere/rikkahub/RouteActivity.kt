@@ -14,6 +14,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
@@ -636,11 +637,25 @@ class RouteActivity : ComponentActivity() {
                                 ReadTogetherPage()
                             }
 
-                            entry<Screen.YourWorld> { key ->
+                            // 两套世界是整页 WebView:进出改用轻淡入淡出,不再跟着全局转场做滑入+缩放到 0.7,
+                            // 避免加载期纸色面板整体滑动造成「跳屏」
+                            entry<Screen.YourWorld>(
+                                metadata = NavDisplay.transitionSpec {
+                                    fadeIn(tween(200)) togetherWith fadeOut(tween(160))
+                                } + NavDisplay.popTransitionSpec {
+                                    fadeIn(tween(200)) togetherWith fadeOut(tween(160))
+                                }
+                            ) { key ->
                                 WorldPage(initialPage = key.page, initialLetterId = key.letterId, assistantIdOverride = key.assistantId)
                             }
 
-                            entry<Screen.InnerWorld> { key ->
+                            entry<Screen.InnerWorld>(
+                                metadata = NavDisplay.transitionSpec {
+                                    fadeIn(tween(200)) togetherWith fadeOut(tween(160))
+                                } + NavDisplay.popTransitionSpec {
+                                    fadeIn(tween(200)) togetherWith fadeOut(tween(160))
+                                }
+                            ) { key ->
                                 InnerWorldPage(initialPage = key.page, assistantIdOverride = key.assistantId)
                             }
 
@@ -899,7 +914,7 @@ sealed interface Screen : NavKey {
     /** 「内心世界」:心潮调频/念头/驱力键盘/梦/情绪星图,WebView 本地闭环(每助手独立,r378) */
     @Serializable
     data class InnerWorld(
-        val page: String = "cover",
+        val page: String = "home",
         val assistantId: String? = null,
     ) : Screen
 

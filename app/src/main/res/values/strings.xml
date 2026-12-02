@@ -143,6 +143,7 @@
     <string name="assistant_page_bubble_material_default">Default</string>
     <string name="assistant_page_bubble_material_porcelain">Porcelain</string>
     <string name="assistant_page_bubble_material_droplet">Droplet</string>
+    <string name="assistant_page_bubble_material_backdrop">Liquid Glass</string>
     <string name="assistant_page_bubble_material_frosted">Frosted</string>
     <string name="assistant_page_bubble_material_glass">Glass</string>
     <string name="assistant_page_bubble_shape">Bubble shape</string>
@@ -1615,4 +1616,25 @@
   <string name="assistant_page_clone_with_memories">Also copy memories</string>
     <string name="setting_display_page_thinking_card_border_title">Thinking/tool card border</string>
     <string name="setting_display_page_thinking_card_border_desc">Show a sweep border on the transparent thinking and tool-call cards</string>
+    <string name="sketch">Sketch</string>
+    <string name="sketch_dialog_undo">Undo</string>
+    <string name="sketch_dialog_redo">Redo</string>
+    <string name="sketch_dialog_clear">Clear</string>
+    <string name="sketch_dialog_eraser">Eraser</string>
+    <string name="sketch_dialog_discard_title">Discard sketch?</string>
+    <string name="sketch_dialog_discard_message">Your drawing will be lost.</string>
+    <string name="sketch_dialog_custom_color">Custom color</string>
+    <string name="sketch_dialog_paper">Canvas</string>
+    <string name="sketch_dialog_paper_auto">Fit screen</string>
+    <string name="sketch_dialog_choose_image">Choose image</string>
+    <string name="sketch_dialog_remove_image">Remove image</string>
+    <string name="sketch_dialog_image_load_failed">Couldn\'t load the image</string>
+    <string name="sketch_dialog_brush_pen">Pen</string>
+    <string name="sketch_dialog_brush_marker">Marker</string>
+    <string name="sketch_dialog_brush_highlighter">Highlighter</string>
+    <string name="sketch_dialog_brush_dashed">Dashed line</string>
+    <string name="sketch_dialog_brush_calligraphy">Calligraphy brush</string>
+    <string name="sketch_dialog_brush_flat">Flat pen</string>
+    <string name="sketch_dialog_text">Text</string>
+    <string name="sketch_dialog_select">Select</string>
 </resources>

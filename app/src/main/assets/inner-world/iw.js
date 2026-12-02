@@ -54,15 +54,69 @@
   }
   IW.applyTheme = applyTheme;
 
-  /* ===== 导航(桥优先,浏览器直开退链接) ===== */
+  /* ===== 首帧前装饰:URL 参数(theme/safeTop)先上色 =====
+   * 桥的 getState 要等页面脚本执行到 initPage 才返回;若等它再 applyTheme,
+   * 深色主题会先闪一帧粉底、顶栏也会在 safeTop 到位后整体下跳。入口 URL 自带
+   * theme/safeTop,这里在 <head> 阶段同步落地,首帧即目标主题。 */
+  (function bootChrome() {
+    const q = new URLSearchParams(location.search);
+    const qTheme = q.get('theme');
+    if (qTheme) applyTheme(qTheme);
+    const qSafe = parseFloat(q.get('safeTop') || '');
+    if (!isNaN(qSafe)) document.documentElement.style.setProperty('--safe-top', qSafe + 'px');
+    const html = document.documentElement;
+    html.classList.add('iw3-entering');
+    const reveal = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+      html.classList.remove('iw3-entering');
+      html.classList.add('iw3-ready');
+    }));
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', reveal, { once: true });
+    } else {
+      reveal();
+    }
+    // WebView 历史回退恢复的是冻结的旧 DOM:清掉离开态并直接显示
+    window.addEventListener('pageshow', () => {
+      html.classList.remove('iw3-leaving', 'iw3-entering');
+      html.classList.add('iw3-ready');
+      if (document.body) {
+        document.body.style.transition = 'none';
+        document.body.style.opacity = '1';
+      }
+    });
+  })();
+
+  /* ===== 导航(桥优先,浏览器直开退链接) =====
+   * 先 170ms 淡出旧页再到原生 loadUrl,避免旧页瞬间消失 -> WebView 底色 -> 新页硬切;
+   * 新页由 bootChrome 的 iw3-entering/iw3-ready 淡入。_navLock 防连点排队多次 loadUrl。 */
+  IW._leave = () => {
+    const html = document.documentElement;
+    html.classList.remove('iw3-ready', 'iw3-entering');
+    html.classList.add('iw3-leaving');
+  };
+  IW._reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   IW.nav = (page) => {
-    try { if (window.AndroidInner) { window.AndroidInner.nav(page); return; } } catch (e) {}
-    window.location.href = page + '.html';
+    if (!page || IW._navLock) return;
+    IW._navLock = true;
+    const go = () => {
+      try { if (window.AndroidInner) { window.AndroidInner.nav(page); return; } } catch (e) {}
+      window.location.href = page + '.html';
+    };
+    if (IW._reduceMotion()) { go(); return; }
+    IW._leave();
+    setTimeout(go, 170);
   };
   IW.back = () => {
-    try { if (window.AndroidInner) { window.AndroidInner.back(); return; } } catch (e) {}
-    if (window.history.length > 1) window.history.back();
-    else IW.nav('cover');
+    if (IW._navLock) return;
+    IW._navLock = true;
+    const go = () => {
+      try { if (window.AndroidInner) { window.AndroidInner.back(); return; } } catch (e) {}
+      if (window.history.length > 1) window.history.back();
+      // 封面已移除:home 作为初始页没有可退历史,浏览器直开时不再跳不存在的 cover.html
+    };
+    if (IW._reduceMotion()) { go(); return; }
+    IW._leave();
+    setTimeout(go, 160);
   };
 
   /* ===== mock(浏览器直开无桥时的演示数据;形状=桥 JSON) ===== */

@@ -64,6 +64,7 @@ import me.rerere.hugeicons.stroke.Folder01
 import me.rerere.hugeicons.stroke.GlobalSearch
 import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.MusicNote03
+import me.rerere.hugeicons.stroke.PaintBoard
 import me.rerere.hugeicons.stroke.Package
 import me.rerere.hugeicons.stroke.Package01
 import me.rerere.hugeicons.stroke.Settings02
@@ -108,6 +109,7 @@ internal fun FilesPicker(
     onPickVideo: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFile: () -> Unit,
+    onSketch: () -> Unit,
     onStartVoiceMode: (() -> Unit)? = null,
     enableSearch: Boolean = false,
     onUpdateSearchMode: (SearchMode) -> Unit = {},
@@ -134,6 +136,8 @@ internal fun FilesPicker(
             TakePicButton(onLaunchCamera = onTakePic)
 
             ImagePickButton(onClick = onPickImage)
+
+            SketchButton(onClick = onSketch)
 
             if (provider != null && provider is ProviderSetting.Google) {
                 VideoPickButton(onClick = onPickVideo)
@@ -499,6 +503,17 @@ fun TakePicButton(onLaunchCamera: () -> Unit = {}) {
         Text(stringResource(R.string.take_picture))
     }) {
         onLaunchCamera()
+    }
+}
+
+@Composable
+fun SketchButton(onClick: () -> Unit = {}) {
+    BigIconTextButton(icon = {
+        Icon(HugeIcons.PaintBoard, null)
+    }, text = {
+        Text(stringResource(R.string.sketch))
+    }) {
+        onClick()
     }
 }
 

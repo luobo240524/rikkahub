@@ -40,8 +40,8 @@ class InnerWorldJsBridge(
     private val assistantUuid: Uuid,
     private val assistantName: String,
     private val userAlias: String,
-    private val themeLabel: String, // discoverTheme id → 中文 label(与页面八套色键一致)
-    private val safeTopCss: Float = 0f, // 状态栏高度(换算成 WebView CSS px),页面顶栏据此让位
+    themeLabel: String, // discoverTheme id → 中文 label(与页面八套色键一致)
+    safeTopCss: Float = 0f, // 状态栏高度(换算成 WebView CSS px),页面顶栏据此让位
     private val recorder: InnerWorldRecorder,
     private val vitalsRecorder: VitalsRecorder,
     private val vitalsDAO: VitalsDAO,
@@ -50,6 +50,18 @@ class InnerWorldJsBridge(
 ) {
     var onNav: ((String) -> Unit)? = null
     var onBack: (() -> Unit)? = null
+
+    // WebView 池化复用时主题/安全区可能变化,桥实例常驻,字段需可更新
+    @Volatile
+    private var themeLabel: String = themeLabel
+
+    @Volatile
+    private var safeTopCss: Float = safeTopCss
+
+    fun updateChrome(themeLabel: String, safeTopCss: Float) {
+        this.themeLabel = themeLabel
+        this.safeTopCss = safeTopCss
+    }
 
     private fun err(e: Throwable): String =
         JsonInstant.encodeToString(mapOf("error" to (e.message ?: "error")))
@@ -125,7 +137,11 @@ class InnerWorldJsBridge(
             .ifEmpty { thoughts.take(3).map { it.text } }
         val thought = thoughts.firstOrNull { it.source == "thought" }?.text
             ?: thoughts.firstOrNull()?.text
-        val marks = snap.marks.map { m ->
+        // 切页「空白期」主要耗在这两处重派生:常说词要扫最近 3 个会话、轨迹要重放 24h 脉冲。
+        // 只有星图页用 say/trail/planeWords,邮戳只有 radio/stars 用;其余页跳过,缩短 getState。
+        val needsMarks = page == "radio" || page == "stars"
+        val needsStars = page == "stars"
+        val marks = if (needsMarks) snap.marks.map { m ->
             val vad = VitalsVadDict.lookup(m.word)
             MarkDTO(
                 word = m.word,
@@ -136,7 +152,7 @@ class InnerWorldJsBridge(
                 v = vad?.v ?: 0.1f,
                 a = vad?.a ?: 0.3f,
             )
-        }
+        } else emptyList()
         return InnerWorldState(
             page = page,
             name = assistantName,
@@ -170,11 +186,13 @@ class InnerWorldJsBridge(
             dreams = snap.dreams.take(5).map {
                 DreamDTO(at = recorder.formatMarkTime(it.createdAt), text = it.text)
             },
-            say = topSayWords(),
+            say = if (needsStars) topSayWords() else emptyList(),
             // 星云词只收真情绪词:「⚠️本轮没收到自评」这类观测噪音不进(与 VitalsPage 同口径)
-            planeWords = marks.filter { !it.word.startsWith("⚠️") }.take(8)
-                .map { PlaneWordDTO(w = it.word, v = it.v, a = it.a, t = it.at, cause = it.why) },
-            trail = trailPoints(),
+            planeWords = if (needsStars) {
+                marks.filter { !it.word.startsWith("⚠️") }.take(8)
+                    .map { PlaneWordDTO(w = it.word, v = it.v, a = it.a, t = it.at, cause = it.why) }
+            } else emptyList(),
+            trail = if (needsStars) trailPoints() else emptyList(),
             safeTop = safeTopCss,
         )
     }
