@@ -59,6 +59,7 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 
 ## 进行中
 
+- [2026-12-02] **r401 已交付（记忆文件夹+做梦+碎碎念/留灯）**：DB 41→42 新增 `memory_folder`（空夹/标题/排序，文件仍按 path 归属）；记忆页 + 菜单建夹/移文件/删空夹，助手 `memory_folder_create`/`memory_move`/`memory_list` folders；`MorningDreamWorker` 修 settings dummy/REPLACE 取消/快速模型缺失/JSON 静默失败并加 07:30–12:00 补跑，最近梦注入聊天；`world_read` 新增 `thoughts/lights/mailbox_draw`。commit 96a550af，run 46872687914 success，资产 63,770,757 B sha256 `2b2bd4fb…f6fcf6`；已并回 4eb3a660（[skip ci]）。见 handoffs/r401记忆文件夹与做梦修复.memo.md
 - [2026-12-01] **驱力识别与自主活动已落地(r390/r391)**:全 0 根因=每轮 11 股一起扣+后台静默提醒轮也被当见面扣+速率太低;改为模型 ev/conf+本地高精度关键词(宁可漏判)、聊天只精准满足 7 股、静默分档加速、活动过线自主看书/花园/宠物/日记(抑制输出、真实工具成功才解压、source=act 留痕);r391 含 harness 389 记忆召回,run 46457781893 success;r390 单版未对外;主线后续到 r399(其他窗口:缓存友好注入/r399 移除 driveNowPrompt 聊天注入);待实机验收驱力与活动。
 - [2026-11-30] **r388 已交付**:修世界页「返回后再点同一入口没反应」——根因=回退不改 `webViewState.content`,重复 loadUrl 同一 URL 被 data class 结构相等吞掉,WorldPage/InnerWorldPage 自写 update 未读 forceReload;两处补读并复位;run 46425667176 success,产物 app-arm64-v8a-dist-r388.apk 63,724,369 B sha256 2f084402…9d23;测速 gh-proxy 105KB/s 唯一稳定
 - [2026-11-30] **r381 已交付+r382-r387 心声链修复(harness 接手)**:r381 三件=聊天心声折叠角标/念头墙 6 条一页翻页+真实总数/驱力事件标签第三层;r382 引用计数误显/r383 编辑丢注解/r384 头像位置 top·side 每助手可选+心声对助手可见/r385 side 头像+心声外泄正文修复/r386 心声每轮必产(节流只拦 vitals)/r387 去掉 attachInnerVoice job-active 误吞;全部构建绿,最新=r387;⚠️升级后所有助手内心世界被 V4 重置为关需手动开;验收清单详见 handoffs/r379-r381内心世界三批与唤醒治理.memo.md
@@ -72,7 +73,7 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 - [2026-11-21] 验收欠账:r280 九项+r316-r336 全欠(编辑思考/静默化裸词/角标定宽/信件/共读学习等);候选池=通话轮工具白名单/免提静音/来电通知直达/纪念日早晨问候
 - [2026-11-15] DeepSeek TTS 已接=备用通道(仅两音色);ASR 维持 DashScope 不变(DeepSeek ASR 非流式不接)
 - [2026-11-11] 边界升级候选:通话静音/免提、提醒系统推送、来电通知直达接听(通知按钮直达通话页)
-- [2026-11-27] DB version=40;versionName=2.5.6-rN/versionCode=run_number(工作流-P注入);r275/r277 为 CI 自败占号,r363 取消
+- [2026-11-27] DB version=42;versionName=2.5.6-rN/versionCode=run_number(工作流-P注入);r275/r277 为 CI 自败占号,r363 取消
 
 ## 已验收里程碑
 
