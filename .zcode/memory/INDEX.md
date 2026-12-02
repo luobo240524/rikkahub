@@ -1,7 +1,7 @@
 ---
 summary: 记忆库索引,活跃任务与最近快照指针
 created: 2026-11-01 22:09
-updated: 2026-12-01
+updated: 2026-12-02
 status: active
 ---
 
@@ -11,6 +11,7 @@ status: active
 
 ## 活跃任务
 
+- [2026-12-02] 液态玻璃+SVG预览对话框+官方草图+内心世界丝滑已交付 r403（run 46886391979 success，64,649,795 B，sha256 33c80d2a…）| 待实机验收 | handoffs/r403液态玻璃SVG草图.memo.md
 - [2026-12-02] 记忆召回补漏已交付 r402（run 46883006351 success，63,769,997 B，sha256 abe6f2c5…）| 待实机验收 | handoffs/r402记忆召回标题兜底与两字通道.memo.md
 - [2026-12-02] 记忆文件夹+做梦修复+world_read读碎碎念留灯已交付 r401（run 46872687914 success，63,770,757 B）| 待实机验收 | handoffs/r401记忆文件夹与做梦修复.memo.md
 - [2026-12-01] 驱力识别与自主活动已交付 r391(含 harness 389 记忆召回);主线到 r401 | 待实机验收 | handoffs/r391驱力识别与自主活动.memo.md
@@ -21,18 +22,16 @@ status: active
 
 ## 下一步
 
-- 安装 r402 验收:问「我妈最近怎么样」(people/areas 标题兜底)、「定投还继续吗」(两字正文通道)、
-  说口头语(今天有点累/最近好吗)确认不误召回;r401 那批(记忆页/建空夹/梦境/留灯)一起验
-- 下版:液态玻璃（Backdrop 2.0.1，API33+）；内心世界去封面/切页丝滑应用 `.zcode/pending/inner-world-smooth.patch`
+- 安装 r403 验收:气泡材质选「液态玻璃」(Android13+ 看折射/高光,低版本=水珠);助手 ```svg 点眼睛看对话框、SVG 图片/`.svg` 文件点开原样显示;「+→草图」画完发附件;内心世界进页即四卡/切页无白闪;r402/r401 那批一起验
 - 旧账:r377/r378 验收项(阅读页四件套/整本摘要观察)；关于页心潮念/DanKeCompanion 署名致敬
 - 别再碰:后台记忆整理(死代码,用户明确不要)；别名数据不靠迁移,靠 title 兜底 + 用户手填
+- 候选池:草图手写笔延迟观察;Backdrop 长列表/流式降级观察;带脚本/外链 SVG 兼容
 
 ## 最近快照
 
+- [2026-12-02] handoffs/r403液态玻璃SVG草图.memo.md — active
 - [2026-12-02] handoffs/r402记忆召回标题兜底与两字通道.memo.md — active
 - [2026-12-02] handoffs/r401记忆文件夹与做梦修复.memo.md — active
 - [2026-12-01] handoffs/r391驱力识别与自主活动.memo.md — active
 - [2026-11-30] handoffs/r379-r381内心世界三批与唤醒治理.memo.md — absorbed
 - [2026-11-29] handoffs/r378内心世界引擎与七页交付.memo.md — absorbed
-- [2026-11-29] handoffs/r377阅读页四件套与双线出包.memo.md — absorbed
-- [2026-11-28] handoffs/r375记忆召回与并入主线.memo.md — absorbed

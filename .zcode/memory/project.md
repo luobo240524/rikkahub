@@ -59,6 +59,7 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 
 ## 进行中
 
+- [2026-12-02] **r403 已交付（液态玻璃+SVG 预览+官方草图+内心世界丝滑）**：气泡新增「液态玻璃」材质（Backdrop 2.0.1，API33+ AGSL 折射，低版本回退 Haze 水珠）；新增 `SvgPreviewDialog` 统一渲染助手 SVG（代码块眼睛/图片消息/.svg 文件），修 base64 SVG 栅格化丢图；官方 `ui/sketch` 11 文件 + androidx.ink 移植，输入栏「+」新增「草图」；应用 `inner-world-smooth.patch`。commit 72b51c0e（侧分支），run 46886391979 success，资产 64,649,795 B sha256 `33c80d2a…7175d`，已并回 0b815c76（[skip ci]）。见 handoffs/r403液态玻璃SVG草图.memo.md
 - [2026-12-02] **r401 已交付（记忆文件夹+做梦+碎碎念/留灯）**：DB 41→42 新增 `memory_folder`（空夹/标题/排序，文件仍按 path 归属）；记忆页 + 菜单建夹/移文件/删空夹，助手 `memory_folder_create`/`memory_move`/`memory_list` folders；`MorningDreamWorker` 修 settings dummy/REPLACE 取消/快速模型缺失/JSON 静默失败并加 07:30–12:00 补跑，最近梦注入聊天；`world_read` 新增 `thoughts/lights/mailbox_draw`。commit 96a550af，run 46872687914 success，资产 63,770,757 B sha256 `2b2bd4fb…f6fcf6`；已并回 4eb3a660（[skip ci]）。见 handoffs/r401记忆文件夹与做梦修复.memo.md
 - [2026-12-01] **驱力识别与自主活动已落地(r390/r391)**:全 0 根因=每轮 11 股一起扣+后台静默提醒轮也被当见面扣+速率太低;改为模型 ev/conf+本地高精度关键词(宁可漏判)、聊天只精准满足 7 股、静默分档加速、活动过线自主看书/花园/宠物/日记(抑制输出、真实工具成功才解压、source=act 留痕);r391 含 harness 389 记忆召回,run 46457781893 success;r390 单版未对外;主线后续到 r399(其他窗口:缓存友好注入/r399 移除 driveNowPrompt 聊天注入);待实机验收驱力与活动。
 - [2026-11-30] **r388 已交付**:修世界页「返回后再点同一入口没反应」——根因=回退不改 `webViewState.content`,重复 loadUrl 同一 URL 被 data class 结构相等吞掉,WorldPage/InnerWorldPage 自写 update 未读 forceReload;两处补读并复位;run 46425667176 success,产物 app-arm64-v8a-dist-r388.apk 63,724,369 B sha256 2f084402…9d23;测速 gh-proxy 105KB/s 唯一稳定
