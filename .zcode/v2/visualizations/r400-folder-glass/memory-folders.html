@@ -1,0 +1,227 @@
+<meta charset="utf-8">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>话题记忆文件夹预览</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #DCD9E3;
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #1C1B1F;
+    padding: 28px;
+  }
+  .stage { display: flex; gap: 26px; align-items: flex-start; justify-content: center; }
+  .frame-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .frame-label { font-size: 13px; color: #5B5768; text-align: center; font-weight: 600; }
+  .phone {
+    width: 412px; height: 860px; border-radius: 30px; overflow: hidden;
+    background: #FCF9FF; position: relative;
+    box-shadow: 0 18px 46px rgba(40, 32, 70, .22), 0 0 0 1px rgba(255,255,255,.65) inset;
+  }
+  .status { height: 30px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px; font-size: 12px; color: #49454F; }
+  .appbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+  .iconbtn { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+    color: #49454F; font-size: 19px; }
+  .appbar h1 { font-size: 24px; font-weight: 500; margin: 0; flex: 1; }
+  .tabs { display: flex; gap: 22px; padding: 6px 18px 10px; border-bottom: 1px solid #E6E1E9; }
+  .tab { font-size: 14px; color: #6E6A75; padding: 8px 2px; position: relative; }
+  .tab.on { color: #4B5AC0; font-weight: 600; }
+  .tab.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px;
+    background: #4B5AC0; border-radius: 3px 3px 0 0; }
+  .content { padding: 12px 14px 24px; height: calc(100% - 142px); overflow: hidden; }
+  .section { font-size: 13px; color: #6E6A75; font-weight: 600; margin: 18px 6px 8px; }
+  .section:first-child { margin-top: 4px; }
+  .card { background: #FFF; border-radius: 18px; overflow: hidden;
+    box-shadow: 0 1px 2px rgba(40,32,70,.05), 0 8px 24px rgba(40,32,70,.06); }
+  .row { display: flex; align-items: center; gap: 12px; padding: 13px 14px; }
+  .row + .row { border-top: 1px solid #F0EDF3; }
+  .row .lead { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center;
+    background: #EFEBF6; font-size: 17px; flex: none; }
+  .row.folder .lead { background: #F7E9D9; }
+  .row .body { flex: 1; min-width: 0; }
+  .row .title { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .sub { font-size: 12px; color: #6E6A75; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .trail { color: #8C8794; font-size: 16px; flex: none; }
+  .chev { display: inline-block; transform: rotate(90deg); font-size: 12px; color: #8C8794; }
+  .subrows { background: #FCFBFE; }
+  .subrows .row { padding: 11px 14px 11px 62px; }
+  .subrows .row + .row { border-top: 1px solid #F4F1F7; }
+  .empty { display: flex; align-items: center; gap: 10px; padding: 14px 16px 16px 62px; color: #8C8794; font-size: 13px; }
+  .dash { border: 1px dashed #D8D2E2; border-radius: 12px; padding: 10px 12px; margin: 10px 12px 12px 62px; font-size: 12px; color: #7A7488; }
+  .menu {
+    position: absolute; top: 84px; right: 16px; width: 196px; background: #FFF;
+    border-radius: 16px; padding: 6px; z-index: 8;
+    box-shadow: 0 12px 34px rgba(40,32,70,.22), 0 0 0 1px rgba(40,32,70,.05);
+  }
+  .menu .mi { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 11px; font-size: 14px; }
+  .menu .mi .ico { width: 26px; height: 26px; border-radius: 8px; background: #EFEBF6; display: grid; place-items: center; font-size: 14px; }
+  .menu .mi.hint { background: #F4F1FB; color: #4B5AC0; }
+  .scrim { position: absolute; inset: 0; background: rgba(24,20,34,.32); z-index: 6; }
+  .dialog {
+    position: absolute; left: 26px; right: 26px; top: 250px; background: #FFF; border-radius: 26px;
+    padding: 22px 20px 16px; z-index: 9; box-shadow: 0 24px 60px rgba(24,20,34,.3);
+  }
+  .dialog h3 { margin: 0 0 6px; font-size: 19px; font-weight: 600; }
+  .dialog p { margin: 0 0 16px; font-size: 13px; color: #6E6A75; line-height: 1.6; }
+  .field { border: 1.5px solid #4B5AC0; border-radius: 12px; padding: 13px 14px; font-size: 15px; }
+  .field .ph { color: #8C8794; }
+  .pathline { font-size: 12px; color: #6E6A75; margin-top: 8px; }
+  .pathline code { background: #F2EFF7; padding: 2px 6px; border-radius: 6px; font-size: 11px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .btn { padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+  .btn.text { color: #4B5AC0; }
+  .btn.fill { background: #4B5AC0; color: #fff; }
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; background: #FFF; border-radius: 26px 26px 0 0;
+    padding: 10px 0 18px; z-index: 9; box-shadow: 0 -18px 50px rgba(24,20,34,.25);
+  }
+  .grip { width: 34px; height: 4px; border-radius: 4px; background: #D8D2E2; margin: 4px auto 12px; }
+  .sheet h3 { margin: 0 18px 4px; font-size: 18px; font-weight: 600; }
+  .sheet .hint { margin: 0 18px 12px; font-size: 12px; color: #6E6A75; }
+  .sheet .opt { display: flex; align-items: center; gap: 12px; padding: 13px 18px; }
+  .sheet .opt + .opt { border-top: 1px solid #F0EDF3; }
+  .sheet .opt .lead { width: 34px; height: 34px; border-radius: 10px; background: #F7E9D9; display: grid; place-items: center; }
+  .sheet .opt .body { flex: 1; }
+  .sheet .opt .t { font-size: 15px; font-weight: 500; }
+  .sheet .opt .s { font-size: 12px; color: #6E6A75; margin-top: 2px; }
+  .sheet .opt.sel { background: #F4F1FB; }
+  .sheet .opt .radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #B9B3C6; }
+  .sheet .opt.sel .radio { border: 6px solid #4B5AC0; }
+  .sheet .opt.new { color: #4B5AC0; font-weight: 600; }
+  .caption { font-size: 12px; color: #5B5768; text-align: center; margin-top: 6px; max-width: 412px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <!-- 1. 列表 + 新建菜单 -->
+  <div class="frame-wrap">
+    <div class="frame-label">话题分组 · 新建菜单</div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●●  〰  ▮</span></div>
+      <div class="appbar">
+        <div class="iconbtn">←</div>
+        <h1>记忆</h1>
+        <div class="iconbtn" style="background:#EFEBF6;">＋</div>
+      </div>
+      <div class="tabs"><div class="tab on">记忆</div><div class="tab">设置</div></div>
+      <div class="content">
+        <div class="menu">
+          <div class="mi"><span class="ico">📝</span>新建记忆</div>
+          <div class="mi hint"><span class="ico" style="background:#E3E0FA;">📁</span>新建文件夹</div>
+        </div>
+
+        <div class="section">话题</div>
+        <div class="card">
+          <div class="row folder">
+            <div class="lead">📁</div>
+            <div class="body"><div class="title">美食</div><div class="sub">3 条记忆 · 2026-12-01 更新</div></div>
+            <div class="trail chev">▶</div>
+          </div>
+          <div class="subrows">
+            <div class="row"><div class="body"><div class="title">咖啡</div><div class="sub">只喝冰美式，不加糖</div></div></div>
+            <div class="row"><div class="body"><div class="title">面包</div><div class="sub">喜欢可颂，讨厌太甜的</div></div></div>
+            <div class="row"><div class="body"><div class="title">夜宵</div><div class="sub">加班后会煮泡面加蛋</div></div></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:10px;">
+          <div class="row folder">
+            <div class="lead">📁</div>
+            <div class="body"><div class="title">旅行</div><div class="sub">空文件夹 · 还没有记忆</div></div>
+            <div class="trail">⋯</div>
+          </div>
+          <div class="dash">把同类的旅行记忆拖进来，或让 TA 整理到这里。</div>
+        </div>
+
+        <div class="section">你</div>
+        <div class="card">
+          <div class="row"><div class="lead">👤</div><div class="body"><div class="title">Profile</div><div class="sub">关于你本人的长期信息</div></div></div>
+          <div class="row"><div class="lead">⭐</div><div class="body"><div class="title">Preferences</div><div class="sub">偏好与习惯</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="caption">+ 菜单分为「新建记忆 / 新建文件夹」；文件夹内文件平铺，空夹有占位说明。</div>
+  </div>
+
+  <!-- 2. 新建文件夹弹窗 -->
+  <div class="frame-wrap">
+    <div class="frame-label">新建文件夹</div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●●  〰  ▮</span></div>
+      <div class="appbar">
+        <div class="iconbtn">←</div>
+        <h1>记忆</h1>
+        <div class="iconbtn">＋</div>
+      </div>
+      <div class="tabs"><div class="tab on">记忆</div><div class="tab">设置</div></div>
+      <div class="content" style="filter: blur(1.5px); opacity:.55;">
+        <div class="section">话题</div>
+        <div class="card">
+          <div class="row folder"><div class="lead">📁</div><div class="body"><div class="title">美食</div><div class="sub">3 条记忆</div></div></div>
+          <div class="row folder"><div class="lead">📁</div><div class="body"><div class="title">旅行</div><div class="sub">空文件夹</div></div></div>
+        </div>
+      </div>
+      <div class="scrim"></div>
+      <div class="dialog">
+        <h3>新建文件夹</h3>
+        <p>给同一类话题一个收纳位置。文件夹会出现在「话题」分组里，助手也可以把记忆整理进来。</p>
+        <div class="field"><span>美食</span><span class="ph">｜</span></div>
+        <div class="pathline">保存到 <code>/topics/美食</code></div>
+        <div class="actions">
+          <div class="btn text">取消</div>
+          <div class="btn fill">创建</div>
+        </div>
+      </div>
+    </div>
+    <div class="caption">名称只决定展示与路径，不强制英文；空文件夹也能先建好。</div>
+  </div>
+
+  <!-- 3. 移动到文件夹 -->
+  <div class="frame-wrap">
+    <div class="frame-label">移动到文件夹</div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●●  〰  ▮</span></div>
+      <div class="appbar">
+        <div class="iconbtn">←</div>
+        <h1>记忆</h1>
+        <div class="iconbtn">＋</div>
+      </div>
+      <div class="tabs"><div class="tab on">记忆</div><div class="tab">设置</div></div>
+      <div class="content" style="filter: blur(1.5px); opacity:.55;">
+        <div class="section">话题</div>
+        <div class="card"><div class="row folder"><div class="lead">📁</div><div class="body"><div class="title">美食</div><div class="sub">3 条记忆</div></div></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="grip"></div>
+        <h3>把「咖啡」移到文件夹</h3>
+        <div class="hint">选一个已有文件夹，或新建一个再移入。</div>
+        <div class="opt">
+          <div class="lead">📁</div>
+          <div class="body"><div class="t">美食</div><div class="s">3 条记忆</div></div>
+          <div class="radio"></div>
+        </div>
+        <div class="opt sel">
+          <div class="lead">📁</div>
+          <div class="body"><div class="t">饮品</div><div class="s">空文件夹</div></div>
+          <div class="radio"></div>
+        </div>
+        <div class="opt">
+          <div class="lead" style="background:#E3E0FA;">＋</div>
+          <div class="body"><div class="t">新建文件夹…</div><div class="s">先建一个再移进去</div></div>
+        </div>
+        <div class="opt new" style="justify-content:center;border-top:1px solid #F0EDF3;">取消</div>
+      </div>
+    </div>
+    <div class="caption">移动走乐观锁；目标已存在同名文件时提示冲突，不覆盖。</div>
+  </div>
+
+</div>
+</body>
+</html>

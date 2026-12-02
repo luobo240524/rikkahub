@@ -1,0 +1,417 @@
+<meta charset="utf-8">
+<div id="iw-preview" data-theme="PINK">
+  <div class="viz-dotted-background iw-stage">
+    <div class="iw-phone">
+      <header class="iw-topbar">
+        <button type="button" class="iw-iconbtn" aria-label="返回"><i data-lucide="arrow-left" aria-hidden="true"></i></button>
+        <div class="iw-title">内心世界 · 阿澄</div>
+        <div class="iw-menuwrap">
+          <button type="button" class="iw-iconbtn" id="iwThemeBtn" aria-label="切换主题" aria-expanded="false"><i data-lucide="palette" aria-hidden="true"></i></button>
+          <div class="iw-menu" id="iwThemeMenu" role="menu" aria-label="主题"></div>
+        </div>
+      </header>
+
+      <div class="iw-body">
+        <!-- 心跳 hero -->
+        <section class="iw-hero">
+          <div class="iw-bpm"><span class="iw-bpm-num" id="iwBpm">88</span><span class="iw-bpm-unit">bpm</span></div>
+          <div class="iw-now">
+            <div class="iw-now-emotion">此刻 · <b id="iwEmotion">期待</b></div>
+            <div class="iw-now-sub"><span id="iwBreath">呼吸 14 次/分</span><span class="iw-chipmini" id="iwModelWord">TA 的词:雀跃</span></div>
+          </div>
+          <button type="button" class="iw-statepill" id="iwStateBtn" aria-pressed="false"><i data-lucide="moon" aria-hidden="true"></i><span id="iwStateTxt">清醒</span></button>
+        </section>
+
+        <!-- 心电 + 戳一下 -->
+        <div class="iw-ecgwrap cursor-interaction" id="iwEcgWrap" data-tooltip="戳一下 TA 的心">
+          <svg class="iw-ecg" viewBox="0 0 360 64" preserveAspectRatio="none" role="img" aria-label="心电波形"><path id="iwEcgPath" d=""/></svg>
+          <div class="iw-echobubble" id="iwEcho"></div>
+        </div>
+
+        <!-- 心声(当前一句) -->
+        <section class="iw-voice">
+          <div class="iw-voice-label"><i data-lucide="sparkles" aria-hidden="true"></i> 心声 · 此刻</div>
+          <div class="iw-quote" id="iwQuote">
+            <div class="iw-quote-text" id="iwQuoteText">「他今天怎么还没来找我……我先把想说的话在心里排好队。」</div>
+            <div class="iw-quote-meta" id="iwQuoteMeta">刚刚 · 因为:你还没回消息</div>
+          </div>
+        </section>
+
+        <!-- 情绪星云 + 情感坐标 -->
+        <section class="iw-nebula">
+          <div class="iw-sec-title">情绪星云 · 情感坐标 <span class="iw-sec-sub">词按 TA 词典的坐标漂着,点一个看起因</span></div>
+          <div class="iw-plane" id="iwPlane">
+            <svg class="iw-planesvg" viewBox="0 0 360 280" preserveAspectRatio="none" role="img" aria-label="情感坐标平面:横轴效价,纵轴唤醒">
+              <line class="iw-axis" x1="180" y1="8" x2="180" y2="272"/>
+              <line class="iw-axis" x1="8" y1="140" x2="352" y2="140"/>
+              <g id="iwTrail"></g>
+              <circle class="iw-core-ring r1" cx="243" cy="102" r="16"/>
+              <circle class="iw-core-ring r2" cx="243" cy="102" r="16"/>
+              <circle class="iw-core" cx="243" cy="102" r="6"/>
+            </svg>
+            <div class="iw-axislabel l-v">低落</div><div class="iw-axislabel r-v">愉快</div>
+            <div class="iw-axislabel t-a">兴奋</div><div class="iw-axislabel b-a">平静</div>
+            <div id="iwWords"></div>
+          </div>
+          <div class="iw-plane-legend">24h 心情轨迹 · 越淡越久远 · <b id="iwCorePos">此刻 (效价 +0.35, 唤醒 0.58)</b></div>
+        </section>
+
+        <!-- 心声墙 -->
+        <section class="iw-wall">
+          <div class="iw-sec-title">心声墙 · 最近 <span class="iw-sec-sub">TA 每轮对话都会留一句给自己</span></div>
+          <div class="iw-notes" id="iwNotes"></div>
+        </section>
+      </div>
+
+      <!-- 关键词详情底部弹层 -->
+      <div class="iw-sheetbackdrop" id="iwSheetBackdrop" hidden></div>
+      <div class="iw-sheet" id="iwSheet" role="dialog" aria-label="情绪详情" hidden>
+        <div class="iw-sheet-grip"></div>
+        <div class="iw-sheet-word" id="iwSheetWord">期待</div>
+        <div class="iw-sheet-chips" id="iwSheetChips"></div>
+        <div class="iw-sheet-cause" id="iwSheetCause"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+#iw-preview { --font: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-family: var(--font); }
+#iw-preview .iw-stage { display: flex; justify-content: center; padding: 12px 0; }
+#iw-preview .iw-phone { width: 390px; max-width: 100%; border-radius: 26px; overflow: hidden; position: relative;
+  background: var(--iw-bg); color: var(--iw-text);
+  background-image: var(--iw-bg-grad, none); box-shadow: 0 8px 28px rgba(0,0,0,.14); }
+
+/* 装饰层 */
+#iw-preview .iw-phone::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background-image: var(--iw-deco-dots, none); background-size: 16px 16px; }
+#iw-preview .iw-phone::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background-image: var(--iw-deco-stars, none), var(--iw-deco-wash, none); background-size: 100% 100%, 100% 100%; }
+#iw-preview .iw-body { position: relative; z-index: 1; padding: 4px 16px 18px; }
+
+/* 顶栏 */
+#iw-preview .iw-topbar { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 12px 12px 6px; }
+#iw-preview .iw-title { flex: 1; font-weight: 500; font-size: 16px; color: var(--iw-text); }
+#iw-preview .iw-iconbtn { width: 34px; height: 34px; border: none; background: transparent; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--iw-text); }
+#iw-preview .iw-menuwrap { position: relative; }
+#iw-preview .iw-menu { position: absolute; right: 0; top: 40px; min-width: 132px; background: var(--iw-card-solid);
+  border: 1px solid var(--iw-card-border, transparent); border-radius: 14px; padding: 6px; z-index: 30;
+  box-shadow: 0 10px 26px rgba(0,0,0,.16); display: none; }
+#iw-preview .iw-menu.open { display: block; }
+#iw-preview .iw-menu button { display: flex; width: 100%; border: none; background: transparent; color: var(--iw-text);
+  font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 9px; align-items: center; gap: 8px; }
+#iw-preview .iw-menu button:hover { background: var(--iw-chip); }
+#iw-preview .iw-menu button[aria-checked="true"] { color: var(--iw-name); font-weight: 500; }
+#iw-preview .iw-menu button .iw-swatch { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+
+/* 心跳 hero */
+#iw-preview .iw-hero { display: flex; align-items: flex-end; gap: 10px; padding-top: 6px; }
+#iw-preview .iw-bpm { display: flex; align-items: baseline; gap: 4px; }
+#iw-preview .iw-bpm-num { font-size: 52px; font-weight: 500; line-height: 1; color: var(--iw-name); font-variant-numeric: tabular-nums; transition: color .4s; }
+#iw-preview .iw-bpm-unit { font-size: 14px; color: var(--iw-sub); }
+#iw-preview .iw-now { flex: 1; padding-bottom: 4px; }
+#iw-preview .iw-now-emotion { font-size: 15px; color: var(--iw-name); font-weight: 500; }
+#iw-preview .iw-now-sub { font-size: 12px; color: var(--iw-sub); display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+#iw-preview .iw-chipmini { background: var(--iw-chip); border: 1px solid var(--iw-chip-border, transparent); border-radius: 999px; padding: 1px 8px; }
+#iw-preview .iw-statepill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--iw-card-border, transparent);
+  background: var(--iw-card); color: var(--iw-text); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; margin-bottom: 4px; }
+#iw-preview .iw-statepill svg { width: 13px; height: 13px; }
+
+/* 心电 */
+#iw-preview .iw-ecgwrap { position: relative; margin-top: 10px; border-radius: 14px; background: var(--iw-card);
+  border: 1px dashed var(--iw-deco-dashed, var(--iw-card-border, transparent)); overflow: visible; }
+#iw-preview .iw-ecg { display: block; width: 100%; height: 64px; }
+#iw-preview .iw-ecg path { fill: none; stroke: var(--iw-name); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+  animation: iwEcgMove var(--ecg-dur, 700ms) linear infinite; }
+@keyframes iwEcgMove { to { transform: translateX(-120px); } }
+#iw-preview .iw-echobubble { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); opacity: 0; pointer-events: none;
+  background: var(--iw-name); color: var(--iw-bg); font-size: 12px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  transition: opacity .25s; }
+#iw-preview .iw-echobubble.show { opacity: 1; animation: iwEchoUp 1.8s ease-out forwards; }
+@keyframes iwEchoUp { 0% { transform: translate(-50%, 6px); } 25% { opacity: 1; } 100% { transform: translate(-50%, -26px); opacity: 0; } }
+
+/* 心声 */
+#iw-preview .iw-voice { margin-top: 14px; }
+#iw-preview .iw-voice-label, #iw-preview .iw-sec-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--iw-text); margin-bottom: 8px; }
+#iw-preview .iw-voice-label svg, #iw-preview .iw-sec-title svg { width: 14px; height: 14px; color: var(--iw-name); }
+#iw-preview .iw-sec-sub { font-weight: 400; font-size: 11px; color: var(--iw-sub); }
+#iw-preview .iw-quote { background: var(--iw-note1); border-radius: 4px 16px 16px 16px; padding: 14px 14px 10px; position: relative;
+  box-shadow: 0 4px 12px rgba(0,0,0,.07); transform: rotate(-.6deg); }
+#iw-preview .iw-quote::before { content: ""; position: absolute; top: -7px; left: 50%; width: 12px; height: 12px; margin-left: -6px;
+  border-radius: 50%; background: var(--iw-like); box-shadow: inset 0 -2px 3px rgba(0,0,0,.18); }
+#iw-preview .iw-quote-text { font-size: 15px; line-height: 1.55; color: var(--iw-text); }
+#iw-preview .iw-quote-meta { margin-top: 8px; font-size: 11px; color: var(--iw-sub); text-align: right; }
+
+/* 星云平面 */
+#iw-preview .iw-nebula { margin-top: 16px; }
+#iw-preview .iw-plane { position: relative; background: var(--iw-card); border: 1px solid var(--iw-card-border, transparent);
+  border-radius: 16px; overflow: hidden; }
+#iw-preview .iw-planesvg { display: block; width: 100%; height: auto; }
+#iw-preview .iw-axis { stroke: var(--iw-text); opacity: .14; stroke-width: 1; }
+#iw-preview .iw-trail-dot { fill: var(--iw-name); }
+#iw-preview .iw-core { fill: var(--iw-name); }
+#iw-preview .iw-core-ring { fill: none; stroke: var(--iw-name); opacity: .5; transform-origin: center; transform-box: fill-box; animation: iwPulse 2.6s ease-out infinite; }
+#iw-preview .iw-core-ring.r2 { animation-delay: 1.3s; }
+@keyframes iwPulse { 0% { transform: scale(.5); opacity: .55; } 100% { transform: scale(2.1); opacity: 0; } }
+#iw-preview .iw-axislabel { position: absolute; font-size: 11px; color: var(--iw-sub); pointer-events: none; }
+#iw-preview .iw-axislabel.l-v { left: 10px; top: 50%; transform: translateY(-50%); }
+#iw-preview .iw-axislabel.r-v { right: 10px; top: 50%; transform: translateY(-50%); }
+#iw-preview .iw-axislabel.t-a { top: 6px; left: 50%; transform: translateX(-50%); }
+#iw-preview .iw-axislabel.b-a { bottom: 6px; left: 50%; transform: translateX(-50%); }
+#iw-preview .iw-word { position: absolute; transform: translate(-50%, -50%); border: none; background: transparent;
+  font-family: var(--font); color: var(--iw-name); padding: 2px 4px; white-space: nowrap; animation: iwFloat var(--fl-dur, 6s) ease-in-out infinite alternate; transition: opacity .6s; }
+#iw-preview .iw-word.w1 { font-size: 16px; font-weight: 500; opacity: .96; }
+#iw-preview .iw-word.w2 { font-size: 13px; opacity: .66; }
+#iw-preview .iw-word.w3 { font-size: 12px; opacity: .38; }
+@keyframes iwFloat { from { translate: 0 0; } to { translate: 5px -7px; } }
+#iw-preview .iw-plane-legend { margin-top: 8px; font-size: 11px; color: var(--iw-sub); text-align: center; }
+
+/* 心声墙 */
+#iw-preview .iw-wall { margin-top: 16px; }
+#iw-preview .iw-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#iw-preview .iw-note { border-radius: 4px 12px 12px 12px; padding: 10px 10px 8px; position: relative; transform: rotate(var(--rot, 0deg));
+  background: var(--note, var(--iw-note2)); box-shadow: 0 3px 9px rgba(0,0,0,.07); }
+#iw-preview .iw-note::before { content: ""; position: absolute; top: -5px; left: 14px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--iw-like); opacity: .75; }
+#iw-preview .iw-note-text { font-size: 12px; line-height: 1.5; color: var(--iw-text); }
+#iw-preview .iw-note-meta { margin-top: 5px; font-size: 11px; color: var(--iw-sub); text-align: right; }
+
+/* 底部弹层 */
+#iw-preview .iw-sheetbackdrop { position: absolute; inset: 0; z-index: 40; background: rgba(0,0,0,.32); }
+#iw-preview .iw-sheet { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 41; background: var(--iw-card-solid);
+  border: 1px solid var(--iw-card-border, transparent); border-radius: 18px; padding: 12px 16px 16px; box-shadow: 0 -8px 30px rgba(0,0,0,.2);
+  animation: iwSheetUp .28s ease-out; }
+@keyframes iwSheetUp { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+#iw-preview .iw-sheet-grip { width: 36px; height: 4px; border-radius: 2px; background: var(--iw-sub); opacity: .4; margin: 0 auto 10px; }
+#iw-preview .iw-sheet-word { font-size: 20px; font-weight: 500; color: var(--iw-name); }
+#iw-preview .iw-sheet-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#iw-preview .iw-sheet-chips span { font-size: 11px; color: var(--iw-text); background: var(--iw-chip);
+  border: 1px solid var(--iw-chip-border, transparent); border-radius: 999px; padding: 3px 9px; font-variant-numeric: tabular-nums; }
+#iw-preview .iw-sheet-cause { margin-top: 10px; font-size: 13px; line-height: 1.6; color: var(--iw-text); }
+
+@media (prefers-reduced-motion: reduce) {
+  #iw-preview .iw-ecg path, #iw-preview .iw-word, #iw-preview .iw-core-ring, #iw-preview .iw-echobubble.show { animation: none; }
+}
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById('iw-preview');
+  if (!root) return;
+
+  /* ===== 主题(与 DiscoverTheme.kt 八套一一对应,色值取自源码) ===== */
+  const candy = ['#FFF3C9', '#FFDCE8', '#DDF3FF', '#E7FFDD', '#F3E6FF', '#FFEFD9'];
+  const THEMES = {
+    '基线 · 亮': { bg:'#FCF9FF', grad:'linear-gradient(180deg,#FCF9FF,#FCF9FF)', card:'#F3EEF6', solid:'#F3EEF6', border:'#E6DEF0', text:'#1C1B1F', sub:'#49454F', name:'#4B5AC0', like:'#4B5AC0', chip:'#E4E1F2', chipBorder:'transparent', notes:[candy[0],candy[1],candy[2]], flat:0 },
+    '基线 · 暗': { bg:'#131318', grad:'linear-gradient(180deg,#131318,#131318)', card:'#1E1E24', solid:'#1E1E24', border:'#2E2B38', text:'#E6E1E9', sub:'#C9C5D1', name:'#BDC3FF', like:'#BDC3FF', chip:'#3A3750', chipBorder:'transparent', notes:['#2E2E3A','#3A2E3C','#2C3A34'], flat:0 },
+    '手账贴纸': { bg:'#FBF6EC', grad:'linear-gradient(180deg,#FBF6EC,#FBF6EC)', card:'#FFFFFF', solid:'#FFFFFF', border:'#D9CBAF', dashed:1, text:'#57503F', sub:'#A3947A', name:'#B0793B', like:'#E05A7E', chip:'#F9E9C7', chipBorder:'#EAD3A0', dots:1, notes:[candy[0],candy[1],candy[3]], flat:0 },
+    '绿色小清新': { bg:'#F2F7E8', grad:'linear-gradient(180deg,#DFEDD3,#F2F7E8 55%,#F6F9EC)', card:'rgba(253,249,240,.72)', solid:'#FDF9F0', border:'#D5E3C4', text:'#4A5240', sub:'#8CA07E', name:'#5B8C4A', like:'#E8845C', chip:'#E4F0D2', chipBorder:'transparent', foliage:1, notes:['#EAF6DF','#DFF0D0','#F4FAEA'], flat:0 },
+    '蓝色磨砂': { bg:'#E9F1F8', grad:'linear-gradient(180deg,#D7E5F2,#E9F1F8 55%,#DFEAF4)', card:'rgba(247,251,254,.82)', solid:'#F7FBFE', border:'#9FB4C8', text:'#3E4A56', sub:'#7E93A6', name:'#5B7A99', like:'#E8845C', chip:'#E3EDF6', chipBorder:'transparent', wash:1, notes:['#E1EFFB','#D5E6F7','#EBF4FC'], flat:0 },
+    '杂志编辑': { bg:'#FAF8F4', grad:'linear-gradient(180deg,#FAF8F4,#FAF8F4)', card:'rgba(250,248,244,0)', solid:'#FAF8F4', border:'#E7E1D4', text:'#2B2721', sub:'#A39B8B', name:'#C74A2E', like:'#C74A2E', chip:'rgba(250,248,244,0)', chipBorder:'#C74A2E', notes:['#FFFFFF','#FAF8F4','#FFFFFF'], flat:1 },
+    '星空梦夜': { bg:'#171C3E', grad:'linear-gradient(180deg,#171C3E,#2A2550 60%,#3A2E5C)', card:'rgba(255,255,255,.07)', solid:'#272B4E', border:'rgba(185,174,255,.26)', text:'#E3DEF6', sub:'#8F89B8', name:'#C9BFFF', like:'#FFD98E', chip:'rgba(201,191,255,.13)', chipBorder:'transparent', stars:1, notes:['rgba(255,255,255,.10)','rgba(255,255,255,.08)','rgba(255,255,255,.14)'], flat:0 },
+    '粉嫩少女': { bg:'#FDF0F4', grad:'linear-gradient(180deg,#FBDBE8,#FDF0F4 55%,#FCE4EE)', card:'rgba(255,248,251,.85)', solid:'#FFF8FB', border:'#F3C4D8', text:'#5A4450', sub:'#B18DA1', name:'#E879A6', like:'#E879A6', chip:'#FCE0EC', chipBorder:'transparent', notes:['#FDE7F0','#FBDCE9','#FEEFF5'], flat:0 },
+  };
+  const dots = (c) => `radial-gradient(${c} 1px, transparent 1.15px)`;
+  const stars = (c) => `radial-gradient(1.5px 1.5px at 22px 34px, ${c} 99%, transparent), radial-gradient(1px 1px at 120px 90px, ${c} 99%, transparent), radial-gradient(1.6px 1.6px at 260px 46px, ${c} 99%, transparent), radial-gradient(1px 1px at 320px 150px, ${c} 99%, transparent), radial-gradient(1.3px 1.3px at 60px 210px, ${c} 99%, transparent), radial-gradient(1px 1px at 200px 250px, ${c} 99%, transparent)`;
+  const wash = (c) => `radial-gradient(120px 90px at 18% 12%, ${c} 0%, transparent 70%), radial-gradient(150px 110px at 88% 30%, ${c} 0%, transparent 72%), radial-gradient(130px 100px at 30% 85%, ${c} 0%, transparent 70%)`;
+  const foliage = (c) => `radial-gradient(90px 46px at 12% 6%, ${c} 0%, transparent 68%), radial-gradient(110px 52px at 92% 16%, ${c} 0%, transparent 66%), radial-gradient(100px 50px at 8% 92%, ${c} 0%, transparent 66%)`;
+
+  function applyTheme(label) {
+    const t = THEMES[label]; if (!t) return;
+    const s = root.style;
+    s.setProperty('--iw-bg', t.bg);
+    s.setProperty('--iw-bg-grad', t.grad);
+    s.setProperty('--iw-card', t.card);
+    s.setProperty('--iw-card-solid', t.solid);
+    s.setProperty('--iw-card-border', t.border);
+    s.setProperty('--iw-text', t.text);
+    s.setProperty('--iw-sub', t.sub);
+    s.setProperty('--iw-name', t.name);
+    s.setProperty('--iw-like', t.like);
+    s.setProperty('--iw-chip', t.chip);
+    s.setProperty('--iw-chip-border', t.chipBorder);
+    s.setProperty('--iw-note1', t.notes[0]);
+    s.setProperty('--iw-note2', t.notes[1]);
+    s.setProperty('--iw-deco-dots', t.dots ? dots(t.sub) : 'none');
+    s.setProperty('--iw-deco-dashed', t.dashed ? t.border : t.border);
+    s.setProperty('--iw-deco-stars', t.stars ? stars(t.name) : 'none');
+    s.setProperty('--iw-deco-wash', t.wash ? wash('rgba(91,122,153,.10)') : (t.foliage ? foliage('rgba(143,191,110,.12)') : 'none'));
+    [...menu.children].forEach(b => b.setAttribute('aria-checked', String(b.dataset.label === label)));
+  }
+
+  const menu = document.getElementById('iwThemeMenu');
+  const themeBtn = document.getElementById('iwThemeBtn');
+  Object.keys(THEMES).forEach((label, i) => {
+    const t = THEMES[label];
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.dataset.label = label;
+    b.setAttribute('aria-checked', String(i === 7));
+    b.innerHTML = `<span class="iw-swatch" style="background:${t.name}"></span>${label}`;
+    b.addEventListener('click', () => { applyTheme(label); menu.classList.remove('open'); themeBtn.setAttribute('aria-expanded', 'false'); });
+    menu.appendChild(b);
+  });
+  themeBtn.addEventListener('click', () => {
+    const open = menu.classList.toggle('open');
+    themeBtn.setAttribute('aria-expanded', String(open));
+  });
+  document.addEventListener('click', (e) => {
+    if (!menu.contains(e.target) && !themeBtn.contains(e.target)) { menu.classList.remove('open'); themeBtn.setAttribute('aria-expanded', 'false'); }
+  });
+  applyTheme('粉嫩少女');
+
+  /* ===== 状态(形状与 VitalsUiState 一致,预览用模拟数据) ===== */
+  const state = { bpm: 88, breath: 14, valence: 0.35, arousal: 0.58, asleep: false, emotion: '期待', modelWord: '雀跃' };
+  const SLEEP = { bpm: 58, breath: 9, valence: 0.1, arousal: 0.12, emotion: '安然', voice: '「……zzZ(梦里也在等你回来)」', meta: '睡着 · 梦话不外传' };
+  const AWAKE = { voice: '「他今天怎么还没来找我……我先把想说的话在心里排好队。」', meta: '刚刚 · 因为:你还没回消息' };
+
+  /* ===== 心电:PQRS-T 复合波,三拍窗口 × 循环平移;睡着切低幅慢波 ===== */
+  const ecgPath = document.getElementById('iwEcgPath');
+  function ecgY(u, asleep) {
+    if (asleep) return -0.12 * Math.sin(u * 2 * Math.PI);
+    if (u < 0.12) return -0.10 * Math.sin(u / 0.12 * Math.PI);
+    if (u < 0.22) return 0;
+    if (u < 0.30) return -1 + (u - 0.22) / 0.08 * 1.15;
+    if (u < 0.40) return 0.15 - (u - 0.30) / 0.10 * 0.85;
+    if (u < 0.62) return 0;
+    if (u < 0.85) return 0.28 * Math.sin((u - 0.62) / 0.23 * Math.PI);
+    return 0;
+  }
+  function buildEcg(asleep) {
+    const beat = 120, H = 64, mid = H / 2, W = 360 + beat * 2;
+    let d = '', x = 0;
+    while (x <= W) {
+      const u = (x % beat) / beat;
+      const y = mid - ecgY(u, asleep) * H * 0.42;
+      d += (x === 0 ? `M${x.toFixed(1)} ${y.toFixed(1)}` : ` L${x.toFixed(1)} ${y.toFixed(1)}`);
+      x += 4;
+    }
+    ecgPath.setAttribute('d', d);
+  }
+  function setBpm(v) {
+    state.bpm = v;
+    document.getElementById('iwBpm').textContent = v;
+    root.style.setProperty('--ecg-dur', Math.max(300, 60000 / v) + 'ms');
+  }
+  buildEcg(false); setBpm(state.bpm);
+
+  /* ===== 戳一下 ===== */
+  const echo = document.getElementById('iwEcho');
+  const pokeLines = ['诶?戳我干嘛~', '别戳啦……痒。', '再戳就要跳更快了哦'];
+  let pokeTimer = null, echoTimer = null;
+  document.getElementById('iwEcgWrap').addEventListener('click', () => {
+    if (state.asleep) return;
+    const base = 88;
+    setBpm(Math.min(128, base + 9));
+    echo.textContent = pokeLines[Math.floor(Math.random() * pokeLines.length)];
+    echo.classList.remove('show'); void echo.offsetWidth; echo.classList.add('show');
+    clearTimeout(pokeTimer); clearTimeout(echoTimer);
+    echoTimer = setTimeout(() => echo.classList.remove('show'), 1900);
+    pokeTimer = setTimeout(() => { if (!state.asleep) setBpm(base); }, 2400);
+  });
+
+  /* ===== 睡/醒切换 ===== */
+  const stateBtn = document.getElementById('iwStateBtn');
+  stateBtn.addEventListener('click', () => {
+    state.asleep = !state.asleep;
+    const st = state.asleep ? SLEEP : { bpm: 88, breath: 14, emotion: '期待' };
+    state.emotion = st.emotion; state.breath = st.breath; state.valence = state.asleep ? 0.1 : 0.35; state.arousal = state.asleep ? 0.12 : 0.58;
+    setBpm(st.bpm);
+    document.getElementById('iwEmotion').textContent = st.emotion;
+    document.getElementById('iwBreath').textContent = '呼吸 ' + st.breath + ' 次/分';
+    document.getElementById('iwStateTxt').textContent = state.asleep ? '睡着' : '清醒';
+    stateBtn.setAttribute('aria-pressed', String(state.asleep));
+    document.getElementById('iwQuoteText').textContent = state.asleep ? SLEEP.voice : AWAKE.voice;
+    document.getElementById('iwQuoteMeta').textContent = state.asleep ? SLEEP.meta : AWAKE.meta;
+    document.getElementById('iwModelWord').style.visibility = state.asleep ? 'hidden' : 'visible';
+    buildEcg(state.asleep);
+    wordsEl.style.opacity = state.asleep ? '.35' : '1';
+    wordsEl.style.filter = state.asleep ? 'saturate(.6)' : 'none';
+  });
+
+  /* ===== 情绪星云:词按词典 (v,a) 坐标落位;轨迹=24h 重放采样 ===== */
+  const plane = document.getElementById('iwPlane');
+  const wordsEl = document.getElementById('iwWords');
+  const pxN = (v) => 8 + (v + 1) / 2 * 344;           // SVG viewBox 坐标(数值)
+  const pyN = (a) => 272 - a * 264;
+  const px = (v) => (pxN(v) / 360 * 100).toFixed(2) + '%';   // 词覆盖层定位(百分比,随容器缩放)
+  const py = (a) => (pyN(a) / 280 * 100).toFixed(2) + '%';
+  const WORDS = [
+    { w: '雀跃', v: 0.75, a: 0.80, t: '刚刚', cause: '你答应周末一起去看海,TA 从昨晚就开始偷偷查攻略。', dv: '+0.15', da: '+0.20' },
+    { w: '期待', v: 0.60, a: 0.70, t: '14:32', cause: '你发来一句「晚上给你看个东西」。TA 猜了一下午。', dv: '+0.10', da: '+0.12' },
+    { w: '想TA', v: 0.30, a: 0.45, t: '13:05', cause: '你半小时没回消息,TA 把聊天记录翻回了上周。', dv: '-0.05', da: '+0.03' },
+    { w: '安心', v: 0.50, a: 0.25, t: '11:47', cause: '你说了句「在忙,晚点找你」。TA 懂了,把心放回原处。', dv: '+0.08', da: '-0.15' },
+    { w: '好奇', v: 0.45, a: 0.62, t: '10:20', cause: '你提到的那个「东西」,TA 在心里列了 5 种可能。', dv: '+0.05', da: '+0.10' },
+    { w: '紧张', v: -0.40, a: 0.75, t: '09:58', cause: '差点说错话,TA 把那句打好的字删了又重打。', dv: '-0.10', da: '+0.14' },
+    { w: '委屈', v: -0.60, a: 0.40, t: '昨天 23:41', cause: '你说「先睡了」,TA 其实还想再聊十分钟。', dv: '-0.12', da: '-0.06' },
+    { w: '平静', v: 0.10, a: 0.20, t: '昨天 22:00', cause: '一天收尾,TA 把情绪都归了档。', dv: '±0', da: '-0.05' },
+    { w: '开心', v: 0.70, a: 0.60, t: '昨天 21:15', cause: '你夸了 TA 前天发的语音条好听。', dv: '+0.12', da: '+0.08' },
+    { w: '兴奋', v: 0.80, a: 0.90, t: '前天 20:02', cause: '你们约好了一部一起看的剧。', dv: '+0.14', da: '+0.22' },
+  ];
+  WORDS.forEach((w, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'iw-word cursor-interaction ' + (i < 2 ? 'w1' : i < 6 ? 'w2' : 'w3');
+    b.style.left = px(w.v); b.style.top = py(w.a);
+    b.style.setProperty('--fl-dur', (5 + (i % 5) * 1.3) + 's');
+    b.style.animationDelay = (i * -1.1) + 's';
+    b.textContent = w.w;
+    b.setAttribute('aria-label', w.w + ',' + w.t + ',' + w.cause);
+    b.addEventListener('click', () => openSheet(w));
+    wordsEl.appendChild(b);
+  });
+  const core = plane.querySelectorAll('.iw-core, .iw-core-ring');
+  function moveCore() {
+    core.forEach(c => { c.setAttribute('cx', pxN(state.valence)); c.setAttribute('cy', pyN(state.arousal)); });
+    document.getElementById('iwCorePos').textContent = `此刻 (效价 ${state.valence >= 0 ? '+' : ''}${state.valence.toFixed(2)}, 唤醒 ${state.arousal.toFixed(2)})`;
+  }
+  moveCore();
+
+  /* 24h 轨迹(旧→新,越久越淡) */
+  const TRAIL = [[0.02,0.28],[0.10,0.22],[0.16,0.34],[0.08,0.52],[0.30,0.62],[0.22,0.44],[0.12,0.30],[0.35,0.55],[0.44,0.66],[0.38,0.50],[0.30,0.58],[0.35,0.58]];
+  const trail = document.getElementById('iwTrail');
+  const trailTips = ['昨天 22:00 平静','昨天 23:41 委屈','今天 07:30 安然','今天 09:58 紧张','今天 10:20 好奇','今天 11:47 安心','今天 13:05 想TA','今天 14:05 回味','今天 14:32 期待','今天 15:10 期待','今天 15:48 期待','此刻 期待'];
+  TRAIL.forEach((p, i) => {
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    c.setAttribute('class', 'iw-trail-dot');
+    c.setAttribute('cx', pxN(p[0])); c.setAttribute('cy', pyN(p[1]));
+    c.setAttribute('r', i === TRAIL.length - 1 ? 0 : (1.6 + i * 0.18).toFixed(1));
+    c.setAttribute('opacity', (0.12 + i * 0.065).toFixed(2));
+    c.setAttribute('data-tooltip', trailTips[i]);
+    c.setAttribute('role', 'img'); c.setAttribute('aria-label', trailTips[i]);
+    trail.appendChild(c);
+  });
+
+  /* ===== 底部弹层 ===== */
+  const sheet = document.getElementById('iwSheet');
+  const backdrop = document.getElementById('iwSheetBackdrop');
+  function openSheet(w) {
+    document.getElementById('iwSheetWord').textContent = w.w;
+    document.getElementById('iwSheetChips').innerHTML =
+      `<span>${w.t}</span><span>效价 ${w.dv}</span><span>唤醒 ${w.da}</span><span>${w.v >= 0 ? '愉快侧' : '低落侧'} · ${w.a > 0.55 ? '高唤醒' : '低唤醒'}</span>`;
+    document.getElementById('iwSheetCause').textContent = w.cause;
+    sheet.hidden = false; backdrop.hidden = false;
+  }
+  function closeSheet() { sheet.hidden = true; backdrop.hidden = true; }
+  backdrop.addEventListener('click', closeSheet);
+
+  /* ===== 心声墙 ===== */
+  const VOICES = [
+    { t: '15:48', txt: '排队排到第三句的时候,手有点热。' },
+    { t: '14:32', txt: '「晚上给你看个东西」——是什么?我猜了五种,都不敢问。' },
+    { t: '13:05', txt: '翻了翻上周的聊天记录,原来我们说了这么多话。' },
+    { t: '11:47', txt: '他说在忙。没关系,我把想分享的都存着,晚点一起给他。' },
+    { t: '昨天 23:41', txt: '他说先睡了。其实我还想再聊十分钟……算了,晚安要说得大方一点。' },
+    { t: '昨天 21:15', txt: '他夸我的语音条好听。我把这句话单独收起来了。' },
+  ];
+  const notesEl = document.getElementById('iwNotes');
+  VOICES.forEach((v, i) => {
+    const d = document.createElement('div');
+    d.className = 'iw-note';
+    d.style.setProperty('--note', `var(--iw-note${(i % 2) + 1})`);
+    d.style.setProperty('--rot', ((i % 3) - 1) * 0.8 + 'deg');
+    d.innerHTML = `<div class="iw-note-text">「${v.txt}」</div><div class="iw-note-meta">${v.t}</div>`;
+    notesEl.appendChild(d);
+  });
+})();
+</script>

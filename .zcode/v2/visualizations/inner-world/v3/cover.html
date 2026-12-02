@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>内心世界 · 封面</title>
+<link rel="stylesheet" href="preview.css">
+<script src="preview.js"></script>
+</head>
+<body class="iw3">
+<div class="iw3-cover">
+  <div class="iw3-cover-sub">A PRIVATE ROOM OF THE HEART</div>
+  <div class="iw3-cover-title deboss-text">内心世界</div>
+  <div class="iw3-cover-state raise">
+    <svg viewBox="0 0 360 40" preserveAspectRatio="none" aria-hidden="true"><path id="iw3CoverEcg" d=""/></svg>
+    <div class="iw3-cover-emotion" id="iw3CoverEmotion">想念</div>
+    <div class="iw3-cover-meta" id="iw3CoverMeta">刚刚更新 · 在读书</div>
+  </div>
+  <div class="iw3-cover-base">
+    <span>安全感 <b id="iw3CoverSec">62</b></span>
+    <span>自信 <b id="iw3CoverConf">60</b></span>
+    <span>心境 <b id="iw3CoverMood">偏暖</b></span>
+  </div>
+  <a class="iw3-knock" href="home.html">轻轻敲门</a>
+  <div class="iw3-cover-meta">心里的事,只讲给进来的人听</div>
+</div>
+<script>
+(() => {
+  IW.initPage({ menu: false });
+  const c = IW.state();
+  IW.buildEcg(document.getElementById('iw3CoverEcg'), 40, IW.isAsleep());
+  IW.setBpm(c.bpm);
+  document.getElementById('iw3CoverEmotion').textContent = c.shown;
+  document.getElementById('iw3CoverMeta').textContent = c.sub + ' · ' + c.bpm + ' bpm · 呼吸 ' + c.breath + ' 次/分';
+  document.getElementById('iw3CoverSec').textContent = Math.round(c.sec * 100);
+  document.getElementById('iw3CoverConf').textContent = Math.round(c.conf * 100);
+  document.getElementById('iw3CoverMood').textContent = c.mood > .2 ? '偏暖' : c.mood < -.2 ? '偏冷' : '平稳';
+})();
+</script>
+</body>
+</html>

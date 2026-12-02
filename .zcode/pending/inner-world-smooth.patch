@@ -1,0 +1,629 @@
+diff --git a/app/src/main/assets/inner-world/cover.html b/app/src/main/assets/inner-world/cover.html
+deleted file mode 100644
+index 7d01794f..00000000
+--- a/app/src/main/assets/inner-world/cover.html
++++ /dev/null
+@@ -1,46 +0,0 @@
+-<meta charset="utf-8">
+-<!DOCTYPE html>
+-<html lang="zh-CN">
+-<head>
+-<meta charset="utf-8">
+-<meta name="viewport" content="width=device-width, initial-scale=1">
+-<link rel="stylesheet" href="../your-world/assets/fonts/fzfangsong/font.css"><!--inner-world-fonts-injected-->
+-<link rel="stylesheet" href="iw.css">
+-<script src="iw.js"></script>
+-<title>内心世界 · 封面</title>
+-</head>
+-<body class="iw3">
+-<div class="iw3-cover">
+-  <div class="iw3-cover-sub">A PRIVATE ROOM OF THE HEART</div>
+-  <div class="iw3-cover-title deboss-text" id="iwTitle">内心世界</div>
+-  <div class="iw3-cover-state raise">
+-    <svg viewBox="0 0 360 40" preserveAspectRatio="none" aria-hidden="true"><path id="iwCoverEcg" d=""/></svg>
+-    <div class="iw3-cover-emotion" id="iwCoverEmotion">…</div>
+-    <div class="iw3-cover-meta" id="iwCoverMeta"></div>
+-  </div>
+-  <div class="iw3-cover-base">
+-    <span>安全感 <b id="iwCoverSec">–</b></span>
+-    <span>自信 <b id="iwCoverConf">–</b></span>
+-    <span>心境 <b id="iwCoverMood">–</b></span>
+-  </div>
+-  <a class="iw3-knock" href="home.html" onclick="IW.nav('home');return false;">轻轻敲门</a>
+-  <div class="iw3-cover-meta">心里的事,只讲给进来的人听</div>
+-</div>
+-<script>
+-(() => {
+-  IW.initPage('cover', { onData: (d) => {
+-    document.getElementById('iwTitle').textContent = '内心世界 · ' + d.name;
+-    IW.buildEcg(document.getElementById('iwCoverEcg'), 40, d.asleep);
+-    IW.setBpm(d.bpm);
+-    document.getElementById('iwCoverEmotion').textContent = d.scale[d.at] || '平静';
+-    document.getElementById('iwCoverMeta').textContent =
+-      d.sub + ' · ' + d.bpm + ' bpm · 呼吸 ' + d.breathPerMin + ' 次/分(' + d.breathText + ')';
+-    const pct = (v) => Math.round(v * 100);
+-    document.getElementById('iwCoverSec').textContent = pct(d.sec);
+-    document.getElementById('iwCoverConf').textContent = pct(d.conf);
+-    document.getElementById('iwCoverMood').textContent = d.mood > 0.2 ? '偏暖' : d.mood < -0.2 ? '偏冷' : '平稳';
+-  }});
+-})();
+-</script>
+-</body>
+-</html>
+diff --git a/app/src/main/assets/inner-world/home.html b/app/src/main/assets/inner-world/home.html
+index a1e36678..3bac3c92 100644
+--- a/app/src/main/assets/inner-world/home.html
++++ b/app/src/main/assets/inner-world/home.html
+@@ -11,7 +11,7 @@
+ </head>
+ <body class="iw3">
+ <header class="iw3-topbar">
+-  <a class="iw3-iconbtn raise-s" href="cover.html" onclick="IW.back();return false;" aria-label="返回封面">
++  <a class="iw3-iconbtn raise-s" href="javascript:void(0)" onclick="IW.back();return false;" aria-label="返回">
+     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+   </a>
+   <div class="iw3-title deboss-text" id="iwTitle">TA 的内心世界</div>
+diff --git a/app/src/main/assets/inner-world/iw.css b/app/src/main/assets/inner-world/iw.css
+index cfd33ca7..a3f776fb 100644
+--- a/app/src/main/assets/inner-world/iw.css
++++ b/app/src/main/assets/inner-world/iw.css
+@@ -18,6 +18,16 @@ body.iw3::before { content: ""; position: fixed; inset: 0; pointer-events: none;
+   background-image: var(--deco-dots, none); background-size: 16px 16px; }
+ body.iw3::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+   background-image: var(--deco-stars, none), var(--deco-wash, none); background-size: 100% 100%, 100% 100%; }
++
++/* ===== 页间过渡 =====
++ * entering:新文档首帧先透明(URL 参数已在 head 上好主题,底色是目标纸色);
++ * ready:淡入;leaving:导航前淡出,旧页被冻结在透明态,回退时由原生 FADE_IN_JS 恢复。 */
++html.iw3-entering body { opacity: 0; }
++html.iw3-ready body { opacity: 1; transition: opacity .22s ease; }
++html.iw3-leaving body { opacity: 0; transition: opacity .18s ease; }
++@media (prefers-reduced-motion: reduce) {
++  html.iw3-entering body, html.iw3-ready body, html.iw3-leaving body { opacity: 1; transition: none; }
++}
+ .mono { font-family: var(--font-mono); }
+ 
+ /* ===== 凹凸光影 ===== */
+@@ -310,29 +320,6 @@ body.iw3::after { content: ""; position: fixed; inset: 0; pointer-events: none;
+ .iw3 .iw3-words span { font-family: var(--font-serif); font-size: 22px; font-weight: 900; color: var(--ink4);
+   text-shadow: 1px 1px 0 rgba(var(--hi), .95), -1px -1px 0 rgba(var(--sh), .35); }
+ 
+-/* ===== 封面 ===== */
+-.iw3 .iw3-cover { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column;
+-  align-items: center; justify-content: center; gap: 18px; padding: 30px 20px; text-align: center; }
+-.iw3 .iw3-cover-title { font-family: var(--font-serif); font-size: 40px; font-weight: 900; letter-spacing: .12em;
+-  color: var(--ink); }
+-.iw3 .iw3-cover-sub { font-size: 13px; color: var(--ink3); letter-spacing: .3em; }
+-.iw3 .iw3-cover-state { width: 260px; max-width: 88%; border-radius: 20px; padding: 16px 18px; background: var(--paper);
+-  display: flex; flex-direction: column; gap: 10px; align-items: center; }
+-.iw3 .iw3-cover-state svg { display: block; width: 200px; height: 40px; }
+-.iw3 .iw3-cover-state path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round;
+-  animation: iw3EcgMove var(--ecg-dur) linear infinite; }
+-.iw3 .iw3-cover-emotion { font-family: var(--font-serif); font-size: 22px; font-weight: 900; color: var(--accentInk); }
+-.iw3 .iw3-cover-meta { font-size: 11.5px; color: var(--ink3); }
+-.iw3 .iw3-cover-base { display: flex; gap: 16px; font-size: 11.5px; color: var(--ink3); }
+-.iw3 .iw3-cover-base b { color: var(--ink2); font-weight: 600; }
+-.iw3 .iw3-knock { border: none; cursor: pointer; font: inherit; font-size: 14px; letter-spacing: .2em;
+-  color: var(--onAccent); background: var(--accent); border-radius: 999px; padding: 12px 34px; text-decoration: none;
+-  display: inline-block;
+-  box-shadow: calc(var(--lx) * 1px) calc(var(--ly) * 2px) 4px rgba(var(--sh), .2),
+-    calc(var(--lx) * 6px) calc(var(--ly) * 12px) 20px rgba(var(--sh), .16);
+-  transition: transform .15s; }
+-.iw3 .iw3-knock:active { transform: translateY(2px); }
+-
+ /* ===== 首页四牌 ===== */
+ .iw3 .iw3-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+ .iw3 .iw3-card { position: relative; border-radius: 18px; padding: 14px 14px 12px; background: var(--paper);
+diff --git a/app/src/main/assets/inner-world/iw.js b/app/src/main/assets/inner-world/iw.js
+index 4cb2a9f0..18bd82ed 100644
+--- a/app/src/main/assets/inner-world/iw.js
++++ b/app/src/main/assets/inner-world/iw.js
+@@ -54,15 +54,69 @@
+   }
+   IW.applyTheme = applyTheme;
+ 
+-  /* ===== 导航(桥优先,浏览器直开退链接) ===== */
++  /* ===== 首帧前装饰:URL 参数(theme/safeTop)先上色 =====
++   * 桥的 getState 要等页面脚本执行到 initPage 才返回;若等它再 applyTheme,
++   * 深色主题会先闪一帧粉底、顶栏也会在 safeTop 到位后整体下跳。入口 URL 自带
++   * theme/safeTop,这里在 <head> 阶段同步落地,首帧即目标主题。 */
++  (function bootChrome() {
++    const q = new URLSearchParams(location.search);
++    const qTheme = q.get('theme');
++    if (qTheme) applyTheme(qTheme);
++    const qSafe = parseFloat(q.get('safeTop') || '');
++    if (!isNaN(qSafe)) document.documentElement.style.setProperty('--safe-top', qSafe + 'px');
++    const html = document.documentElement;
++    html.classList.add('iw3-entering');
++    const reveal = () => requestAnimationFrame(() => requestAnimationFrame(() => {
++      html.classList.remove('iw3-entering');
++      html.classList.add('iw3-ready');
++    }));
++    if (document.readyState === 'loading') {
++      document.addEventListener('DOMContentLoaded', reveal, { once: true });
++    } else {
++      reveal();
++    }
++    // WebView 历史回退恢复的是冻结的旧 DOM:清掉离开态并直接显示
++    window.addEventListener('pageshow', () => {
++      html.classList.remove('iw3-leaving', 'iw3-entering');
++      html.classList.add('iw3-ready');
++      if (document.body) {
++        document.body.style.transition = 'none';
++        document.body.style.opacity = '1';
++      }
++    });
++  })();
++
++  /* ===== 导航(桥优先,浏览器直开退链接) =====
++   * 先 170ms 淡出旧页再到原生 loadUrl,避免旧页瞬间消失 -> WebView 底色 -> 新页硬切;
++   * 新页由 bootChrome 的 iw3-entering/iw3-ready 淡入。_navLock 防连点排队多次 loadUrl。 */
++  IW._leave = () => {
++    const html = document.documentElement;
++    html.classList.remove('iw3-ready', 'iw3-entering');
++    html.classList.add('iw3-leaving');
++  };
++  IW._reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+   IW.nav = (page) => {
+-    try { if (window.AndroidInner) { window.AndroidInner.nav(page); return; } } catch (e) {}
+-    window.location.href = page + '.html';
++    if (!page || IW._navLock) return;
++    IW._navLock = true;
++    const go = () => {
++      try { if (window.AndroidInner) { window.AndroidInner.nav(page); return; } } catch (e) {}
++      window.location.href = page + '.html';
++    };
++    if (IW._reduceMotion()) { go(); return; }
++    IW._leave();
++    setTimeout(go, 170);
+   };
+   IW.back = () => {
+-    try { if (window.AndroidInner) { window.AndroidInner.back(); return; } } catch (e) {}
+-    if (window.history.length > 1) window.history.back();
+-    else IW.nav('cover');
++    if (IW._navLock) return;
++    IW._navLock = true;
++    const go = () => {
++      try { if (window.AndroidInner) { window.AndroidInner.back(); return; } } catch (e) {}
++      if (window.history.length > 1) window.history.back();
++      // 封面已移除:home 作为初始页没有可退历史,浏览器直开时不再跳不存在的 cover.html
++    };
++    if (IW._reduceMotion()) { go(); return; }
++    IW._leave();
++    setTimeout(go, 160);
+   };
+ 
+   /* ===== mock(浏览器直开无桥时的演示数据;形状=桥 JSON) ===== */
+diff --git a/app/src/main/assets/your-world/envelope.html b/app/src/main/assets/your-world/envelope.html
+index 6b9c13a9..ff72e7bf 100644
+--- a/app/src/main/assets/your-world/envelope.html
++++ b/app/src/main/assets/your-world/envelope.html
+@@ -82,6 +82,19 @@
+   if (!AW) return;
+   document.body.classList.add('appmode');
+ 
++  /* 页面切换淡入淡出:前进先淡出再走原生 loadUrl,新页整体淡入(与其它页同款) */
++  var __navOrig = AW.nav.bind(AW);
++  AW.nav = function (p) {
++    document.body.style.transition = 'opacity .28s ease';
++    document.body.style.opacity = '0';
++    setTimeout(function () { __navOrig(p); }, 300);
++  };
++  document.body.style.opacity = '0';
++  document.body.style.transition = 'opacity .36s ease';
++  requestAnimationFrame(function () {
++    requestAnimationFrame(function () { document.body.style.opacity = '1'; });
++  });
++
+   document.querySelector('.back').onclick = function () { AW.back(); };
+   document.getElementById('light').onclick = function () { AW.nav('lights'); };
+   document.getElementById('letter').onclick = function () { AW.nav('postoffice'); };
+diff --git a/app/src/main/assets/your-world/postoffice.html b/app/src/main/assets/your-world/postoffice.html
+index c6e22239..02a4c479 100644
+--- a/app/src/main/assets/your-world/postoffice.html
++++ b/app/src/main/assets/your-world/postoffice.html
+@@ -4,7 +4,11 @@
+ .phone{--panel:rgba(247,249,242,.85);--c-text:#42537a;--sh-text:0 1px 10px rgba(255,255,255,.55)}
+ .title,.sub,.note,.tabs,.tab,.empty{color:var(--c-text);text-shadow:var(--sh-text)}
+ .letter{background:var(--panel)}
+-</style></head><body><main class="phone"><div class="bg"></div><div class="wash"></div><button class="back">‹</button><button class="new">✎ 写一封</button><div class="body"><div class="title">邮局</div><div class="sub">- a letter at the right time -</div><nav class="tabs"><div class="tab active" data-kind="all">全部</div><div class="tab" data-kind="waiting">待送达</div><div class="tab" data-kind="arrived">已送达</div></nav><div id="letters"></div><div class="note">预约信在送达时刻解封并提醒；之后会一直留在邮局。</div></div><div id="read" class="modal"><article class="paper"><h2>给正在读信的你</h2><p id="readText"></p><button id="closeRead">收好</button></article></div><div id="compose" class="modal"><article class="form"><h2>写一封信</h2><textarea id="content" placeholder="把想留给那时的心情写下来…（会自动保存草稿）"></textarea><div class="draft" id="draftState"></div><label for="delivery">送达时间</label><input id="delivery" type="datetime-local"><div class="actions"><button class="cancel" id="cancel">暂不写了</button><button class="send" id="send">封好寄出</button></div></article></div></main><script>(function(){var AW=window.AndroidWorld;if(!AW)return;var letters=[];var draftTimer=0,composeEl=document.getElementById('compose'),contentEl=document.getElementById('content'),deliveryEl=document.getElementById('delivery'),draftEl=document.getElementById('draftState');
++</style></head><body><main class="phone"><div class="bg"></div><div class="wash"></div><button class="back">‹</button><button class="new">✎ 写一封</button><div class="body"><div class="title">邮局</div><div class="sub">- a letter at the right time -</div><nav class="tabs"><div class="tab active" data-kind="all">全部</div><div class="tab" data-kind="waiting">待送达</div><div class="tab" data-kind="arrived">已送达</div></nav><div id="letters"></div><div class="note">预约信在送达时刻解封并提醒；之后会一直留在邮局。</div></div><div id="read" class="modal"><article class="paper"><h2>给正在读信的你</h2><p id="readText"></p><button id="closeRead">收好</button></article></div><div id="compose" class="modal"><article class="form"><h2>写一封信</h2><textarea id="content" placeholder="把想留给那时的心情写下来…（会自动保存草稿）"></textarea><div class="draft" id="draftState"></div><label for="delivery">送达时间</label><input id="delivery" type="datetime-local"><div class="actions"><button class="cancel" id="cancel">暂不写了</button><button class="send" id="send">封好寄出</button></div></article></div></main><script>(function(){var AW=window.AndroidWorld;if(!AW)return;
++/* 页面切换淡入淡出:前进先淡出再走原生 loadUrl,新页整体淡入(与其它页同款) */
++var __navOrig=AW.nav.bind(AW);AW.nav=function(p){document.body.style.transition='opacity .28s ease';document.body.style.opacity='0';setTimeout(function(){__navOrig(p)},300)};
++document.body.style.opacity='0';document.body.style.transition='opacity .36s ease';requestAnimationFrame(function(){requestAnimationFrame(function(){document.body.style.opacity='1'})});
++var letters=[];var draftTimer=0,composeEl=document.getElementById('compose'),contentEl=document.getElementById('content'),deliveryEl=document.getElementById('delivery'),draftEl=document.getElementById('draftState');
+ function setHint(t){if(draftEl)draftEl.textContent=t||''}
+ function persistDraft(){draftTimer=0;try{if(contentEl.value.trim()){AW.saveLetterDraft(contentEl.value,deliveryEl.value?new Date(deliveryEl.value).getTime():0);setHint('草稿已自动保存')}else{AW.clearLetterDraft();setHint('')}}catch(e){}}
+ function queueDraft(){if(draftTimer)clearTimeout(draftTimer);draftTimer=setTimeout(persistDraft,400)}
+diff --git a/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt b/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
+index 945252d8..c63dfa03 100644
+--- a/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
++++ b/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
+@@ -14,6 +14,7 @@ import androidx.compose.animation.ExitTransition
+ import androidx.compose.animation.SharedTransitionLayout
+ import androidx.compose.animation.fadeIn
+ import androidx.compose.animation.fadeOut
++import androidx.compose.animation.core.tween
+ import androidx.compose.animation.scaleIn
+ import androidx.compose.animation.scaleOut
+ import androidx.compose.animation.slideInHorizontally
+@@ -636,11 +637,25 @@ class RouteActivity : ComponentActivity() {
+                                 ReadTogetherPage()
+                             }
+ 
+-                            entry<Screen.YourWorld> { key ->
++                            // 两套世界是整页 WebView:进出改用轻淡入淡出,不再跟着全局转场做滑入+缩放到 0.7,
++                            // 避免加载期纸色面板整体滑动造成「跳屏」
++                            entry<Screen.YourWorld>(
++                                metadata = NavDisplay.transitionSpec {
++                                    fadeIn(tween(200)) togetherWith fadeOut(tween(160))
++                                } + NavDisplay.popTransitionSpec {
++                                    fadeIn(tween(200)) togetherWith fadeOut(tween(160))
++                                }
++                            ) { key ->
+                                 WorldPage(initialPage = key.page, initialLetterId = key.letterId, assistantIdOverride = key.assistantId)
+                             }
+ 
+-                            entry<Screen.InnerWorld> { key ->
++                            entry<Screen.InnerWorld>(
++                                metadata = NavDisplay.transitionSpec {
++                                    fadeIn(tween(200)) togetherWith fadeOut(tween(160))
++                                } + NavDisplay.popTransitionSpec {
++                                    fadeIn(tween(200)) togetherWith fadeOut(tween(160))
++                                }
++                            ) { key ->
+                                 InnerWorldPage(initialPage = key.page, assistantIdOverride = key.assistantId)
+                             }
+ 
+@@ -899,7 +914,7 @@ sealed interface Screen : NavKey {
+     /** 「内心世界」:心潮调频/念头/驱力键盘/梦/情绪星图,WebView 本地闭环(每助手独立,r378) */
+     @Serializable
+     data class InnerWorld(
+-        val page: String = "cover",
++        val page: String = "home",
+         val assistantId: String? = null,
+     ) : Screen
+ 
+diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/innerworld/InnerWorldJsBridge.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/innerworld/InnerWorldJsBridge.kt
+index 5760e28d..e49809dc 100644
+--- a/app/src/main/java/me/rerere/rikkahub/ui/pages/innerworld/InnerWorldJsBridge.kt
++++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/innerworld/InnerWorldJsBridge.kt
+@@ -40,8 +40,8 @@ class InnerWorldJsBridge(
+     private val assistantUuid: Uuid,
+     private val assistantName: String,
+     private val userAlias: String,
+-    private val themeLabel: String, // discoverTheme id → 中文 label(与页面八套色键一致)
+-    private val safeTopCss: Float = 0f, // 状态栏高度(换算成 WebView CSS px),页面顶栏据此让位
++    themeLabel: String, // discoverTheme id → 中文 label(与页面八套色键一致)
++    safeTopCss: Float = 0f, // 状态栏高度(换算成 WebView CSS px),页面顶栏据此让位
+     private val recorder: InnerWorldRecorder,
+     private val vitalsRecorder: VitalsRecorder,
+     private val vitalsDAO: VitalsDAO,
+@@ -51,6 +51,18 @@ class InnerWorldJsBridge(
+     var onNav: ((String) -> Unit)? = null
+     var onBack: (() -> Unit)? = null
+ 
++    // WebView 池化复用时主题/安全区可能变化,桥实例常驻,字段需可更新
++    @Volatile
++    private var themeLabel: String = themeLabel
++
++    @Volatile
++    private var safeTopCss: Float = safeTopCss
++
++    fun updateChrome(themeLabel: String, safeTopCss: Float) {
++        this.themeLabel = themeLabel
++        this.safeTopCss = safeTopCss
++    }
++
+     private fun err(e: Throwable): String =
+         JsonInstant.encodeToString(mapOf("error" to (e.message ?: "error")))
+ 
+@@ -125,7 +137,11 @@ class InnerWorldJsBridge(
+             .ifEmpty { thoughts.take(3).map { it.text } }
+         val thought = thoughts.firstOrNull { it.source == "thought" }?.text
+             ?: thoughts.firstOrNull()?.text
+-        val marks = snap.marks.map { m ->
++        // 切页「空白期」主要耗在这两处重派生:常说词要扫最近 3 个会话、轨迹要重放 24h 脉冲。
++        // 只有星图页用 say/trail/planeWords,邮戳只有 radio/stars 用;其余页跳过,缩短 getState。
++        val needsMarks = page == "radio" || page == "stars"
++        val needsStars = page == "stars"
++        val marks = if (needsMarks) snap.marks.map { m ->
+             val vad = VitalsVadDict.lookup(m.word)
+             MarkDTO(
+                 word = m.word,
+@@ -136,7 +152,7 @@ class InnerWorldJsBridge(
+                 v = vad?.v ?: 0.1f,
+                 a = vad?.a ?: 0.3f,
+             )
+-        }
++        } else emptyList()
+         return InnerWorldState(
+             page = page,
+             name = assistantName,
+@@ -170,11 +186,13 @@ class InnerWorldJsBridge(
+             dreams = snap.dreams.take(5).map {
+                 DreamDTO(at = recorder.formatMarkTime(it.createdAt), text = it.text)
+             },
+-            say = topSayWords(),
++            say = if (needsStars) topSayWords() else emptyList(),
+             // 星云词只收真情绪词:「⚠️本轮没收到自评」这类观测噪音不进(与 VitalsPage 同口径)
+-            planeWords = marks.filter { !it.word.startsWith("⚠️") }.take(8)
+-                .map { PlaneWordDTO(w = it.word, v = it.v, a = it.a, t = it.at, cause = it.why) },
+-            trail = trailPoints(),
++            planeWords = if (needsStars) {
++                marks.filter { !it.word.startsWith("⚠️") }.take(8)
++                    .map { PlaneWordDTO(w = it.word, v = it.v, a = it.a, t = it.at, cause = it.why) }
++            } else emptyList(),
++            trail = if (needsStars) trailPoints() else emptyList(),
+             safeTop = safeTopCss,
+         )
+     }
+diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/innerworld/InnerWorldPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/innerworld/InnerWorldPage.kt
+index f131aab4..0d19eb29 100644
+--- a/app/src/main/java/me/rerere/rikkahub/ui/pages/innerworld/InnerWorldPage.kt
++++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/innerworld/InnerWorldPage.kt
+@@ -1,6 +1,7 @@
+ package me.rerere.rikkahub.ui.pages.innerworld
+ 
+ import android.annotation.SuppressLint
++import android.net.Uri
+ import android.os.Handler
+ import android.os.Looper
+ import android.view.ViewGroup
+@@ -15,7 +16,7 @@ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.toArgb
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.viewinterop.AndroidView
+@@ -33,23 +34,60 @@ import me.rerere.rikkahub.ui.components.webview.WEB_VIEW_ASSET_URL
+ import me.rerere.rikkahub.ui.components.webview.WebContent
+ import me.rerere.rikkahub.ui.components.webview.WebViewState
+ import me.rerere.rikkahub.ui.context.LocalNavController
++import me.rerere.rikkahub.ui.pages.discover.rememberDiscoverTheme
+ import org.koin.compose.koinInject
+ 
+-private const val PAPER_COLOR = "#EDF2FA"
++/**
++ * 内心世界 WebView 池(每助手一个槽):离开页面只 detach 不 destroy,再进来直接复用
++ * 上次的渲染画面,消除冷启动黑屏。桥一并池化;主题/安全区通过 updateChrome 同步。
++ */
++private object InnerWorldWebViewPool {
++    var assistantId: String? = null
++    var sig: String? = null // 助手名+头像+昵称签名:变更后池整体作废
++    var webView: WebView? = null
++    var bridge: InnerWorldJsBridge? = null
++
++    fun drop() {
++        webView?.stopLoading()
++        webView?.destroy()
++        webView = null
++        bridge = null
++        assistantId = null
++        sig = null
++    }
++}
+ 
+ private const val FADE_IN_JS =
+-    "(function(){try{var b=document.body;if(b){b.style.transition='opacity .36s ease';b.style.opacity='1';}}catch(e){}})()"
++    "(function(){try{var d=document.documentElement;d.classList.remove('iw3-leaving','iw3-entering');d.classList.add('iw3-ready');" +
++        "var b=document.body;if(b){b.style.transition='opacity .3s ease';b.style.opacity='1';}}catch(e){}})()"
++
++private const val SHOW_BODY_JS =
++    "(function(){try{var d=document.documentElement;d.classList.remove('iw3-leaving','iw3-entering');d.classList.add('iw3-ready');" +
++        "var b=document.body;if(b){b.style.transition='none';b.style.opacity='1';}}catch(e){}})()"
++
++/** 回退恢复的是冻结在淡出态的旧 DOM:延迟注入淡入(与 WorldPage 同招,幂等) */
++private fun scheduleFadeRestore(mainHandler: Handler, state: WebViewState) {
++    listOf(220L, 600L).forEach { delayMs ->
++        mainHandler.postDelayed({
++            state.webView?.evaluateJavascript(FADE_IN_JS, null)
++        }, delayMs)
++    }
++}
++
++/** 入口 URL 携带主题与状态栏高度:iw.js 在 <head> 阶段同步上色,首帧不闪主题、不跳顶栏 */
++private fun innerWorldUrl(page: String, themeLabel: String, safeTopCss: Float): String =
++    "$WEB_VIEW_ASSET_URL/inner-world/$page.html?theme=${Uri.encode(themeLabel)}&safeTop=$safeTopCss"
+ 
+ /**
+- * 「内心世界」页:全屏 WebView 载 assets/inner-world/ 七页(cover/home/radio/thoughts/
++ * 「内心世界」页:全屏 WebView 载 assets/inner-world/ 六页(home/radio/thoughts/
+  * drives/dreams/stars),结构照抄 WorldPage(无原生顶栏;页内 .back 与系统返回键优先退
+  * WebView 历史);数据经 AndroidInner.getState(page) 拉真实引擎快照(驱力/邮戳/念头/梦/
+- * 星云词/轨迹全部真实派生)。简化点:不做 WebView 池化(页面轻,冷启动可接受)。
++ * 星云词/轨迹全部真实派生)。封面已按需求移除,入口直接落在四功能聚合页 home。
+  */
+ @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+ @Composable
+ fun InnerWorldPage(
+-    initialPage: String = "cover",
++    initialPage: String = "home",
+     assistantIdOverride: String? = null,
+ ) {
+     val navController = LocalNavController.current
+@@ -78,49 +116,68 @@ fun InnerWorldPage(
+     }
+ 
+     // 状态栏高度换算成 WebView CSS px(与设备像素比同刻度,除一次密度即 dp 口径):
+-    // 经桥下发 --safe-top,顶栏自己让位,纸色铺满状态栏底,深色主题不出异色横带。
++    // 经 URL/桥下发 --safe-top,顶栏自己让位,纸色铺满状态栏底,深色主题不出异色横带。
+     // statusBars 是 @Composable 属性,必须在组合期直读(不能裹进 remember)
+     val density = LocalDensity.current
+     val safeTopCss = WindowInsets.statusBars.getTop(density) / density.density
+ 
+-    val bridge = remember(assistantId) {
+-        InnerWorldJsBridge(
+-            assistantId = assistantId,
+-            assistantUuid = assistant.id,
+-            assistantName = assistant.name.ifEmpty { "TA" },
+-            userAlias = userAlias,
+-            themeLabel = themeLabel,
+-            safeTopCss = safeTopCss,
+-            recorder = recorder,
+-            vitalsRecorder = vitalsRecorder,
+-            vitalsDAO = vitalsDAO,
+-            conversationRepo = conversationRepo,
+-            readTogether = readTogether,
+-        )
++    // 纸色跟随 discoverTheme:WebView 首帧前的任何间隙都露目标主题底色,深色主题不再闪浅蓝
++    val discoverTheme = rememberDiscoverTheme()
++
++    // 桥按助手池化;助手名/头像/昵称变更时池作废重建
++    val poolSig = "$assistantId|${assistant.name}|${assistant.avatar}|$userAlias"
++    val bridge = remember(assistantId, poolSig) {
++        val pooled = InnerWorldWebViewPool.bridge
++        if (InnerWorldWebViewPool.assistantId == assistantId &&
++            InnerWorldWebViewPool.sig == poolSig && pooled != null
++        ) {
++            pooled.updateChrome(themeLabel, safeTopCss)
++            pooled
++        } else {
++            InnerWorldWebViewPool.drop()
++            InnerWorldJsBridge(
++                assistantId = assistantId,
++                assistantUuid = assistant.id,
++                assistantName = assistant.name.ifEmpty { "TA" },
++                userAlias = userAlias,
++                themeLabel = themeLabel,
++                safeTopCss = safeTopCss,
++                recorder = recorder,
++                vitalsRecorder = vitalsRecorder,
++                vitalsDAO = vitalsDAO,
++                conversationRepo = conversationRepo,
++                readTogether = readTogether,
++            ).also {
++                InnerWorldWebViewPool.bridge = it
++                InnerWorldWebViewPool.assistantId = assistantId
++                InnerWorldWebViewPool.sig = poolSig
++            }
++        }
++    }
++    // 池化后主题/安全区可能变化:桥实例常驻,字段同步更新,getState 与 URL 重建都取最新值
++    LaunchedEffect(bridge, themeLabel, safeTopCss) {
++        bridge.updateChrome(themeLabel, safeTopCss)
+     }
+ 
+     val webViewState = remember(assistantId, initialPage) {
+         WebViewState(
+-            initialContent = WebContent.Url("$WEB_VIEW_ASSET_URL/inner-world/$initialPage.html"),
++            initialContent = WebContent.Url(innerWorldUrl(initialPage, themeLabel, safeTopCss)),
+             interfaces = mapOf("AndroidInner" to bridge),
+         )
+     }
+     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+ 
+-    LaunchedEffect(webViewState) {
++    LaunchedEffect(webViewState, themeLabel, safeTopCss) {
+         bridge.onNav = { page ->
+-            mainHandler.post { webViewState.loadUrl("$WEB_VIEW_ASSET_URL/inner-world/$page.html") }
++            mainHandler.post {
++                webViewState.loadUrl(innerWorldUrl(page, themeLabel, safeTopCss))
++            }
+         }
+         bridge.onBack = {
+             mainHandler.post {
+                 if (webViewState.canGoBack) {
+                     webViewState.goBack()
+-                    // 回退恢复的是淡出态旧 DOM,延迟注入淡入(与 WorldPage 同招,幂等)
+-                    listOf(220L, 600L).forEach { delayMs ->
+-                        mainHandler.postDelayed({
+-                            webViewState.webView?.evaluateJavascript(FADE_IN_JS, null)
+-                        }, delayMs)
+-                    }
++                    scheduleFadeRestore(mainHandler, webViewState)
+                 } else navController.popBackStack()
+             }
+         }
+@@ -129,43 +186,72 @@ fun InnerWorldPage(
+     // WebView 历史能退时系统返回先退 WebView
+     BackHandler(enabled = webViewState.canGoBack) {
+         webViewState.goBack()
++        scheduleFadeRestore(mainHandler, webViewState)
+     }
+ 
+-    // 纸色底:WebView 首帧前的任何间隙都露纸色,不露黑
+-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFFEDF2FA))) {
++    // 纸色底:WebView 首帧前的任何间隙都露纸色,不露黑;颜色跟随当前 discoverTheme
++    Box(modifier = Modifier.fillMaxSize().background(discoverTheme.scaffoldBg)) {
+         AndroidView(
+             factory = { ctx ->
+-                WebView(ctx).apply {
+-                    layoutParams = ViewGroup.LayoutParams(
++                val cached = InnerWorldWebViewPool.webView
++                if (cached != null && InnerWorldWebViewPool.assistantId == assistantId) {
++                    // 复用池内实例:重新绑 clients 到本次组合的 state,接管出池
++                    (cached.parent as? ViewGroup)?.removeView(cached)
++                    cached.layoutParams = ViewGroup.LayoutParams(
+                         ViewGroup.LayoutParams.MATCH_PARENT,
+                         ViewGroup.LayoutParams.MATCH_PARENT
+                     )
+-                    webViewState.webView = this
+-                    settings.javaScriptEnabled = true
+-                    settings.domStorageEnabled = true
+-                    settings.allowContentAccess = true
+-                    setBackgroundColor(android.graphics.Color.parseColor(PAPER_COLOR))
+-                    if (BuildConfig.DEBUG) {
+-                        WebView.setWebContentsDebuggingEnabled(true)
++                    cached.webChromeClient = MyWebChromeClient(webViewState)
++                    cached.webViewClient = MyWebViewClient(webViewState)
++                    webViewState.webView = cached
++                    InnerWorldWebViewPool.webView = null // 已出池,onRelease 时再回池
++                    cached.evaluateJavascript(SHOW_BODY_JS, null)
++                    cached
++                } else {
++                    if (InnerWorldWebViewPool.assistantId != assistantId) InnerWorldWebViewPool.drop()
++                    WebView(ctx).apply {
++                        layoutParams = ViewGroup.LayoutParams(
++                            ViewGroup.LayoutParams.MATCH_PARENT,
++                            ViewGroup.LayoutParams.MATCH_PARENT
++                        )
++                        webViewState.webView = this
++                        settings.javaScriptEnabled = true
++                        settings.domStorageEnabled = true
++                        settings.allowContentAccess = true
++                        setBackgroundColor(discoverTheme.scaffoldBg.toArgb())
++                        if (BuildConfig.DEBUG) {
++                            WebView.setWebContentsDebuggingEnabled(true)
++                        }
++                        webChromeClient = MyWebChromeClient(webViewState)
++                        webViewClient = MyWebViewClient(webViewState)
++                        addJavascriptInterface(bridge, "AndroidInner")
+                     }
+-                    webChromeClient = MyWebChromeClient(webViewState)
+-                    webViewClient = MyWebViewClient(webViewState)
+-                    addJavascriptInterface(bridge, "AndroidInner")
+                 }
+             },
+             onRelease = { wv ->
+-                wv.stopLoading()
++                if (InnerWorldWebViewPool.assistantId == assistantId && InnerWorldWebViewPool.webView == null) {
++                    // 出路由不销毁,detach 后回池(下次进页直接复用渲染画面)
++                    (wv.parent as? ViewGroup)?.removeView(wv)
++                    InnerWorldWebViewPool.webView = wv
++                } else {
++                    wv.stopLoading()
++                    wv.destroy()
++                }
+             },
+             update = { wv ->
+                 webViewState.webView = wv
+                 wv.addJavascriptInterface(bridge, "AndroidInner")
++                wv.setBackgroundColor(discoverTheme.scaffoldBg.toArgb())
+                 val content = webViewState.content
+                 if (content is WebContent.Url) {
+                     val url = content.url
+                     // 读 forceReload 才会被 AndroidView.update 的快照观察跟踪:回退后再点同一入口时
+                     // content 与旧值结构相等不触发重组,只能靠 forceReload 翻转触发重载(与 WorldPage 同)
+                     val forceReload = webViewState.forceReload
+-                    if (url.isNotEmpty() && (wv.url.isNullOrBlank() || url != wv.url || forceReload)) {
++                    // 池化复用时 wv.url 可能停在上次离开时的页面:与期望页不符才重载
++                    val needLoad = url.isNotEmpty() && (wv.url.isNullOrBlank() || url != wv.url)
++                    if (needLoad || forceReload) {
++                        if (needLoad) wv.evaluateJavascript(SHOW_BODY_JS, null)
+                         wv.loadUrl(url)
+                         webViewState.forceReload = false
+                     }

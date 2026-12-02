@@ -1,0 +1,221 @@
+<meta charset="utf-8">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>液态玻璃气泡预览</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #D9D6E2;
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #1C1B1F; padding: 28px;
+  }
+  .stage { display: flex; gap: 34px; justify-content: center; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 8px; }
+  .label { text-align: center; font-size: 13px; font-weight: 600; color: #5B5768; }
+  .note { text-align: center; font-size: 11.5px; color: #6E6A75; line-height: 1.6; max-width: 412px; }
+  .phone {
+    width: 412px; height: 860px; border-radius: 32px; overflow: hidden; position: relative;
+    box-shadow: 0 20px 50px rgba(30,24,50,.28), 0 0 0 1px rgba(255,255,255,.5) inset;
+  }
+  /* 浅色聊天背景 */
+  .light { background:
+    radial-gradient(420px 300px at 12% 18%, rgba(255,183,197,.85), transparent 70%),
+    radial-gradient(460px 340px at 92% 10%, rgba(166,196,255,.85), transparent 72%),
+    radial-gradient(520px 420px at 70% 92%, rgba(255,214,150,.8), transparent 72%),
+    linear-gradient(180deg, #F7F4FB 0%, #EFEAF7 100%); }
+  /* 深色聊天背景 */
+  .dark { background:
+    radial-gradient(420px 300px at 10% 16%, rgba(120,86,255,.55), transparent 70%),
+    radial-gradient(460px 340px at 95% 8%, rgba(30,170,220,.45), transparent 72%),
+    radial-gradient(520px 420px at 72% 94%, rgba(255,110,160,.38), transparent 72%),
+    linear-gradient(180deg, #141322 0%, #1B1830 100%); color: #EFEAF7; }
+  .status { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; opacity: .75; }
+  .appbar { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px; position: relative; z-index: 3; }
+  .avatar { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(145deg,#C9BFF0,#8E7BD8); box-shadow: 0 4px 12px rgba(70,50,120,.25); }
+  .who { flex: 1; }
+  .who b { display: block; font-size: 16px; font-weight: 600; }
+  .who small { display: block; font-size: 11.5px; opacity: .6; margin-top: 1px; }
+  .iconbtn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; opacity: .7; }
+  .material-chip {
+    position: absolute; top: 78px; left: 50%; transform: translateX(-50%);
+    font-size: 11.5px; padding: 5px 11px; border-radius: 999px; z-index: 3;
+    background: rgba(255,255,255,.55); border: 1px solid rgba(255,255,255,.75);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #3F3A4E;
+    box-shadow: 0 6px 16px rgba(40,32,70,.12); white-space: nowrap;
+  }
+  .dark .material-chip { background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.22); color: #E6E1F2; }
+  .chat { position: absolute; inset: 0; padding: 112px 16px 120px; }
+  .time { text-align: center; font-size: 11px; opacity: .45; margin: 4px 0 18px; }
+  .msg { display: flex; margin-bottom: 18px; }
+  .msg.right { justify-content: flex-end; }
+  .msg.left { justify-content: flex-start; }
+  .bubble {
+    position: relative; max-width: 308px; padding: 13px 16px; border-radius: 18px;
+    font-size: 15px; line-height: 1.62; letter-spacing: .01em;
+  }
+  .bubble::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    padding: 1px;
+    background: linear-gradient(135deg, rgba(255,255,255,.95), rgba(255,255,255,.18) 38%, rgba(255,255,255,.10) 62%, rgba(255,255,255,.75));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+  }
+  .bubble::after {
+    content: ""; position: absolute; inset: 1px; border-radius: inherit; pointer-events: none;
+    background:
+      radial-gradient(180px 70px at 18% 0%, rgba(255,255,255,.55), transparent 70%),
+      radial-gradient(140px 70px at 95% 100%, rgba(255,255,255,.16), transparent 72%),
+      radial-gradient(90px 40px at 80% 0%, rgba(255,190,235,.18), transparent 70%);
+    mix-blend-mode: screen; opacity: .8;
+  }
+  .bubble .txt { position: relative; z-index: 1; }
+  .bubble.assistant {
+    background: rgba(255,255,255,.26);
+    backdrop-filter: blur(16px) saturate(170%) brightness(1.06);
+    -webkit-backdrop-filter: blur(16px) saturate(170%) brightness(1.06);
+    box-shadow: 0 10px 28px rgba(58,44,96,.14), inset 0 1px 0 rgba(255,255,255,.65);
+    color: #241F33;
+  }
+  .bubble.user {
+    background: linear-gradient(145deg, rgba(150,140,255,.46), rgba(120,190,255,.38));
+    backdrop-filter: blur(14px) saturate(180%);
+    -webkit-backdrop-filter: blur(14px) saturate(180%);
+    box-shadow: 0 10px 28px rgba(50,40,120,.22), inset 0 1px 0 rgba(255,255,255,.55);
+    color: #17142A;
+  }
+  .bubble.small { max-width: 250px; }
+  .dark .bubble.assistant {
+    background: rgba(255,255,255,.10);
+    color: #F4F0FF;
+    box-shadow: 0 10px 30px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,255,.30);
+  }
+  .dark .bubble.user {
+    background: linear-gradient(145deg, rgba(126,112,255,.45), rgba(70,160,220,.34));
+    color: #FFFFFF;
+    box-shadow: 0 10px 30px rgba(0,0,0,.40), inset 0 1px 0 rgba(255,255,255,.32);
+  }
+  .dark .bubble::before {
+    background: linear-gradient(135deg, rgba(255,255,255,.7), rgba(255,255,255,.08) 38%, rgba(255,255,255,.04) 62%, rgba(255,255,255,.42));
+  }
+  .meta { font-size: 10.5px; opacity: .45; margin-top: 7px; }
+  .msg.left .meta { padding-left: 10px; }
+  .msg.right .meta { padding-right: 10px; text-align: right; }
+  .inputbar {
+    position: absolute; left: 14px; right: 14px; bottom: 18px; height: 58px; border-radius: 29px;
+    background: rgba(255,255,255,.42); border: 1px solid rgba(255,255,255,.72);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: 0 12px 30px rgba(45,35,80,.18), inset 0 1px 0 rgba(255,255,255,.7);
+    display: flex; align-items: center; padding: 0 16px; gap: 10px; color: #6E6A75; font-size: 14px;
+  }
+  .dark .inputbar { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); box-shadow: 0 12px 30px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,255,.2); color: #A7A1B8; }
+  .send { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(145deg,#7B6BE0,#5C8FE8); color: #fff; display: grid; place-items: center; font-size: 15px; margin-left: auto; }
+  .legend { position: absolute; left: 16px; bottom: 92px; font-size: 10.5px; line-height: 1.5; opacity: .55; }
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <div class="col">
+    <div class="label">浅色主题 · 液态玻璃</div>
+    <div class="phone light">
+      <div class="status"><span>9:41</span><span>●●●  〰  ▮</span></div>
+      <div class="appbar">
+        <div class="iconbtn">←</div>
+        <div class="avatar"></div>
+        <div class="who"><b>温叙安</b><small>刚刚在线</small></div>
+        <div class="iconbtn">⋯</div>
+      </div>
+      <div class="material-chip">气泡材质：液态玻璃 · Backdrop</div>
+      <div class="chat">
+        <div class="time">今天 09:38</div>
+
+        <div class="msg right">
+          <div>
+            <div class="bubble user"><div class="txt">今天路过那家面包店，想起你说喜欢可颂。</div></div>
+            <div class="meta">已读</div>
+          </div>
+        </div>
+
+        <div class="msg left">
+          <div>
+            <div class="bubble assistant"><div class="txt">那家的可颂要等刚出炉的那一炉。外皮一碰就掉渣，里面还是温的。你下次去，帮我看看橱窗里是不是还摆着那个蓝色的小牌子。</div></div>
+            <div class="meta">温叙安 · 09:39</div>
+          </div>
+        </div>
+
+        <div class="msg right">
+          <div>
+            <div class="bubble user small"><div class="txt">好，我替你看。</div></div>
+            <div class="meta">已读</div>
+          </div>
+        </div>
+
+        <div class="msg left">
+          <div>
+            <div class="bubble assistant"><div class="txt">嗯。你要是真看到了，回来告诉我它有没有换位置。</div></div>
+            <div class="meta">温叙安 · 09:40</div>
+          </div>
+        </div>
+      </div>
+      <div class="legend">高光 / 折射 / 色散由实机 AGSL<br>渲染，本图只校准浓淡与版式。</div>
+      <div class="inputbar"><span>说点什么…</span><div class="send">↑</div></div>
+    </div>
+    <div class="note">浅色：泡体偏清透，白高光在左上，边缘有一圈很薄的色散。</div>
+  </div>
+
+  <div class="col">
+    <div class="label">深色主题 · 液态玻璃</div>
+    <div class="phone dark">
+      <div class="status"><span>9:41</span><span>●●●  〰  ▮</span></div>
+      <div class="appbar">
+        <div class="iconbtn">←</div>
+        <div class="avatar" style="background:linear-gradient(145deg,#7E6BD8,#4A3F86);"></div>
+        <div class="who"><b>温叙安</b><small>刚刚在线</small></div>
+        <div class="iconbtn">⋯</div>
+      </div>
+      <div class="material-chip">气泡材质：液态玻璃 · Backdrop</div>
+      <div class="chat">
+        <div class="time">今天 22:47</div>
+
+        <div class="msg right">
+          <div>
+            <div class="bubble user"><div class="txt">今天有点累，不太想说话。</div></div>
+            <div class="meta">已读</div>
+          </div>
+        </div>
+
+        <div class="msg left">
+          <div>
+            <div class="bubble assistant"><div class="txt">那就不说。我把灯留着，你什么时候想开口都行。</div></div>
+            <div class="meta">温叙安 · 22:48</div>
+          </div>
+        </div>
+
+        <div class="msg right">
+          <div>
+            <div class="bubble user small"><div class="txt">……谢谢。</div></div>
+            <div class="meta">已读</div>
+          </div>
+        </div>
+
+        <div class="msg left">
+          <div>
+            <div class="bubble assistant"><div class="txt">不用谢。你先去洗个热水澡，回来要是还醒着，我陪你发会儿呆。</div></div>
+            <div class="meta">温叙安 · 22:49</div>
+          </div>
+        </div>
+      </div>
+      <div class="legend">深色下泡体压低透光，只留<br>边缘折光和一点冷色色散。</div>
+      <div class="inputbar"><span>说点什么…</span><div class="send">↑</div></div>
+    </div>
+    <div class="note">深色：泡体不做高亮磨砂，文字保持可读；低版本自动回退现有一档玻璃。</div>
+  </div>
+
+</div>
+</body>
+</html>
