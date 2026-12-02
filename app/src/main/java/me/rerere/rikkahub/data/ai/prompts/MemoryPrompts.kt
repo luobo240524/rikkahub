@@ -30,6 +30,7 @@ private val MEMORY_FORMAT_PROMPT = """
     - /people/* and /areas/*: always write 2-5 aliases — the name, the short form, and how the user actually refers to it ("我妈", "母亲", "老妈"; "那个项目", "改版项目").
     - /topics/*: add aliases when the topic has a common alternative word ("咖啡", "喝咖啡").
     - Keep them specific. "家", "朋友", "工作" match everywhere and make recall noisy.
+    - For /people/* and /areas/*, the title also works as a fallback alias, so a missing aliases list does not make the file unreachable; write the aliases anyway, the title is often too long to match how the user actually talks.
     - When an existing file already covers the subject, add the new name to its aliases instead of creating a second file.
 
     ## Layout (one topic per file)
