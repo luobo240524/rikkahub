@@ -75,6 +75,14 @@ class AssistantDetailVM(
             scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = emptyList()
         )
 
+    val memoryFolders = assistant
+        .flatMapLatest { currentAssistant ->
+            memoryRepository.getFoldersFlow(memoryIdOf(currentAssistant))
+        }
+        .stateIn(
+            scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = emptyList()
+        )
+
     val providers = settingsStore
         .settingsFlow
         .map { settings ->
@@ -191,6 +199,54 @@ class AssistantDetailVM(
             // 记忆变更提醒:下一轮对话告知助手(仅用户手动删;助手自己用工具写不经这里)
             runCatching { settingsStore.addMemoryChangeNotice(memoryIdOf(assistant.value), "删除了记忆文件 ${memory.path}") }
         }
+    }
+
+    fun createMemoryFolder(path: String, title: String?, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val folder = memoryRepository.createFolder(memoryIdOf(assistant.value), path, title)
+            if (folder != null) {
+                runCatching {
+                    settingsStore.addMemoryChangeNotice(
+                        memoryIdOf(assistant.value),
+                        "新建了记忆文件夹 ${folder.path}",
+                    )
+                }
+            }
+            onDone(folder != null)
+        }
+    }
+
+    fun deleteMemoryFolder(folder: me.rerere.rikkahub.data.model.MemoryFolder, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = memoryRepository.deleteFolder(memoryIdOf(assistant.value), folder.path)
+            if (ok) {
+                runCatching {
+                    settingsStore.addMemoryChangeNotice(
+                        memoryIdOf(assistant.value),
+                        "删除了记忆文件夹 ${folder.path}",
+                    )
+                }
+            }
+            onDone(ok)
+        }
+    }
+
+    /** 把记忆文件移进文件夹;返回写入结果供界面提示冲突 */
+    suspend fun moveMemoryIntoFolder(
+        memory: MemoryFile,
+        folderPath: String,
+    ): me.rerere.rikkahub.data.repository.MemoryWriteResult {
+        val target = "$folderPath/${memory.path.substringAfterLast('/')}"
+        val result = memoryRepository.moveFile(memoryIdOf(assistant.value), memory.path, target)
+        if (result is me.rerere.rikkahub.data.repository.MemoryWriteResult.Success) {
+            runCatching {
+                settingsStore.addMemoryChangeNotice(
+                    memoryIdOf(assistant.value),
+                    "把记忆文件 ${memory.path} 移到 $target",
+                )
+            }
+        }
+        return result
     }
 
     fun checkAvatarDelete(old: Assistant, new: Assistant) {

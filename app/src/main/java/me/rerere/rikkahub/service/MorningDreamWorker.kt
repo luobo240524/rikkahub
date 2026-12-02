@@ -8,6 +8,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.toJavaLocalDateTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -39,9 +40,9 @@ class MorningDreamWorker(
 
     override suspend fun doWork(): Result {
         runCatching { generateMorningDreams() }
-            .onFailure { android.util.Log.w("MorningDreamWorker", "generate dreams failed", it) }
+            .onFailure { android.util.Log.w(TAG, "generate dreams failed", it) }
         // 自续期:不管成败,排到下一个 07:30(进程被杀后 RikkaHubApp 启动也会补排)
-        runCatching { schedule(appContext) }
+        runCatching { scheduleNext(appContext) }
         return Result.success()
     }
 
@@ -51,18 +52,38 @@ class MorningDreamWorker(
         val providerManager = koin.get<ProviderManager>()
         val conversationRepo = koin.get<ConversationRepository>()
         val innerWorldRecorder = koin.get<InnerWorldRecorder>()
-        val settings = settingsStore.settingsFlow.first()
+        // 冷启动时 settingsFlow 的初始值是 Settings.dummy()(init=true),直接 first() 会拿到空模型后
+        // 静默 return——这就是「从来没有梦」的头号原因。等真实设置落盘后再跑。
+        val settings = withTimeoutOrNull(15_000L) {
+            settingsStore.settingsFlow.first { !it.init }
+        } ?: run {
+            android.util.Log.w(TAG, "settings not ready within 15s, skip morning dream")
+            return
+        }
 
-        val model = settings.findModelById(settings.fastModelId) ?: return
-        val provider = model.findProvider(settings.providers) ?: return
+        // 快速模型没配时退回聊天模型;两者都没有才放弃,并留下日志(不再静默)
+        val model = settings.findModelById(settings.fastModelId)
+            ?: settings.findModelById(settings.chatModelId)
+        if (model == null) {
+            android.util.Log.w(TAG, "no usable fast/chat model for dream")
+            return
+        }
+        val provider = model.findProvider(settings.providers) ?: run {
+            android.util.Log.w(TAG, "provider not found for dream model ${model.id}")
+            return
+        }
         val handler = providerManager.getProviderByType(provider)
 
-        val now = LocalDateTime.now()
-        val windowStart = now.minusHours(8).minusMinutes(30) // ≈昨晚 23:00
-        val windowEnd = now.minusMinutes(30)                 // 今晨 07:00
+        val today = LocalDate.now()
+        // 固定「昨夜」= 昨天 23:00 → 今天 07:00;不再用执行时刻反推(补跑/Doze 延后会把窗口推歪)
+        val windowStart = today.minusDays(1).atTime(23, 0)
+        val windowEnd = today.atTime(7, 0)
 
         for (assistant in settings.assistants) {
-            if (!assistant.innerWorldEnabled) continue
+            if (!assistant.innerWorldEnabled) {
+                android.util.Log.d(TAG, "skip ${assistant.id}: innerWorldEnabled=false")
+                continue
+            }
             runCatching {
                 val subject = assistant.id.toString()
                 val snapshot = innerWorldRecorder.snapshot(subject)
@@ -70,9 +91,12 @@ class MorningDreamWorker(
                     val latest = snapshot.dreams.first()
                     val latestDate = java.time.Instant.ofEpochMilli(latest.createdAt)
                         .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                    if (latestDate == LocalDate.now()) return@runCatching // 今天已经梦过了
+                    if (latestDate == today) {
+                        android.util.Log.d(TAG, "skip $subject: already dreamed today")
+                        return@runCatching
+                    }
                 }
-                // 睡眠判定:夜间窗口内(最近 5 个会话里)有 TA 对话之外的用户消息 = 没睡
+                // 睡眠判定:昨夜窗口内(最近 5 个会话里)有用户消息 = 没睡
                 val conversations = conversationRepo.getRecentConversations(assistant.id, 5)
                 val awakeAtNight = conversations.any { conv ->
                     conv.currentMessages.any { msg ->
@@ -80,7 +104,10 @@ class MorningDreamWorker(
                             valAt(msg.createdAt) >= windowStart && valAt(msg.createdAt) <= windowEnd
                     }
                 }
-                if (awakeAtNight) return@runCatching
+                if (awakeAtNight) {
+                    android.util.Log.d(TAG, "skip $subject: awake at night")
+                    return@runCatching
+                }
 
                 // 原料:近期念头 + 最近会话标题与最近几句
                 val thoughts = snapshot.thoughts.take(6).map { it.text }
@@ -89,7 +116,10 @@ class MorningDreamWorker(
                         .map { it.toText().take(60) }
                         .map { "${conv.title.ifBlank { "对话" }}:${it}" }
                 }.take(6)
-                if (thoughts.isEmpty() && chatBits.isEmpty()) return@runCatching // 没有任何原料
+                if (thoughts.isEmpty() && chatBits.isEmpty()) {
+                    android.util.Log.d(TAG, "skip $subject: no dream material")
+                    return@runCatching
+                }
 
                 val userAlias = assistant.userNickname?.takeIf { it.isNotBlank() } ?: "TA"
                 val name = assistant.name.ifBlank { "TA" }
@@ -113,17 +143,17 @@ class MorningDreamWorker(
                         ),
                     )
                 }
-                val parsed = runCatching {
-                    Json.parseToJsonElement(result.message.toText()).jsonObject
-                }.getOrNull() ?: return@runCatching
-                val text = parsed["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-                if (text.isBlank()) return@runCatching
-                val imagery = parsed["imagery"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-                val mood = parsed["mood"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val raw = result.message.toText()
+                val parsed = parseDreamJson(raw)
+                if (parsed == null) {
+                    android.util.Log.w(TAG, "dream json parse failed for $subject: ${raw.take(240)}")
+                    return@runCatching
+                }
+                val (text, imagery, mood) = parsed
                 val saved = innerWorldRecorder.saveDreamIfAbsent(subject, text, imagery, mood)
-                android.util.Log.i("MorningDreamWorker", "dream for $subject saved=$saved text=${text.take(30)}")
+                android.util.Log.i(TAG, "dream for $subject saved=$saved text=${text.take(30)}")
             }.onFailure {
-                android.util.Log.w("MorningDreamWorker", "dream failed for ${assistant.id}", it)
+                android.util.Log.w(TAG, "dream failed for ${assistant.id}", it)
             }
         }
     }
@@ -132,21 +162,69 @@ class MorningDreamWorker(
         createdAt.toJavaLocalDateTime()
 
     companion object {
+        private const val TAG = "MorningDreamWorker"
         private const val WORK_NAME = "morning_dream"
+        private const val WORK_NAME_CATCH_UP = "morning_dream_catchup"
         private const val DREAM_HOUR = 7
         private const val DREAM_MINUTE = 30
+        private const val CATCH_UP_UNTIL_HOUR = 12
 
-        /** 排到下一个 07:30 的 OneTime 任务(REPLACE:重复调用只保留最新) */
+        /**
+         * App 启动调用:先保证下一个 07:30 有任务(KEEP,不取消已排任务);
+         * 07:30–12:00 之间启动时另排一个立即执行的补跑任务(独立唯一名,不会顶掉正常任务),
+         * Worker 内部用「今天已梦过」去重。
+         */
         fun schedule(context: Context) {
             val now = LocalDateTime.now()
+            val today730 = now.toLocalDate().atTime(DREAM_HOUR, DREAM_MINUTE)
+            if (now.isAfter(today730) && now.hour < CATCH_UP_UNTIL_HOUR) {
+                enqueue(context, now, WORK_NAME_CATCH_UP)
+            }
+            enqueue(context, nextMorning(now), WORK_NAME)
+        }
+
+        /** Worker 自续期:只排下一个 07:30 */
+        fun scheduleNext(context: Context) {
+            enqueue(context, nextMorning(LocalDateTime.now()), WORK_NAME)
+        }
+
+        private fun nextMorning(now: LocalDateTime): LocalDateTime {
             var next = now.toLocalDate().atTime(DREAM_HOUR, DREAM_MINUTE)
             if (!next.isAfter(now)) next = next.plusDays(1)
-            val delay = Duration.between(now, next).toMillis().coerceAtLeast(0L)
+            return next
+        }
+
+        private fun enqueue(context: Context, target: LocalDateTime, workName: String) {
+            val delay = Duration.between(LocalDateTime.now(), target).toMillis().coerceAtLeast(0L)
             val request = OneTimeWorkRequestBuilder<MorningDreamWorker>()
                 .setInitialDelay(delay, TimeUnit.MILLISECONDS)
                 .build()
             WorkManager.getInstance(context)
-                .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+                .enqueueUniqueWork(workName, ExistingWorkPolicy.KEEP, request)
         }
     }
+}
+
+/**
+ * 从模型输出里取梦的 JSON:兼容 ```json 围栏、前后解释文字、多行;失败返回 null 由调用方记日志。
+ * 独立成顶层函数便于单测(模型很爱在 JSON 外面加一句「好的」)。
+ */
+internal fun parseDreamJson(raw: String): Triple<String, String, String>? {
+    val trimmed = raw.trim()
+        .removePrefix("```json")
+        .removePrefix("```JSON")
+        .removePrefix("```")
+        .let { if (it.endsWith("```")) it.dropLast(3) else it }
+        .trim()
+    val start = trimmed.indexOf('{')
+    val end = trimmed.lastIndexOf('}')
+    if (start < 0 || end <= start) return null
+    val obj = runCatching {
+        Json.parseToJsonElement(trimmed.substring(start, end + 1)).jsonObject
+    }.getOrNull() ?: return null
+    val text = obj["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+    if (text.isBlank()) return null
+    val imagery = obj["imagery"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+    val mood = obj["mood"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+    return Triple(text, imagery, mood)
 }

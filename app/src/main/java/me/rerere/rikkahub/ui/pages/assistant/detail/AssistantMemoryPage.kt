@@ -1,34 +1,47 @@
 package me.rerere.rikkahub.ui.pages.assistant.detail
 
 import android.text.format.DateUtils
+import android.widget.Toast
 import androidx.annotation.StringRes
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Brain02
 import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.Folder01
+import me.rerere.hugeicons.stroke.FolderAdd
 import me.rerere.hugeicons.stroke.Settings03
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,8 +63,9 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
-import me.rerere.rikkahub.data.model.groupByDirectory
+import me.rerere.rikkahub.data.model.MemoryFolder
 import me.rerere.rikkahub.data.model.memoryTitleOf
+import me.rerere.rikkahub.data.repository.MemoryWriteResult
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
 import me.rerere.rikkahub.ui.components.nav.BackButton
@@ -88,10 +103,15 @@ fun AssistantMemoryPage(id: String) {
     )
     val assistant by vm.assistant.collectAsStateWithLifecycle()
     val memories by vm.memories.collectAsStateWithLifecycle()
+    val folders by vm.memoryFolders.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val pagerState = rememberPagerState { MemoryTab.entries.size }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var showAddMenu by remember { mutableStateOf(false) }
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
 
     Scaffold(
         topBar = {
@@ -104,8 +124,36 @@ fun AssistantMemoryPage(id: String) {
                 },
                 actions = {
                     if (MemoryTab.entries[pagerState.currentPage] == MemoryTab.FILES) {
-                        IconButton(onClick = { navController.navigate(Screen.MemoryFile(vm.memoryId, null)) }) {
-                            Icon(HugeIcons.Add01, contentDescription = stringResource(R.string.add))
+                        Box {
+                            IconButton(onClick = { showAddMenu = true }) {
+                                Icon(HugeIcons.Add01, contentDescription = stringResource(R.string.add))
+                            }
+                            DropdownMenu(
+                                expanded = showAddMenu,
+                                onDismissRequest = { showAddMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.memory_file_page_new)) },
+                                    leadingIcon = {
+                                        Icon(HugeIcons.Add01, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    },
+                                    onClick = {
+                                        showAddMenu = false
+                                        navController.navigate(Screen.MemoryFile(vm.memoryId, null))
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.memory_folder_new)) },
+                                    leadingIcon = {
+                                        Icon(HugeIcons.FolderAdd, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    },
+                                    onClick = {
+                                        showAddMenu = false
+                                        newFolderName = ""
+                                        showNewFolderDialog = true
+                                    },
+                                )
+                            }
                         }
                     }
                 },
@@ -137,9 +185,37 @@ fun AssistantMemoryPage(id: String) {
                 when (MemoryTab.entries[page]) {
                     MemoryTab.FILES -> MemoryFilesTab(
                         memories = memories,
+                        folders = folders,
                         memoryEnabled = assistant.enableMemory,
                         onOpenMemory = { path -> navController.navigate(Screen.MemoryFile(vm.memoryId, path)) },
                         onDeleteMemory = { vm.deleteMemory(it) },
+                        onMoveMemory = { memory, folder ->
+                            scope.launch {
+                                when (val result = vm.moveMemoryIntoFolder(memory, folder.path)) {
+                                    is MemoryWriteResult.Success ->
+                                        Toast.makeText(context, R.string.memory_move_success, Toast.LENGTH_SHORT).show()
+
+                                    is MemoryWriteResult.Conflict ->
+                                        Toast.makeText(context, R.string.memory_move_conflict, Toast.LENGTH_SHORT).show()
+
+                                    is MemoryWriteResult.Rejected ->
+                                        Toast.makeText(context, result.reason, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        onDeleteFolder = { folder ->
+                            vm.deleteMemoryFolder(folder) { ok ->
+                                Toast.makeText(
+                                    context,
+                                    if (ok) R.string.memory_folder_deleted else R.string.memory_folder_not_empty,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                        onNewFolderRequest = {
+                            newFolderName = ""
+                            showNewFolderDialog = true
+                        },
                         onOpenSettings = {
                             scope.launch { pagerState.animateScrollToPage(MemoryTab.SETTINGS.ordinal) }
                         },
@@ -153,7 +229,59 @@ fun AssistantMemoryPage(id: String) {
             }
         }
     }
+
+    if (showNewFolderDialog) {
+        val slug = memoryFolderSlug(newFolderName)
+        AlertDialog(
+            onDismissRequest = { showNewFolderDialog = false },
+            title = { Text(stringResource(R.string.memory_folder_new)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextField(
+                        value = newFolderName,
+                        onValueChange = { newFolderName = it },
+                        label = { Text(stringResource(R.string.memory_folder_name)) },
+                        placeholder = { Text(stringResource(R.string.memory_folder_name_hint)) },
+                        singleLine = true,
+                    )
+                    if (slug.isNotBlank()) {
+                        Text(
+                            text = stringResource(R.string.memory_folder_path_hint, slug),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = slug.isNotBlank(),
+                    onClick = {
+                        showNewFolderDialog = false
+                        vm.createMemoryFolder("/topics/$slug", newFolderName.trim()) { ok ->
+                            if (!ok) {
+                                Toast.makeText(context, R.string.memory_folder_name_hint, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewFolderDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 }
+
+/** 文件夹名 → 路径 slug:中文原样保留,空白/路径分隔符换连字符 */
+private fun memoryFolderSlug(raw: String): String =
+    raw.trim()
+        .replace(Regex("[/\\\\:*?\"<>|\\s]+"), "-")
+        .trim('-')
 
 @Composable
 private fun MemorySettingsTab(
@@ -284,19 +412,61 @@ private fun MemorySettingsTab(
     }
 }
 
+private data class MemoryGroup(
+    val directory: String,
+    val folder: MemoryFolder?,
+    val files: List<MemoryFile>,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MemoryFilesTab(
     memories: List<MemoryFile>,
+    folders: List<MemoryFolder>,
     memoryEnabled: Boolean,
     onOpenMemory: (path: String) -> Unit,
     onDeleteMemory: (MemoryFile) -> Unit,
+    onMoveMemory: (MemoryFile, MemoryFolder) -> Unit,
+    onDeleteFolder: (MemoryFolder) -> Unit,
+    onNewFolderRequest: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     var pendingDeleteMemory by remember { mutableStateOf<MemoryFile?>(null) }
-    val memoryGroups = remember(memories) { memories.groupByDirectory() }
+    var pendingDeleteFolder by remember { mutableStateOf<MemoryFolder?>(null) }
+    var pendingMoveMemory by remember { mutableStateOf<MemoryFile?>(null) }
+    val moveSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // /topics 下的文件夹 = 显式文件夹表 ∪ 文件路径派生目录;其余目录仍按原 groupByDirectory
+    val topicFolders = remember(memories, folders) {
+        val byPath = folders.associateBy { it.path }
+        val derived = memories.map { it.directory }.filter { it.startsWith("/topics/") }
+        (folders.map { it.path } + derived).distinct()
+            .map { byPath[it] ?: MemoryFolder(path = it) }
+            .sortedWith(compareBy({ it.sortOrder }, { it.path }))
+    }
+    val groups = remember(memories, folders, topicFolders) {
+        val byDir = memories.groupBy { it.directory }
+        val result = mutableListOf<MemoryGroup>()
+        fun add(directory: String, folder: MemoryFolder? = null) {
+            result += MemoryGroup(directory, folder, byDir[directory].orEmpty())
+        }
+        add("/")
+        add("/topics")
+        topicFolders.forEach { add(it.path, it) }
+        add("/areas")
+        add("/people")
+        byDir.keys
+            .filter {
+                it != "/" && it != "/topics" && it != "/areas" && it != "/people" &&
+                    !it.startsWith("/topics/")
+            }
+            .sorted()
+            .forEach { add(it) }
+        result.filter { it.folder != null || it.files.isNotEmpty() }
+    }
 
     // 空列表不滚动，占位才能在剩余空间里居中
-    if (memoryGroups.isEmpty()) {
+    if (groups.isEmpty()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -332,23 +502,63 @@ private fun MemoryFilesTab(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            memoryGroups.fastForEach { (directory, files) ->
+            groups.fastForEach { group ->
                 CardGroup(
-                    title = { Text(memorySectionTitle(directory)) },
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (group.folder != null) group.folder.displayTitle
+                                else memorySectionTitle(group.directory)
+                            )
+                            if (group.folder != null) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                IconButton(
+                                    onClick = { pendingDeleteFolder = group.folder },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(
+                                        HugeIcons.Delete01,
+                                        contentDescription = stringResource(R.string.delete),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    },
                 ) {
-                    files.fastForEach { memory ->
+                    if (group.files.isEmpty()) {
+                        item(
+                            leadingContent = { Icon(HugeIcons.Folder01, contentDescription = null) },
+                            headlineContent = { Text(stringResource(R.string.memory_folder_empty)) },
+                            supportingContent = { Text(stringResource(R.string.memory_folder_empty_hint)) },
+                        )
+                    }
+                    group.files.fastForEach { memory ->
                         item(
                             onClick = { onOpenMemory(memory.path) },
                             trailingContent = {
                                 ItemActionMenu(
-                                    actions = listOf(
-                                        ItemAction(
-                                            text = stringResource(R.string.delete),
-                                            icon = HugeIcons.Delete01,
-                                            destructive = true,
-                                            onClick = { pendingDeleteMemory = memory },
-                                        ),
-                                    )
+                                    actions = buildList {
+                                        if (topicFolders.isNotEmpty() &&
+                                            (memory.directory == "/topics" || memory.directory.startsWith("/topics/"))
+                                        ) {
+                                            add(
+                                                ItemAction(
+                                                    text = stringResource(R.string.memory_move_to_folder),
+                                                    icon = HugeIcons.Folder01,
+                                                    onClick = { pendingMoveMemory = memory },
+                                                )
+                                            )
+                                        }
+                                        add(
+                                            ItemAction(
+                                                text = stringResource(R.string.delete),
+                                                icon = HugeIcons.Delete01,
+                                                destructive = true,
+                                                onClick = { pendingDeleteMemory = memory },
+                                            )
+                                        )
+                                    }
                                 )
                             },
                             headlineContent = {
@@ -391,6 +601,63 @@ private fun MemoryFilesTab(
         )
     }
 
+    pendingMoveMemory?.let { memory ->
+        ModalBottomSheet(
+            onDismissRequest = { pendingMoveMemory = null },
+            sheetState = moveSheetState,
+        ) {
+            Text(
+                text = stringResource(R.string.memory_move_sheet_title, memory.title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            topicFolders.fastForEach { folder ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            pendingMoveMemory = null
+                            onMoveMemory(memory, folder)
+                        }
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(HugeIcons.Folder01, contentDescription = null)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(folder.displayTitle)
+                        Text(
+                            text = stringResource(
+                                R.string.assistant_page_memory_count,
+                                memories.count { it.directory == folder.path },
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        pendingMoveMemory = null
+                        onNewFolderRequest()
+                    }
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(HugeIcons.FolderAdd, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = stringResource(R.string.memory_folder_new),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(modifier = Modifier.size(20.dp))
+        }
+    }
+
     RikkaConfirmDialog(
         show = pendingDeleteMemory != null,
         title = stringResource(R.string.confirm_delete),
@@ -409,6 +676,21 @@ private fun MemoryFilesTab(
             )
         }
     )
+
+    pendingDeleteFolder?.let { folder ->
+        RikkaConfirmDialog(
+            show = true,
+            title = stringResource(R.string.memory_folder_delete_confirm, folder.displayTitle),
+            confirmText = stringResource(R.string.confirm),
+            dismissText = stringResource(R.string.cancel),
+            onConfirm = {
+                pendingDeleteFolder = null
+                onDeleteFolder(folder)
+            },
+            onDismiss = { pendingDeleteFolder = null },
+            text = { Text(folder.path) },
+        )
+    }
 }
 
 // 根目录下是 profile 和 preferences，都是关于用户本人的；记忆格式约定的几个目录有译名，其余的从目录名推

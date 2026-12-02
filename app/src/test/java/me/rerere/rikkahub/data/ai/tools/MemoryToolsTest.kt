@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.repository.FakeMemoryDAO
+import me.rerere.rikkahub.data.repository.FakeMemoryFolderDAO
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,7 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MemoryToolsTest {
-    private val repository = MemoryRepository(FakeMemoryDAO())
+    private val repository = MemoryRepository(FakeMemoryDAO(), FakeMemoryFolderDAO())
     private val tools = buildMemoryTools(repository, "assistant").associateBy { it.name }
 
     private suspend fun call(name: String, args: JsonObjectBuilder.() -> Unit): JsonObject {
@@ -147,5 +148,52 @@ class MemoryToolsTest {
         }
         assertEquals("true", deleted.string("deleted"))
         assertFalse(call(MemoryToolNames.LIST) {}.toString().contains("/people/mom.md"))
+    }
+
+    @Test
+    fun `folder can be created empty and memory files can be moved into it`() = runBlocking {
+        repository.writeFile("assistant", "/topics/coffee.md", "- [stated] Likes latte\n")
+        val file = repository.getFile("assistant", "/topics/coffee.md")!!
+
+        val folder = call(MemoryToolNames.FOLDER_CREATE) {
+            put("path", "/topics/coffee")
+            put("title", "咖啡")
+        }
+        assertEquals("/topics/coffee", folder.string("path"))
+        assertEquals("咖啡", folder.string("title"))
+
+        val moved = call(MemoryToolNames.MOVE) {
+            put("from_path", "/topics/coffee.md")
+            put("to_path", "/topics/coffee/coffee.md")
+            put("if_version", file.version)
+        }
+        assertNull(moved["error"])
+        assertNull(repository.getFile("assistant", "/topics/coffee.md"))
+        assertEquals(
+            "- [stated] Likes latte\n",
+            repository.getFile("assistant", "/topics/coffee/coffee.md")?.content,
+        )
+
+        val listed = call(MemoryToolNames.LIST) { put("path_prefix", "/topics/") }
+        val folderJson = listed.getValue("folders").jsonArray.single().jsonObject
+        assertEquals("/topics/coffee", folderJson.string("path"))
+        assertEquals("false", folderJson.string("empty"))
+    }
+
+    @Test
+    fun `move refuses to overwrite an existing destination`() = runBlocking {
+        repository.writeFile("assistant", "/topics/a.md", "a")
+        repository.writeFile("assistant", "/topics/b.md", "b")
+        val version = repository.getFile("assistant", "/topics/a.md")!!.version
+
+        val result = call(MemoryToolNames.MOVE) {
+            put("from_path", "/topics/a.md")
+            put("to_path", "/topics/b.md")
+            put("if_version", version)
+        }
+
+        assertNotNull(result["error"])
+        assertEquals("a", repository.getFile("assistant", "/topics/a.md")?.content)
+        assertEquals("b", repository.getFile("assistant", "/topics/b.md")?.content)
     }
 }

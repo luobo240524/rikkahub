@@ -27,9 +27,11 @@ object MemoryToolNames {
     const val APPEND = "memory_append"
     const val DELETE = "memory_delete"
     const val LIST = "memory_list"
+    const val FOLDER_CREATE = "memory_folder_create"
+    const val MOVE = "memory_move"
 
     /** 会改动记忆库的工具 */
-    val WRITES = setOf(WRITE, STR_REPLACE, APPEND, DELETE)
+    val WRITES = setOf(WRITE, STR_REPLACE, APPEND, DELETE, FOLDER_CREATE, MOVE)
 }
 
 private const val MAX_READ_PATHS = 20
@@ -178,8 +180,61 @@ fun buildMemoryTools(
         }
     ),
     Tool(
+        name = MemoryToolNames.FOLDER_CREATE,
+        description = """
+            Create a folder under /topics to group related memory files (empty folders are allowed).
+            Use it when several files belong to the same theme; then move them in with ${MemoryToolNames.MOVE}.
+            Path must look like /topics/coffee or /topics/work/projects.
+        """.trimIndent(),
+        parameters = {
+            InputSchema.Obj(
+                properties = buildJsonObject {
+                    put("path", stringSchema("Folder path under /topics, e.g. /topics/coffee"))
+                    put("title", stringSchema("Optional display title; defaults to the last path segment"))
+                },
+                required = listOf("path")
+            )
+        },
+        execute = { args ->
+            val path = args.string("path")
+            val title = (args.jsonObject["title"] as? JsonPrimitive)?.contentOrNull
+            val folder = repository.createFolder(assistantId, path, title)
+                ?: error("Invalid folder path \"$path\". Use /topics/<name>.")
+            toolOutput {
+                put("path", folder.path)
+                put("title", folder.displayTitle)
+            }
+        }
+    ),
+    Tool(
+        name = MemoryToolNames.MOVE,
+        description = """
+            Move a memory file to another path, typically into a /topics folder.
+            The destination must not already exist. Pass if_version from the most recent read or write.
+        """.trimIndent(),
+        parameters = {
+            InputSchema.Obj(
+                properties = buildJsonObject {
+                    put("from_path", stringSchema("Current path of the file"))
+                    put("to_path", stringSchema("New path, e.g. /topics/coffee/beans.md"))
+                    put("if_version", stringSchema(IF_VERSION_DESCRIPTION))
+                },
+                required = listOf("from_path", "to_path", "if_version")
+            )
+        },
+        execute = { args ->
+            val toPath = args.string("to_path")
+            repository.moveFile(
+                assistantId = assistantId,
+                fromPath = args.string("from_path"),
+                toPath = toPath,
+                ifVersion = args.string("if_version"),
+            ).toToolOutput(toPath)
+        }
+    ),
+    Tool(
         name = MemoryToolNames.LIST,
-        description = "List memory files (path, size, update time), optionally filtered by path prefix.",
+        description = "List memory files (path, size, update time) and folders, optionally filtered by path prefix.",
         parameters = {
             InputSchema.Obj(
                 properties = buildJsonObject {
@@ -189,7 +244,15 @@ fun buildMemoryTools(
         },
         execute = { args ->
             val prefix = (args.jsonObject["path_prefix"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-            val files = repository.getFiles(assistantId).filter { it.path.startsWith(prefix) }
+            val allFiles = repository.getFiles(assistantId)
+            val files = allFiles.filter { it.path.startsWith(prefix) }
+            val storedFolders = repository.getFolders(assistantId).filter { it.path.startsWith(prefix) }
+            // 只靠文件路径也能形成文件夹;与显式文件夹合并,避免 UI 有、模型看不到
+            val derivedFolders = allFiles
+                .map { it.directory }
+                .filter { it.startsWith("/topics/") && it.startsWith(prefix) }
+                .distinct()
+            val folderPaths = (storedFolders.map { it.path } + derivedFolders).distinct().sorted()
             toolOutput {
                 put("files", buildJsonArray {
                     files.forEach { file ->
@@ -197,6 +260,16 @@ fun buildMemoryTools(
                             put("path", file.path)
                             put("size", file.content.toByteArray().size)
                             put("updated_at", Instant.ofEpochMilli(file.updatedAt).toString())
+                        })
+                    }
+                })
+                put("folders", buildJsonArray {
+                    folderPaths.forEach { path ->
+                        add(buildJsonObject {
+                            put("path", path)
+                            put("title", storedFolders.firstOrNull { it.path == path }?.displayTitle
+                                ?: me.rerere.rikkahub.data.model.memoryTitleOf(path.substringAfterLast('/')))
+                            put("empty", allFiles.none { it.path.startsWith("$path/") })
                         })
                     }
                 })

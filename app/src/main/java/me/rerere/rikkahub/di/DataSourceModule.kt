@@ -73,6 +73,10 @@ val dataSourceModule = module {
     }
 
     single {
+        get<AppDatabase>().memoryFolderDao()
+    }
+
+    single {
         get<AppDatabase>().genMediaDao()
     }
 

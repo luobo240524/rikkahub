@@ -37,6 +37,7 @@ private val MEMORY_FORMAT_PROMPT = """
     - /profile.md: who the user is. Name, occupation, location and other facts that will still hold in three months. Under 300 words.
     - /preferences.md: how the user wants you to respond: format, length, tone, what to skip. The user's interests and hobbies do not go here.
     - /topics/<domain>.md: facts about the user, grouped by domain (food, schedule, investing, ...).
+    - /topics/<folder>/<domain>.md: when one domain grows several files, group them in a folder. Create the folder first with memory_folder_create, then move files in with memory_move (or write directly into it).
     - /areas/<name>.md: ongoing things: projects, a house hunt, taxes, a class being taught. Record decisions, constraints, deadlines and current status.
     - /people/<name-or-relation>.md: people who matter for later conversations: their relationship to the user and what they are involved in together.
 
