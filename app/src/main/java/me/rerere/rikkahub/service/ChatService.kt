@@ -893,6 +893,24 @@ class ChatService(
         val vitalsNowPrompt = if (!backgroundActivity && assistant.vitalsEnabled && assistant.vitalsInjectEnabled) {
             vitalsRecorder.nowPrompt(assistant.id.toString(), userAlias)
         } else null
+        // 昨夜的梦:内心世界开启时把最近 24h 的梦带进上下文,TA 被问起时能答;
+        // 不主动复述,也不暴露「数据库/记录」这类来源。没梦/超时则不注入。
+        val dreamPrompt = if (!backgroundActivity && assistant.innerWorldEnabled) {
+            runCatching { innerWorldRecorder.latestDream(assistant.id.toString()) }.getOrNull()
+                ?.takeIf { System.currentTimeMillis() - it.createdAt < 24L * 3_600_000L }
+                ?.let { dream ->
+                    val extra = buildString {
+                        if (dream.imagery.isNotBlank()) append("意象:").append(dream.imagery)
+                        if (dream.wakeMood.isNotBlank()) {
+                            if (isNotEmpty()) append(";")
+                            append("醒来心情:").append(dream.wakeMood)
+                        }
+                    }
+                    "【昨夜的梦】你昨夜梦到:${dream.text}" +
+                        (if (extra.isNotBlank()) "($extra)" else "") +
+                        "。这是你自己真实做过的梦,被${userAlias}问起时自然地讲,不要主动反复提,也不要提系统或记录。"
+                }
+        } else null
         // 内心世界驱力注入已按设计门控移除(r399):驱力值只驱动「行为」——驱力冲顶主动找你
         // (runDrivePeakCheck)、自主活动(runAutonomousActivityCheck)两处触发,各自 prompt 里自带 driveLabel;
         // 聊天每轮不再注入「此刻的心事」(describeForPrompt 的「带着这股劲儿自然说话」强引导聊天风格,
@@ -1007,7 +1025,8 @@ class ChatService(
                         userTexts = me.rerere.rikkahub.data.ai.prompts.recentUserTextsForRecall(tailBase),
                     ),
                     vitalsNowPrompt,
-                    // r399: driveNowPrompt 移除——驱力只驱动行为(冲顶/自主活动),不再影响聊天风格
+                    // r399: driveNowPrompt 移除——驱力只驱动行为,不再影响聊天风格
+                    dreamPrompt,
                     readStatusPrompt,
                     // r394b: 一起听注入含当前歌词行(播放中每秒都变),听歌期间同样打穿缓存
                     musicStatusPrompt,
@@ -1060,6 +1079,7 @@ class ChatService(
                     anniversaryPrompt,
                     memoryNoticePrompt,
                     if (cacheFriendly) null else vitalsNowPrompt,
+                    if (cacheFriendly) null else dreamPrompt,
                     // r399: driveNowPrompt 已移除(驱力只驱动行为,不影响聊天风格)
                     worldNoticePrompt,
                 ).joinToString("\n\n").ifBlank { null },

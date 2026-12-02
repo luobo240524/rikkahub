@@ -5,9 +5,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.rerere.rikkahub.data.db.dao.MemoryDAO
+import me.rerere.rikkahub.data.db.dao.MemoryFolderDAO
 import me.rerere.rikkahub.data.db.entity.MemoryFileEntity
+import me.rerere.rikkahub.data.db.entity.MemoryFolderEntity
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
+import me.rerere.rikkahub.data.model.MemoryFolder
 
 sealed interface MemoryWriteResult {
     /** [file] 为 null 表示文件已被删除 */
@@ -25,7 +28,10 @@ sealed interface MemoryWriteResult {
  * 写操作都带 ifVersion 做乐观锁：传 [NEW_FILE_VERSION] 表示新建，传版本号表示基于该版本修改，
  * 传 null 则不校验（用户在界面里直接编辑）。
  */
-class MemoryRepository(private val memoryDAO: MemoryDAO) {
+class MemoryRepository(
+    private val memoryDAO: MemoryDAO,
+    private val memoryFolderDAO: MemoryFolderDAO,
+) {
     companion object {
         const val GLOBAL_MEMORY_ID = "__global__"
         const val NEW_FILE_VERSION = "new"
@@ -43,6 +49,65 @@ class MemoryRepository(private val memoryDAO: MemoryDAO) {
     suspend fun getFile(assistantId: String, path: String): MemoryFile? {
         val normalized = MemoryFile.normalizePath(path) ?: return null
         return memoryDAO.getFile(assistantId, normalized)?.toMemoryFile()
+    }
+
+    // ================= 文件夹(只用于「话题」收纳) =================
+
+    fun getFoldersFlow(assistantId: String): Flow<List<MemoryFolder>> =
+        memoryFolderDAO.getFoldersFlow(assistantId).map { list -> list.map { it.toMemoryFolder() } }
+
+    suspend fun getFolders(assistantId: String): List<MemoryFolder> =
+        memoryFolderDAO.getFolders(assistantId).map { it.toMemoryFolder() }
+
+    /** 新建/更新文件夹(空文件夹也能先建);路径不合法返回 null */
+    suspend fun createFolder(assistantId: String, path: String, title: String? = null): MemoryFolder? {
+        val normalized = MemoryFolder.normalizePath(path) ?: return null
+        val existing = memoryFolderDAO.getFolder(assistantId, normalized)
+        val entity = MemoryFolderEntity(
+            assistantId = assistantId,
+            path = normalized,
+            title = title?.trim()?.takeIf { it.isNotEmpty() } ?: existing?.title.orEmpty(),
+            sortOrder = existing?.sortOrder ?: 0,
+            createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+        )
+        memoryFolderDAO.upsertFolder(entity)
+        return entity.toMemoryFolder()
+    }
+
+    /** 删除空文件夹;下面还有记忆文件时返回 false,不静默丢文件 */
+    suspend fun deleteFolder(assistantId: String, path: String): Boolean {
+        val normalized = MemoryFolder.normalizePath(path) ?: return false
+        val hasFiles = memoryDAO.getFilesOfAssistant(assistantId)
+            .any { it.path.startsWith("$normalized/") }
+        if (hasFiles) return false
+        memoryFolderDAO.deleteFolder(assistantId, normalized)
+        return true
+    }
+
+    /** 移动记忆文件到新路径;目标已存在或版本不符返回 Conflict,不覆盖 */
+    suspend fun moveFile(
+        assistantId: String,
+        fromPath: String,
+        toPath: String,
+        ifVersion: String? = null,
+    ): MemoryWriteResult = writeLock.withLock {
+        val from = MemoryFile.normalizePath(fromPath) ?: return invalidPath(fromPath)
+        val to = MemoryFile.normalizePath(toPath) ?: return invalidPath(toPath)
+        if (from == to) {
+            return MemoryWriteResult.Success(memoryDAO.getFile(assistantId, from)?.toMemoryFile())
+        }
+        val currentEntity = memoryDAO.getFile(assistantId, from)
+        val current = currentEntity?.toMemoryFile()
+        if (current == null || (ifVersion != null && ifVersion != current.version)) {
+            return MemoryWriteResult.Conflict(current)
+        }
+        if (memoryDAO.getFile(assistantId, to) != null) {
+            return MemoryWriteResult.Conflict(memoryDAO.getFile(assistantId, to)?.toMemoryFile())
+        }
+        val moved = currentEntity.copy(path = to, updatedAt = System.currentTimeMillis())
+        memoryDAO.upsertFile(moved)
+        memoryDAO.deleteFile(assistantId, from)
+        MemoryWriteResult.Success(moved.toMemoryFile())
     }
 
     /** 新建或整体覆盖 */
@@ -101,12 +166,18 @@ class MemoryRepository(private val memoryDAO: MemoryDAO) {
 
     suspend fun deleteFilesOfAssistant(assistantId: String) {
         memoryDAO.deleteFilesOfAssistant(assistantId)
+        memoryFolderDAO.deleteFoldersOfAssistant(assistantId)
     }
 
     suspend fun copyFiles(fromAssistantId: String, toAssistantId: String) {
         val files = memoryDAO.getFilesOfAssistant(fromAssistantId)
-        if (files.isEmpty()) return
-        memoryDAO.upsertFiles(files.map { it.copy(assistantId = toAssistantId) })
+        if (files.isNotEmpty()) {
+            memoryDAO.upsertFiles(files.map { it.copy(assistantId = toAssistantId) })
+        }
+        val folders = memoryFolderDAO.getFolders(fromAssistantId)
+        if (folders.isNotEmpty()) {
+            folders.forEach { memoryFolderDAO.upsertFolder(it.copy(assistantId = toAssistantId)) }
+        }
     }
 
     private sealed interface Edit {
@@ -154,6 +225,13 @@ val Assistant.memoryId: String
     get() = if (useGlobalMemory) MemoryRepository.GLOBAL_MEMORY_ID else id.toString()
 
 private fun MemoryFileEntity.toMemoryFile() = MemoryFile(path = path, content = content, updatedAt = updatedAt)
+
+private fun MemoryFolderEntity.toMemoryFolder() = MemoryFolder(
+    path = path,
+    title = title,
+    sortOrder = sortOrder,
+    createdAt = createdAt,
+)
 
 // 删掉的是完整一行时连换行一起去掉，不留空行
 private fun String.replaceAt(index: Int, length: Int, replacement: String): String {

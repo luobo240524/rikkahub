@@ -79,6 +79,10 @@ class WorldRepository(
     fun observeLights(assistantId: String): Flow<List<WorldLightEntity>> =
         lightDao.flowByAssistant(assistantId)
 
+    /** 留灯正文快照(按点亮时间倒序);助手 world_read 读正文用 */
+    suspend fun getLightsSnapshot(assistantId: String): List<WorldLightEntity> =
+        lightDao.getByAssistant(assistantId).sortedByDescending { it.litAt }
+
     suspend fun addLight(assistantId: String, author: String, content: String): WorldLightEntity {
         val entity = WorldLightEntity(
             assistantId = assistantId,

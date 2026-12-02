@@ -339,6 +339,10 @@ class InnerWorldRecorder(
         )
     }
 
+    /** 最近一条梦(聊天上下文注入用;没有返回 null) */
+    suspend fun latestDream(subject: String): me.rerere.rikkahub.data.db.entity.InnerDreamEntity? =
+        withContext(Dispatchers.IO) { innerWorldDAO.latestDream(subject) }
+
     /** 念头标记已读(打开念头页时调) */
     fun markThoughtsRead(subject: String) {
         appScope.launch { runCatching { innerWorldDAO.markAllThoughtsRead(subject) } }

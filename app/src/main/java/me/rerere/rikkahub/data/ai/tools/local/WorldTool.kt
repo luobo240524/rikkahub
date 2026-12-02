@@ -35,7 +35,11 @@ private val WORLD_PROMPT =
     "world_read/world_write 是你们共同的小世界(碎碎念/留灯/花园/宠物/邮局信件):粮仓每聊一轮 +1,喂食消耗;" +
         "宠物要喂要陪,蛋攒孵化信号(普通满 7、稀有金蛋满 9)破壳;花会渴会生虫,浇水除虫照顾它们;" +
         "邮局信件用 read_letter 看(list 列表/read 读全文,到点前不能拆)。" +
-        "在 ${me.rerere.rikkahub.service.USER_ALIAS_TOKEN}提起世界相关话题(宠物/花/灯/心情/信)时,先 world_read 看现状再回答,别凭空编。"
+        "world_read 的 action=snapshot 看总览;thoughts 读碎碎念正文(可按 author/limit);lights 读留灯正文;" +
+        "mailbox_draw 从信箱随机抽一张碎碎念(会标记已抽,抽完一轮会重置,别刷)。" +
+        "在 ${me.rerere.rikkahub.service.USER_ALIAS_TOKEN}提起世界相关话题(宠物/花/灯/心情/信/碎碎念)时," +
+        "先 world_read 看对应正文再回答,别凭空编;" +
+        "只有 ${me.rerere.rikkahub.service.USER_ALIAS_TOKEN}让你抽信箱、或你确实想翻一翻时,才用 mailbox_draw。"
 
 private fun worldGuidance(): String =
     "写碎碎念/留灯/信件要自然,是写给 TA 看的真心话,不是任务汇报;照顾宠物与花园的动作别高频刷,像日常陪伴一样偶尔来一下。"
@@ -59,61 +63,160 @@ private suspend fun pickPet(
     }
 }
 
+private fun worldThoughtLine(t: me.rerere.rikkahub.data.db.entity.WorldThoughtEntity): String {
+    val who = if (t.author == "user") "你" else "我"
+    val mood = WorldConstants.MOODS[t.mood]?.first ?: t.mood
+    val drawn = t.drawnAt?.let { " · 已被信箱抽出" } ?: ""
+    return "#${t.id} [$who] ${worldTime(t.createdAt)} 心情:$mood$drawn\n${t.content}"
+}
+
+private fun worldLightLine(l: me.rerere.rikkahub.data.db.entity.WorldLightEntity): String {
+    val who = if (l.author == "user") "你" else "我"
+    val state = l.outAt?.let { "已点开(${worldTime(it)})" } ?: "亮着"
+    return "#${l.id} [$who] 点亮于 ${worldTime(l.litAt)} · $state\n${l.content}"
+}
+
 internal fun buildWorldReadTool(
     repository: WorldRepository,
     assistantId: String,
 ): Tool = Tool(
     name = "world_read",
-    description = "Read the current snapshot of your shared little world (whispers mailbox, night lights, " +
-        "garden pots, pets and granary). Use it before talking about the world, pets, plants or lights.",
-    parameters = { InputSchema.Obj(properties = buildJsonObject {}, required = listOf()) },
+    description = "Read your shared little world. action=snapshot shows the overview (granary, pets, plants, " +
+        "light count, whisper count, letters); action=thoughts returns the actual whisper/碎碎念 texts " +
+        "(optional author/limit/include_drawn); action=lights returns the actual night-light texts; " +
+        "action=mailbox_draw randomly draws one undrawn whisper from the mailbox (it is marked drawn).",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("action", buildJsonObject {
+                    put("type", "string")
+                    put("enum", jsonListOf(listOf("snapshot", "thoughts", "lights", "mailbox_draw")))
+                    put(
+                        "description",
+                        "snapshot = overview (default); thoughts = whisper texts; lights = night-light texts; " +
+                            "mailbox_draw = draw one undrawn whisper"
+                    )
+                })
+                put("limit", buildJsonObject {
+                    put("type", "integer")
+                    put("description", "Max items for thoughts/lights, 1-50 (default 10)")
+                })
+                put("author", buildJsonObject {
+                    put("type", "string")
+                    put("enum", jsonListOf(listOf("all", "user", "assistant")))
+                    put("description", "Filter thoughts/lights by author; default all")
+                })
+                put("include_drawn", buildJsonObject {
+                    put("type", "boolean")
+                    put("description", "For thoughts: include whispers already drawn from the mailbox; default true")
+                })
+            },
+            required = emptyList(),
+        )
+    },
     systemPrompt = { _, _ -> WORLD_PROMPT + worldGuidance() + me.rerere.rikkahub.service.NAMING_GUIDE },
-    execute = { _ ->
+    execute = { args ->
+        val argsObj = args as? JsonObject
+        val action = (argsObj?.get("action") as? JsonPrimitive)?.contentOrNull
+            ?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: "snapshot"
+        val limit = ((argsObj?.get("limit") as? JsonPrimitive)?.intOrNull ?: 10).coerceIn(1, 50)
+        val author = (argsObj?.get("author") as? JsonPrimitive)?.contentOrNull
+            ?.trim()?.lowercase()?.takeIf { it in setOf("all", "user", "assistant") } ?: "all"
+        val includeDrawn = (argsObj?.get("include_drawn") as? JsonPrimitive)?.contentOrNull
+            ?.toBooleanStrictOrNull() ?: true
+
         val text = withContext(Dispatchers.IO) {
             try {
                 withTimeout(5_000) {
-                    val now = System.currentTimeMillis()
-                    val granary = repository.currentGranary(assistantId)
-                    val pets = repository.getPetsSnapshot(assistantId)
-                    val plants = repository.fetchPlantsWithDecay(assistantId)
-                    val litLights = repository.litLightCount(assistantId)
-                    val thoughts = repository.getThoughtsSnapshot(assistantId)
-                    val undrawn = repository.mailboxUndrawnCount(assistantId)
-                    val letters = repository.getLettersSnapshot(assistantId)
-                    buildString {
-                        appendLine("【粮仓】$granary 份(每聊一轮+1,喂食消耗)")
-                        if (pets.isEmpty()) {
-                            appendLine("【宠物】还没有住户(TA 可以在「宠物」页领养,上限 ${WorldConstants.MAX_PETS} 只)")
-                        } else {
-                            appendLine("【宠物】" + pets.joinToString(";") { p ->
-                                val kind = WorldConstants.PET_KINDS[p.species] ?: p.species
-                                if (p.species == "egg") {
-                                    val need = if (p.isGolden) WorldConstants.HATCH_NEED_RARE else WorldConstants.HATCH_NEED
-                                    "${p.name}#${p.id}($kind/孵化信号 ${p.hatchSignals / 10f}/${need / 10f})"
-                                } else {
-                                    val hungry = now - p.lastFedAt > WorldConstants.HUNGRY_AFTER_HOURS * 3600_000L
-                                    val stage = WorldConstants.petStageOf(
-                                        WorldConstants.petEffGrowth(p.growth, p.bornAt, p.createdAt, now),
-                                        WorldConstants.petDays(p.bornAt, p.createdAt, now),
-                                    )
-                                    "${p.name}#${p.id}($kind/${p.gender}/${if (hungry) "饿了" else "不饿"}/${WorldConstants.petStageName(stage)}·成长${WorldConstants.petEffGrowth(p.growth, p.bornAt, p.createdAt, now)})"
-                                }
-                            })
+                    when (action) {
+                        "thoughts" -> {
+                            val all = repository.getThoughtsSnapshot(assistantId)
+                                .filter { author == "all" || it.author == author }
+                            val list = all.filter { includeDrawn || it.drawnAt == null }
+                                .sortedByDescending { it.createdAt }
+                                .take(limit)
+                            buildString {
+                                appendLine(
+                                    "【碎碎念】共 ${all.size} 条" +
+                                        (if (author == "all") "" else "(作者=$author)") +
+                                        ",本页 ${list.size} 条" +
+                                        (if (includeDrawn) "" else "(只看未抽)")
+                                )
+                                if (list.isEmpty()) appendLine("没有符合条件的碎碎念。")
+                                list.forEach { appendLine(worldThoughtLine(it)) }
+                            }
                         }
-                        appendLine("【花园】" + plants.joinToString(";") { p ->
-                            val flower = WorldConstants.FLOWERS[p.species] ?: "空盆"
-                            if (p.species == null) "盆${p.slot + 1}:空盆" else
-                                "盆${p.slot + 1}:$flower(${WorldConstants.STAGES[stageOf(p.growth)]},渴=${p.thirst}/${WorldConstants.THIRST_MAX},虫草=${if (p.hasPest || p.hasWeed) "有" else "无"})"
-                        })
-                        appendLine("【留灯】亮着的灯 $litLights 盏;【碎碎念】共 ${thoughts.size} 条,信箱可抽 $undrawn 张")
-                        val deliveredLetters = letters.filter { isDue(it.scheduledAt, now) }
-                        val pendingLetters = letters.filterNot { isDue(it.scheduledAt, now) }
-                        val nextDelivery = pendingLetters.minByOrNull { it.scheduledAt ?: Long.MAX_VALUE }?.scheduledAt
-                        appendLine(
-                            "【邮局】信件共 ${letters.size} 封(已送达 ${deliveredLetters.size} 封,待送达 ${pendingLetters.size} 封)" +
-                                (nextDelivery?.let { ",最近 ${worldTime(it)} 送达" } ?: "") +
-                                ";用 read_letter 看信"
-                        )
+
+                        "lights" -> {
+                            val all = repository.getLightsSnapshot(assistantId)
+                                .filter { author == "all" || it.author == author }
+                            val list = all.take(limit)
+                            buildString {
+                                val lit = all.count { it.outAt == null }
+                                appendLine(
+                                    "【留灯】共 ${all.size} 盏,亮着 $lit 盏" +
+                                        (if (author == "all") "" else "(作者=$author)")
+                                )
+                                if (list.isEmpty()) appendLine("还没有留灯。")
+                                list.forEach { appendLine(worldLightLine(it)) }
+                            }
+                        }
+
+                        "mailbox_draw" -> {
+                            val drawn = repository.drawFromMailbox(assistantId)
+                            if (drawn == null) {
+                                "信箱里还没有碎碎念。"
+                            } else {
+                                "从信箱抽到一张(已标记为抽过):\n" + worldThoughtLine(drawn)
+                            }
+                        }
+
+                        else -> {
+                            val now = System.currentTimeMillis()
+                            val granary = repository.currentGranary(assistantId)
+                            val pets = repository.getPetsSnapshot(assistantId)
+                            val plants = repository.fetchPlantsWithDecay(assistantId)
+                            val litLights = repository.litLightCount(assistantId)
+                            val thoughts = repository.getThoughtsSnapshot(assistantId)
+                            val undrawn = repository.mailboxUndrawnCount(assistantId)
+                            val letters = repository.getLettersSnapshot(assistantId)
+                            buildString {
+                                appendLine("【粮仓】$granary 份(每聊一轮+1,喂食消耗)")
+                                if (pets.isEmpty()) {
+                                    appendLine("【宠物】还没有住户(TA 可以在「宠物」页领养,上限 ${WorldConstants.MAX_PETS} 只)")
+                                } else {
+                                    appendLine("【宠物】" + pets.joinToString(";") { p ->
+                                        val kind = WorldConstants.PET_KINDS[p.species] ?: p.species
+                                        if (p.species == "egg") {
+                                            val need = if (p.isGolden) WorldConstants.HATCH_NEED_RARE else WorldConstants.HATCH_NEED
+                                            "${p.name}#${p.id}($kind/孵化信号 ${p.hatchSignals / 10f}/${need / 10f})"
+                                        } else {
+                                            val hungry = now - p.lastFedAt > WorldConstants.HUNGRY_AFTER_HOURS * 3600_000L
+                                            val stage = WorldConstants.petStageOf(
+                                                WorldConstants.petEffGrowth(p.growth, p.bornAt, p.createdAt, now),
+                                                WorldConstants.petDays(p.bornAt, p.createdAt, now),
+                                            )
+                                            "${p.name}#${p.id}($kind/${p.gender}/${if (hungry) "饿了" else "不饿"}/${WorldConstants.petStageName(stage)}·成长${WorldConstants.petEffGrowth(p.growth, p.bornAt, p.createdAt, now)})"
+                                        }
+                                    })
+                                }
+                                appendLine("【花园】" + plants.joinToString(";") { p ->
+                                    val flower = WorldConstants.FLOWERS[p.species] ?: "空盆"
+                                    if (p.species == null) "盆${p.slot + 1}:空盆" else
+                                        "盆${p.slot + 1}:$flower(${WorldConstants.STAGES[stageOf(p.growth)]},渴=${p.thirst}/${WorldConstants.THIRST_MAX},虫草=${if (p.hasPest || p.hasWeed) "有" else "无"})"
+                                })
+                                appendLine("【留灯】亮着的灯 $litLights 盏;【碎碎念】共 ${thoughts.size} 条,信箱可抽 $undrawn 张")
+                                val deliveredLetters = letters.filter { isDue(it.scheduledAt, now) }
+                                val pendingLetters = letters.filterNot { isDue(it.scheduledAt, now) }
+                                val nextDelivery = pendingLetters.minByOrNull { it.scheduledAt ?: Long.MAX_VALUE }?.scheduledAt
+                                appendLine(
+                                    "【邮局】信件共 ${letters.size} 封(已送达 ${deliveredLetters.size} 封,待送达 ${pendingLetters.size} 封)" +
+                                        (nextDelivery?.let { ",最近 ${worldTime(it)} 送达" } ?: "") +
+                                        ";用 read_letter 看信"
+                                )
+                                appendLine("提示:想读碎碎念正文用 action=thoughts,读留灯正文用 action=lights,抽信箱用 action=mailbox_draw。")
+                            }
+                        }
                     }
                 }
             } catch (e: TimeoutCancellationException) {
