@@ -21,3 +21,5 @@ keystore.properties
 docs/preview/
 HANDOFF.md
 __pycache__/
+# 宠物美术的参考图是用户提供的素材，可能有版权问题，只在本机留档
+docs/references/pet-dragon-ref.jpg

@@ -12,6 +12,8 @@ import me.rerere.rikkahub.data.model.MemoryFile
  * 三条命中通道,都不调模型、不改写入格式、不动数据库:
  *  1. **正文**:用户话里的一段字串出现在条目正文里(最长公共子串,每个字 10 分);
  *  2. **别名**:命中文件 frontmatter 的 `aliases`(「我妈」→ /people/mom.md),整份文件的条目算相关;
+ *     `/people/`、`/areas/` 下没有写 aliases 的老文件,标题(title,界面上显示的名字)也算别名——
+ *     这两个目录的标题本来就是用户平时的叫法,不需要补数据就能生效;
  *  3. **描述**:命中文件 `description`(主题级线索),权重最低,只作补充。
  *
  * 查询窗口取最近 [MAX_QUERIES] 条用户消息并按新近度衰减,避免话题切换后旧话题把无关条目带进来。
@@ -49,6 +51,13 @@ internal object MemoryRecall {
     /** 正文命中:每个字 10 分 */
     private const val ENTRY_CHAR_SCORE = 10
 
+    /**
+     * 两个汉字的正文命中(「定投」「香菜」「加仓」这类实体词)单独一档:给 18 分,
+     * 低于三字命中的 30 分,也低于别名命中,只用来补漏;两字巧合太多,靠 [NOISE_MATCHES] 挡掉常见虚词组。
+     */
+    private const val SHORT_MATCH_CJK = 2
+    private const val SHORT_MATCH_SCORE = 18
+
     /** 条目很短时略加分:这条大概率就是专门讲它的 */
     private const val SHORT_ENTRY_BONUS = 2
     private const val SHORT_ENTRY_CHARS = 80
@@ -71,6 +80,12 @@ internal object MemoryRecall {
     /** 这两个文件已经全文注入,不再重复召回 */
     private val PINNED_PATHS = setOf(MemoryFile.PROFILE_PATH, MemoryFile.PREFERENCES_PATH)
 
+    /**
+     * 这些目录下的文件标题本身就是用户会说的称呼(「我妈」「二改项目」),缺 aliases 时拿它兜底。
+     * 只限这两个目录:topics 的标题偏主题词,当别名用命中面太宽。
+     */
+    private val TITLE_ALIAS_DIRECTORIES = setOf("/people", "/areas")
+
     /** 纯虚词命中,不算相关 */
     private val FUNCTION_CHARS = "的了是我你他她它这那有和就都很也还说在吗呢吧啊么什没不才把被给让对从到为以及或但而".toSet()
 
@@ -78,6 +93,9 @@ internal object MemoryRecall {
     private val NOISE_MATCHES = setOf(
         "什么", "怎么", "这个", "那个", "一个", "可以", "不是", "就是", "我们", "你们", "他们",
         "现在", "时候", "问题", "东西", "这样", "那样", "如果", "因为", "所以", "但是", "还是",
+        // 两字通道放开后要挡掉的时间词与口语填充词
+        "今天", "明天", "昨天", "后天", "最近", "一起", "已经", "一下", "觉得", "知道",
+        "应该", "需要", "有点", "多少", "哪里", "自己", "真的", "好像", "其实", "然后",
     )
 
     /** 一条条目的正文与所属小节标题 */
@@ -152,7 +170,7 @@ internal object MemoryRecall {
 
     private fun bestFileLevelHit(file: MemoryFile, queries: List<String>): FileLevelHit {
         var best = FileLevelHit(0, null)
-        val aliases = file.aliases.map { it to normalize(it) }.filter { isMeaningfulAlias(it.second) }
+        val aliases = recallAliases(file).map { it to normalize(it) }.filter { isMeaningfulAlias(it.second) }
         val desc = normalize(file.description)
 
         for (i in queries.indices) {
@@ -181,13 +199,43 @@ internal object MemoryRecall {
         var best = 0
         for (i in queries.indices) {
             val matched = longestCommonSubstring(normEntry, queries[i])
-            if (!isMeaningful(matched)) continue
-            val score = matched.length * ENTRY_CHAR_SCORE +
-                if (text.length <= SHORT_ENTRY_CHARS) SHORT_ENTRY_BONUS else 0
-            val weighted = score * decayOf(i, queries.size) / 100
+            val base = entryMatchScore(matched, text) ?: continue
+            val weighted = base * decayOf(i, queries.size) / 100
             if (weighted > best) best = weighted
         }
         return best
+    }
+
+    /** 字面重合的得分;两个汉字的实体词走降档通道,虚词组仍算不相关 */
+    private fun entryMatchScore(matched: String, text: String): Int? {
+        val base = if (isMeaningful(matched)) {
+            matched.length * ENTRY_CHAR_SCORE
+        } else if (isShortCjkMatch(matched)) {
+            SHORT_MATCH_SCORE
+        } else {
+            return null
+        }
+        return base + if (text.length <= SHORT_ENTRY_CHARS) SHORT_ENTRY_BONUS else 0
+    }
+
+    /**
+     * 两个汉字、且不是虚词/噪音词/常见填充词。中文里「定投」「香菜」「加仓」这类实体词就是两个字,
+     * 三字门槛会把它们全漏掉。
+     */
+    private fun isShortCjkMatch(matched: String): Boolean {
+        if (matched.length != SHORT_MATCH_CJK) return false
+        if (!matched.all { isCjk(it) }) return false
+        if (matched in NOISE_MATCHES) return false
+        return matched.any { it !in FUNCTION_CHARS }
+    }
+
+    /** 参与别名通道的字符串:显式 aliases,加上 /people、/areas 的标题兜底(重复的只留一份) */
+    private fun recallAliases(file: MemoryFile): List<String> {
+        val explicit = file.aliases.map { it.trim() }.filter { it.isNotEmpty() }
+        if (file.directory !in TITLE_ALIAS_DIRECTORIES) return explicit
+        val title = file.title.trim()
+        if (title.isEmpty() || explicit.any { it.equals(title, ignoreCase = true) }) return explicit
+        return explicit + title
     }
 
     /** index 0 是窗口里最旧的一条,权重最低 */

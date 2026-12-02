@@ -41,6 +41,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/gradlew-ascii.ps1 :app
   整个 push 就会触发构建。
 - `run_number` 在触发瞬间即 +1，**取消或失败都不退号**，所以触发前先确认远端 sha 与本地一致。
 
+### 本机沙箱与网络兜底（2026-12-02 起）
+
+- **本机跑单测要提权**：`tools/gradlew-ascii.ps1` 需要写 `C:\Users\文\.gradle`（工程目录之外）并用
+  `subst` 挂 ASCII 盘符，DSH 的 `workspace-write` 沙箱两者都拒（表现为 `找不到可用盘符` 或
+  `AccessDeniedException ... .lck`）。跑单测的命令要带 `danger-full-access`（会弹一次审批）；
+  只做编译不走 test worker 的任务不受影响。
+- **`github.com:443` 时通时不通**：典型报错 `Recv failure: Connection was reset` / `Empty reply from server` /
+  `Failed to connect ... after 21 s`；而 `api.github.com` 一直可用（`curl --http1.1` 2 秒内 200）。
+  注意 `gh` 本机**未登录**，别指望 `gh run list` 那类命令。
+- 推送按三条通道依次试：
+  1. `git -c http.version=HTTP/1.1 -c credential.helper= -c credential.helper=manager push`，
+     重试 20+ 次、每次间隔 10 秒左右；`git fetch` 往往比 push 先成功，fetch 通了通常 push 也快了。
+  2. 仍不通 → `tools/push-via-api.py --branch <侧分支> --msg-file <文件> --dispatch custom-build.yml`
+     走 GitHub Git Data API 建 blob/tree/commit/ref 并触发构建（token 自动从凭据管理器取）。
+  3. `workflow_dispatch` 同样走 `api.github.com`（脚本已带），不必等 push 通道。
+- **走 API 推送前必须先对齐远端**：ZCode 也在推主线，本地仓库可能落后好几笔；用旧 base 拼 tree 会
+  悄悄覆盖别人改过的同名文件（r401 的 `/topics/<folder>/<domain>.md` 就被覆盖过一次，靠
+  `compare/<本地base>...<远端head>` 才发现）。推送前先看 compare 的文件清单，冲突文件要用远端版本
+  重新合并，别直接拿工作区旧内容拼。
+
 
 ## Module Structure
 
