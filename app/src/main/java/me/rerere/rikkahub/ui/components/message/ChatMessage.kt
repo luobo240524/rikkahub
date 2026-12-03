@@ -341,13 +341,16 @@ fun ChatMessage(
             assistant = assistant,
         )
 
-        ProvideTextStyle(textStyle) {
-            ChatMessageNerdLine(
-                message = message,
-                model = model,
-                modelProviderName = modelProviderName,
-                showModelInfo = assistant?.showFooterModelInfo ?: true,
-            )
+        // 消息下方的用量统计整行(模型/供应商 + token/速度/耗时):每助手开关,默认关;
+        // 关掉时整行完全不渲染、不占位置(用户反馈三行太占地方,聊天不像小手机)
+        if (assistant?.showFooterModelInfo == true) {
+            ProvideTextStyle(textStyle) {
+                ChatMessageNerdLine(
+                    message = message,
+                    model = model,
+                    modelProviderName = modelProviderName,
+                )
+            }
         }
 
     }
@@ -1329,38 +1332,35 @@ private fun androidx.compose.foundation.layout.BoxScope.BubbleSticker(cfg: Bubbl
 }
 
 /**
- * 心声折叠角标(r379+):助手气泡下方一行安静的小字,点开看第一人称心里话。
+ * 心声(r379+):默认展开,标签与内容同一块;点一下整块折叠成「✧ 心声」一行。
+ * 不再单独渲染「收起心声」标识——标签本身就是开关,省掉一行高度。
  * 数据来自消息注解 UIMessageAnnotation.InnerVoice(内心世界开启的助手,分析器异步写回)。
  */
 @Composable
 private fun InnerVoiceChip(text: String) {
-    var expanded by remember { mutableStateOf(false) }
-    Column(
+    var expanded by remember { mutableStateOf(true) }
+    Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 2.dp),
+            .padding(top = 2.dp, bottom = 2.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         // 心声只挂在助手消息上(调用点已过滤 role),与助手内容同向(Start)对齐
-        horizontalAlignment = Alignment.Start,
+        verticalAlignment = Alignment.Top,
     ) {
         Text(
-            text = if (expanded) "✧ 收起心声" else "✧ 心声",
+            text = "✧ 心声",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
         )
         if (expanded) {
             Text(
-                text = "「${text}」",
+                text = "「$text」",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.92f),
                 modifier = Modifier
-                    .padding(top = 4.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .weight(1f, fill = false)
+                    .padding(start = 6.dp),
             )
         }
     }
