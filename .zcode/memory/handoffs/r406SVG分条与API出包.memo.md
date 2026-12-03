@@ -2,7 +2,7 @@
 summary: r406SVG分条与API出包
 created: 2026-12-03
 updated: 2026-12-03
-status: active
+status: absorbed
 ---
 
 # r406 SVG 分条与 API 出包

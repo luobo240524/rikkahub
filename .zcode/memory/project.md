@@ -59,6 +59,7 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 
 ## 进行中
 
+- [2026-12-03] **r409 已交付（切页回退 + 梦懒生成）**：回退 r405 `WebViewCrossfade`，恢复 iw.js/your-world 九页旧淡入淡出（跳屏比旧版更严重）；新增 `DreamGenerator`，05:00 后打开梦境页/当天首次真实聊天时若今天没梦即时生成，不看 23–7 夜聊硬门，页面显示「正在织梦/失败原因/再试一次」；`MorningDreamWorker` 复用 generator，自续期任务名带日期修 KEEP 丢弃次日任务；合并远端 r407 ChatService 连发消息插点。API 推 `b73532f6`（基于 `c749801b`），run 47105122753 success，run_number 409（跳号，提交信息写 r408），资产 64,657,783 B sha256 `487e1f2f…`，直连 95KB/s 最快。见 handoffs/r409切页回退与梦懒生成.memo.md
 - [2026-12-03] **r406 修复已推（裸 SVG 分条+内联尺寸）**：`BubbleSplitter` 把裸 `<svg>` 当原子块（force/标记/清理三路径不拆）；`MarkdownNew.HtmlSvgBlock` 按 viewBox 定容器，图片填满卡片；新增 `BubbleSplitterSvgTest`/`SvgMarkupTest` 本机绿；因 github.com git 端口全断，改 API 在 `dd48eabe` 上生成 `c957541a` 推主线，run **#406** success，资产 64,653,451 B sha256 `435c26e5…`（误 dispatch #407 已取消）。见 handoffs/r406SVG分条与API出包.memo.md
 - [2026-12-03] **r405 已交付（裸 SVG 渲染+切页交叉淡入+话题文件夹收起）**：`MarkdownNew` 新增 `HtmlSvgBlock` 接管裸 `<svg>`（补 xmlns→data URI→Coil 内联渲染，点击进 `SvgPreviewDialog`）；内心世界入口图标 InLove→Brain02；新增 `WebViewCrossfade`（旧页快照 200ms 交叉淡入）+ 去掉 iw.js/your-world 9 页 170/300ms 先淡出空等；记忆页话题文件夹默认收起（标题行 chevron+文件数）。commit 2b5a4857 直接推主线，run 46921181305 success，资产 64,653,427 B sha256 `eea201d7…`，direct 34.5KB/s 唯一可用。见 handoffs/r406SVG分条与API出包.memo.md
 - [2026-12-02] **r404 整合包已交付（r402+r403 全量）**：r403 侧分支基线 c359a146，构建期间 r402 才并入主线，故 r403 APK 不含 r402；从主线 c8025ec2 dispatch 出 r404，run 46901483747 success，资产 64,650,663 B sha256 `9afeecc6…`，推荐实机装这个（r403 可跳过）。见 handoffs/r403玻璃SVG草图与r404整合包.memo.md

@@ -126,3 +126,7 @@ status: active
 - [2026-12-02] **ImagePreviewDialog 渲染不了无宽高 SVG(r403)**——ImagePager 依赖 `painter.intrinsicSize`,只有 viewBox 的 SVG 会空白;SVG 预览必须走 WebView/矢量渲染(`SvgPreviewDialog`),不要塞进图片 pager。
 - [2026-12-02] **Backdrop 采样层只包背景(r403)**——`layerBackdrop` 包到 Surface/列表会把气泡自身录进去形成反馈;只包「底色+壁纸/渐变」层,气泡按坐标反查采样。
 - [2026-12-02] **androidx.ink 要 5 个 artifact(r403)**——`ink-authoring-compose/ink-brush/ink-geometry/ink-rendering/ink-strokes`(1.1.0-alpha10,minSdk 24),少一个就编不过;官方 sketch 源码只依赖 Compose+HugeIcons+ink,迁入只需把 `me.rerere.ui.R` 改成项目 R。
+- [2026-12-03] **`onPageFinished` 不是「新页画好了」(r405→r409)**——WebView 的 onPageFinished 只代表主文档加载完,新页自身往往还有 CSS/JS 淡入(.22/.24s);此时淡出旧页快照会与页面淡入叠加,叠出「跳屏」;`webView.draw()` 抓帧失败时若旧 JS 淡出兜底已删,就是硬切。切页动效要么回退到「先淡出再 load」,要么用页面 `ready()` 信号驱动,别拿 onPageFinished 当首帧。
+- [2026-12-03] **WorkManager KEEP 在运行中会丢弃自续期(r409)**——`enqueueUniqueWork(同一 uniqueName, ExistingWorkPolicy.KEEP, 明天)` 在 worker 正在运行时,对「未完成同名任务」直接丢弃,任务链只跑一次;自续期要用带日期的唯一名(如 `morning_dream_2026-12-04`)或 PeriodicWorkRequest。
+- [2026-12-03] **陪伴类应用的「夜聊=不做梦」硬门几乎等于「永远不做梦」(r409)**——用户几乎每晚 23–7 都在聊天,早间 worker 每天 skip;梦类功能要懒生成兜底(打开页面/当天首次真实聊天),硬门只作为可选语义,不能当唯一生成路径。
+- [2026-12-03] **API 推送前必须把远端新 hunk 合回本地(r409)**——远端 r407 改了 ChatService,本地工作区仍是旧版;直接拿本地整文件拼 tree 会覆盖远端修复。先 `compare/<远端base>...<远端head>` 看文件清单,把新 hunk 手工合回,再推。
