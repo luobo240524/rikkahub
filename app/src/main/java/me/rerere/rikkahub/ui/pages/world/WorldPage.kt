@@ -27,9 +27,7 @@ import me.rerere.rikkahub.ui.components.webview.MyWebChromeClient
 import me.rerere.rikkahub.ui.components.webview.MyWebViewClient
 import me.rerere.rikkahub.ui.components.webview.WEB_VIEW_ASSET_URL
 import me.rerere.rikkahub.ui.components.webview.WebContent
-import me.rerere.rikkahub.ui.components.webview.WebViewCrossfadeOverlay
 import me.rerere.rikkahub.ui.components.webview.WebViewState
-import me.rerere.rikkahub.ui.components.webview.rememberWebViewCrossfade
 import me.rerere.rikkahub.ui.context.LocalNavController
 import org.koin.compose.koinInject
 
@@ -142,23 +140,17 @@ fun WorldPage(
         )
     }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    // 切页交叉淡入:旧页快照盖在新页上,等新页 onPageFinished 再淡出,消掉整页重载空窗
-    val crossfade = rememberWebViewCrossfade(webViewState)
     // 通知深链:池化复用停在同页时 URL 不变不会重载,页面就不会重新读 getInitialLetterId——强制重载一次
     val deepLinkReloaded = remember(webViewState) { booleanArrayOf(false) }
     val socialNotify = koinInject<me.rerere.rikkahub.service.SocialNotifyController>()
     val notifyScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(webViewState) {
         bridge.onNav = { page ->
-            mainHandler.post {
-                crossfade.capture()
-                webViewState.loadUrl("$WEB_VIEW_ASSET_URL/your-world/$page.html")
-            }
+            mainHandler.post { webViewState.loadUrl("$WEB_VIEW_ASSET_URL/your-world/$page.html") }
         }
         bridge.onBack = {
             mainHandler.post {
                 if (webViewState.canGoBack) {
-                    crossfade.capture()
                     webViewState.goBack()
                     scheduleWebViewFadeRestore(mainHandler, webViewState)
                 } else navController.popBackStack()
@@ -176,7 +168,6 @@ fun WorldPage(
 
     // WebView 历史能退(封面→功能页→空间)时系统返回先退 WebView
     BackHandler(enabled = webViewState.canGoBack) {
-        crossfade.capture()
         webViewState.goBack()
         scheduleWebViewFadeRestore(mainHandler, webViewState)
     }
@@ -256,6 +247,5 @@ fun WorldPage(
             },
             modifier = Modifier.fillMaxSize().imePadding(),
         )
-        WebViewCrossfadeOverlay(crossfade = crossfade, modifier = Modifier.fillMaxSize())
     }
 }

@@ -239,6 +239,7 @@ class ChatService(
     private val anniversaryDAO: AnniversaryDAO,
     private val vitalsRecorder: VitalsRecorder,
     private val innerWorldRecorder: InnerWorldRecorder,
+    private val dreamGenerator: DreamGenerator,
     private val worldRepository: WorldRepository,
 ) {
     // workspace 系统提示注入 (依赖 workspaceRepository, 故在类内构造)
@@ -893,6 +894,11 @@ class ChatService(
         val vitalsNowPrompt = if (!backgroundActivity && assistant.vitalsEnabled && assistant.vitalsInjectEnabled) {
             vitalsRecorder.nowPrompt(assistant.id.toString(), userAlias)
         } else null
+        // 懒生成兜底:每天 05:00 后第一次真实聊天时,若今天还没有梦,后台补一条
+        // (不阻塞本轮回复;DreamGenerator 内部按天/按助手去重,已梦过或失败过不会重复调模型)
+        if (!backgroundActivity && hiddenInput == null && assistant.innerWorldEnabled) {
+            dreamGenerator.request(assistant.id, "chat")
+        }
         // 昨夜的梦:内心世界开启时把最近 24h 的梦带进上下文,TA 被问起时能答;
         // 不主动复述,也不暴露「数据库/记录」这类来源。没梦/超时则不注入。
         val dreamPrompt = if (!backgroundActivity && assistant.innerWorldEnabled) {

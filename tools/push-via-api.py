@@ -90,12 +90,18 @@ def main():
     files = args.files or changed_files()
     items = []
     for path in files:
+        rel = path.replace(os.sep, "/")
+        if not os.path.exists(path):
+            # Git Data API 用 sha=null 表示删除该路径;tree 以远端为 base,不影响别人的改动
+            items.append({"path": rel, "mode": "100644", "type": "blob", "sha": None})
+            print("delete", path)
+            continue
         with open(path, "rb") as fh:
             content = fh.read()
         sha = api.call("POST", f"{API}/git/blobs",
                        {"content": base64.b64encode(content).decode("ascii"),
                         "encoding": "base64"})["sha"]
-        items.append({"path": path.replace(os.sep, "/"), "mode": "100644",
+        items.append({"path": rel, "mode": "100644",
                       "type": "blob", "sha": sha})
         print("blob", path, sha[:12])
 

@@ -18,6 +18,7 @@ import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.vitals.VitalsEngine
 import me.rerere.rikkahub.data.vitals.VitalsTagParser
 import me.rerere.rikkahub.data.vitals.VitalsVadDict
+import me.rerere.rikkahub.service.DreamGenerator
 import me.rerere.rikkahub.service.InnerWorldRecorder
 import me.rerere.rikkahub.service.VitalsRecorder
 import me.rerere.rikkahub.utils.JsonInstant
@@ -47,6 +48,7 @@ class InnerWorldJsBridge(
     private val vitalsDAO: VitalsDAO,
     private val conversationRepo: ConversationRepository,
     private val readTogether: ReadTogetherRepository,
+    private val dreamGenerator: DreamGenerator,
 ) {
     var onNav: ((String) -> Unit)? = null
     var onBack: (() -> Unit)? = null
@@ -78,6 +80,19 @@ class InnerWorldJsBridge(
     fun nav(page: String) {
         runCatching { onNav?.invoke(page) }
     }
+
+    /** 梦境页懒生成:今天还没梦时触发一次,立即返回当前状态,页面轮询 getState 看进度 */
+    @JavascriptInterface
+    fun requestDream(): String = requestDreamInternal(retry = false)
+
+    /** 梦境页「再试一次」:允许对今天失败过的一次重新调模型 */
+    @JavascriptInterface
+    fun retryDream(): String = requestDreamInternal(retry = true)
+
+    private fun requestDreamInternal(retry: Boolean): String = runCatching {
+        dreamGenerator.request(assistantUuid, "dreams-page", retry = retry)
+        JsonInstant.encodeToString(dreamGenerator.status(assistantId))
+    }.getOrElse { err(it) }
 
     /** 页面内「←」回退 */
     @JavascriptInterface
@@ -153,6 +168,8 @@ class InnerWorldJsBridge(
                 a = vad?.a ?: 0.3f,
             )
         } else emptyList()
+        val latestDream = snap.dreams.firstOrNull()
+        val dreamStatus = dreamGenerator.status(assistantId)
         return InnerWorldState(
             page = page,
             name = assistantName,
@@ -186,6 +203,9 @@ class InnerWorldJsBridge(
             dreams = snap.dreams.take(5).map {
                 DreamDTO(at = recorder.formatMarkTime(it.createdAt), text = it.text)
             },
+            dreamToday = latestDream != null && DreamGenerator.isToday(latestDream.createdAt),
+            dreamStatus = dreamStatus.phase,
+            dreamMessage = dreamStatus.message,
             say = if (needsStars) topSayWords() else emptyList(),
             // 星云词只收真情绪词:「⚠️本轮没收到自评」这类观测噪音不进(与 VitalsPage 同口径)
             planeWords = if (needsStars) {

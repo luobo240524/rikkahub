@@ -119,6 +119,17 @@ val appModule = module {
         )
     }
 
+    // 梦生成:早间 worker 与「页面/聊天懒生成」共用;状态挂单例,梦境页轮询能读到
+    single {
+        me.rerere.rikkahub.service.DreamGenerator(
+            settingsStore = get(),
+            providerManager = get(),
+            conversationRepo = get(),
+            recorder = get(),
+            scope = get<AppScope>(),
+        )
+    }
+
     // 共同阅读学习:读章节→摘要/笔记/记忆/技能提案(单章聊天模型,整本/自动快速模型)
     single {
         me.rerere.rikkahub.service.ReadTogetherStudyService(
@@ -165,6 +176,7 @@ val appModule = module {
             anniversaryDAO = get(),
             vitalsRecorder = get(),
             innerWorldRecorder = get(),
+            dreamGenerator = get(),
             worldRepository = get()
         )
     }

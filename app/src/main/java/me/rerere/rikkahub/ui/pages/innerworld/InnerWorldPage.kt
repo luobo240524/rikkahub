@@ -32,9 +32,7 @@ import me.rerere.rikkahub.ui.components.webview.MyWebChromeClient
 import me.rerere.rikkahub.ui.components.webview.MyWebViewClient
 import me.rerere.rikkahub.ui.components.webview.WEB_VIEW_ASSET_URL
 import me.rerere.rikkahub.ui.components.webview.WebContent
-import me.rerere.rikkahub.ui.components.webview.WebViewCrossfadeOverlay
 import me.rerere.rikkahub.ui.components.webview.WebViewState
-import me.rerere.rikkahub.ui.components.webview.rememberWebViewCrossfade
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.pages.discover.rememberDiscoverTheme
 import org.koin.compose.koinInject
@@ -99,6 +97,7 @@ fun InnerWorldPage(
     val vitalsDAO = koinInject<VitalsDAO>()
     val conversationRepo = koinInject<ConversationRepository>()
     val readTogether = koinInject<ReadTogetherRepository>()
+    val dreamGenerator = koinInject<me.rerere.rikkahub.service.DreamGenerator>()
     val appContext = LocalContext.current.applicationContext
     val assistant = remember(assistantIdOverride) {
         val settings = settingsStore.settingsFlow.value
@@ -149,6 +148,7 @@ fun InnerWorldPage(
                 vitalsDAO = vitalsDAO,
                 conversationRepo = conversationRepo,
                 readTogether = readTogether,
+                dreamGenerator = dreamGenerator,
             ).also {
                 InnerWorldWebViewPool.bridge = it
                 InnerWorldWebViewPool.assistantId = assistantId
@@ -168,20 +168,16 @@ fun InnerWorldPage(
         )
     }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    // 切页交叉淡入:旧页快照盖在新页上,等新页 onPageFinished 再淡出,消掉整页重载空窗
-    val crossfade = rememberWebViewCrossfade(webViewState)
 
     LaunchedEffect(webViewState, themeLabel, safeTopCss) {
         bridge.onNav = { page ->
             mainHandler.post {
-                crossfade.capture()
                 webViewState.loadUrl(innerWorldUrl(page, themeLabel, safeTopCss))
             }
         }
         bridge.onBack = {
             mainHandler.post {
                 if (webViewState.canGoBack) {
-                    crossfade.capture()
                     webViewState.goBack()
                     scheduleFadeRestore(mainHandler, webViewState)
                 } else navController.popBackStack()
@@ -191,7 +187,6 @@ fun InnerWorldPage(
 
     // WebView 历史能退时系统返回先退 WebView
     BackHandler(enabled = webViewState.canGoBack) {
-        crossfade.capture()
         webViewState.goBack()
         scheduleFadeRestore(mainHandler, webViewState)
     }
@@ -266,7 +261,6 @@ fun InnerWorldPage(
             },
             modifier = Modifier.fillMaxSize(),
         )
-        WebViewCrossfadeOverlay(crossfade = crossfade, modifier = Modifier.fillMaxSize())
     }
 }
 

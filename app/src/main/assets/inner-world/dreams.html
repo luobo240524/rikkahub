@@ -26,7 +26,7 @@
 
 <div class="iw3-page">
   <section class="iw3-sec">
-    <div class="iw3-lbl"><span>昨晚睡得怎么样</span><small>睡着了才会做梦</small></div>
+    <div class="iw3-lbl"><span>昨晚睡得怎么样</span><small>醒来后记一句</small></div>
     <div class="iw3-sleepcard raise-s">
       <span class="cell"><b id="iwSleepState">–</b><small>此刻状态</small></span>
       <span class="cell"><b id="iwDreamCount">–</b><small>做过几个梦</small></span>
@@ -37,24 +37,97 @@
   <section class="iw3-sec">
     <div class="iw3-lbl"><span>折起来的梦</span><small>点开读</small></div>
     <div class="iw3-dreams" id="iwDreams"></div>
-    <div class="iw3-dreamhint" id="iwDreamHint">梦是从 TA 的心事里长出来的,每晚醒来最多记一句;没睡着的那晚不会有梦。</div>
+    <div class="iw3-dreamgen" id="iwDreamGen" hidden>
+      <span class="txt" id="iwDreamGenText"></span>
+      <button type="button" class="retry" id="iwDreamRetry" hidden>再试一次</button>
+    </div>
+    <div class="iw3-dreamhint" id="iwDreamHint">梦是从 TA 的心事里长出来的,每次醒来最多记一句。</div>
   </section>
 </div>
 <script>
 (() => {
-  IW.initPage('dreams', { onData: (d) => {
-    document.getElementById('iwSleepState').textContent = d.asleep ? '沉睡' : '清醒';
-    document.getElementById('iwDreamCount').textContent = d.dreams.length;
-    document.getElementById('iwDreamLatest').textContent = d.dreams[0] ? d.dreams[0].at : '还没有';
+  const HINT_DEFAULT = '梦是从 TA 的心事里长出来的,每次醒来最多记一句。';
+  const el = (id) => document.getElementById(id);
+  let pollTimer = 0;
+  let pollCount = 0;
+  let autoAsked = false;
 
-    const dreamsEl = document.getElementById('iwDreams');
-    dreamsEl.innerHTML = d.dreams.map((x, i) =>
+  function stopPoll() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
+  }
+
+  function startPoll() {
+    if (pollTimer) return;
+    pollCount = 0;
+    pollTimer = setInterval(() => {
+      pollCount += 1;
+      refresh();
+      if (pollCount >= 80) stopPoll();
+    }, 2500);
+  }
+
+  function refresh() {
+    try { IW.reload('dreams', render); } catch (e) {}
+  }
+
+  function render(d) {
+    el('iwSleepState').textContent = d.asleep ? '沉睡' : '清醒';
+    el('iwDreamCount').textContent = d.dreams.length;
+    el('iwDreamLatest').textContent = d.dreams[0] ? d.dreams[0].at : '还没有';
+
+    el('iwDreams').innerHTML = d.dreams.map((x, i) =>
       `<button type="button" class="iw3-dream" data-dream="${i}" aria-label="展开 ${x.at} 的梦">
         <span class="fold"></span><span class="mono">${x.at}</span></button>`).join('');
-    if (d.dreams.length === 0) {
-      document.getElementById('iwDreamHint').textContent = '还没有梦——TA 睡着的时候(深夜安静睡过一夜)才会做梦。';
+
+    const running = d.dreamStatus === 'running';
+    const failed = d.dreamStatus === 'failed';
+    const skipped = d.dreamStatus === 'skipped';
+    const todayDone = !!d.dreamToday;
+    el('iwDreamGen').hidden = todayDone || (!running && !failed && !skipped);
+    el('iwDreamRetry').hidden = todayDone || !(failed || skipped);
+    if (running) {
+      el('iwDreamGenText').textContent = 'TA 正在把最近的心事织成梦…';
+      startPoll();
+    } else if (failed || skipped) {
+      el('iwDreamGenText').textContent = d.dreamMessage || '这次没织成梦';
+      stopPoll();
+    } else {
+      stopPoll();
     }
-  }});
+
+    if (d.dreams.length === 0) {
+      const hour = new Date().getHours();
+      if (running) {
+        el('iwDreamHint').textContent = '梦正在织,稍等一会儿。';
+      } else if (failed || skipped) {
+        el('iwDreamHint').textContent = '这次没有梦,稍后再让 TA 试一次。';
+      } else if (hour < 5) {
+        el('iwDreamHint').textContent = '天还没亮,TA 醒来后才会记得梦。';
+      } else {
+        el('iwDreamHint').textContent = 'TA 醒来后会从最近的心事里记一条。';
+      }
+    } else {
+      el('iwDreamHint').textContent = HINT_DEFAULT;
+    }
+
+    // 05:00 后打开且今天还没梦:自动触发一次懒生成(失败不自动重试,由「再试一次」手动重试)
+    if (!autoAsked && !d.dreamToday && (d.dreamStatus === 'idle' || d.dreamStatus === 'skipped') &&
+        new Date().getHours() >= 5 && window.AndroidInner) {
+      autoAsked = true;
+      try { window.AndroidInner.requestDream(); } catch (e) {}
+      startPoll();
+    }
+  }
+
+  IW.initPage('dreams', { onData: render });
+
+  el('iwDreamRetry').addEventListener('click', () => {
+    el('iwDreamRetry').hidden = true;
+    el('iwDreamGen').hidden = false;
+    el('iwDreamGenText').textContent = '正在再织一次…';
+    try { window.AndroidInner.retryDream(); } catch (e) {}
+    startPoll();
+  });
 
   document.getElementById('iwDreams').addEventListener('click', (e) => {
     const b = e.target.closest('[data-dream]');

@@ -30,6 +30,9 @@ data class InnerWorldState(
     val top: DriveDTO?,
     val thoughts: ThoughtsDTO,
     val dreams: List<DreamDTO>,
+    val dreamToday: Boolean = false, // 今天是否已经有梦(懒生成判断)
+    val dreamStatus: String = "idle", // idle / running / done / failed / skipped
+    val dreamMessage: String? = null, // 失败/跳过原因,梦境页直接展示
     val say: List<String>, // 最近常说词(最近聊天二元组真统计)
     val planeWords: List<PlaneWordDTO>, // 星云词(邮戳词×VAD词典真实坐标)
     val trail: List<List<Float>>, // 24h 情绪轨迹(脉冲重放)
