@@ -341,16 +341,15 @@ fun ChatMessage(
             assistant = assistant,
         )
 
-        // 消息下方的用量统计整行(模型/供应商 + token/速度/耗时):每助手开关,默认关;
-        // 关掉时整行完全不渲染、不占位置(用户反馈三行太占地方,聊天不像小手机)
-        if (assistant?.showFooterModelInfo == true) {
-            ProvideTextStyle(textStyle) {
-                ChatMessageNerdLine(
-                    message = message,
-                    model = model,
-                    modelProviderName = modelProviderName,
-                )
-            }
+        // 消息下方的用量统计:默认折叠成一行摘要(模型 · 速度 · 耗时),点开看完整明细;
+        // 每助手开关只决定默认展开还是默认收起,不会把信息完全藏掉(用户 2026-12-03 澄清)
+        ProvideTextStyle(textStyle) {
+            ChatMessageNerdLine(
+                message = message,
+                model = model,
+                modelProviderName = modelProviderName,
+                defaultExpanded = assistant?.showFooterModelInfo == true,
+            )
         }
 
     }
