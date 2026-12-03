@@ -12,7 +12,7 @@ status: active
 r404 实机验收反馈五项，本窗口全部落地并直接推主线出包 r405（用户明确「harness 那边没提交，直接提交主线出包」）：
 裸 `<svg>` 气泡空白修复、内心世界图标去重、内心世界/我的世界内部切页交叉淡入、话题记忆文件夹默认收起、目录锚点只借动效不做新目录。
 本地 `:app:compileDistKotlin` BUILD SUCCESSFUL（7m48s）；commit `2b5a4857`，run 46921181305 success；产物 `app-arm64-v8a-dist-r405.apk` 64,653,427 B。
-随后用户验收 r405 反馈「裸 SVG 在分条模式下被拆碎；内联图很小、空白多」→ 本窗口补 r406：`BubbleSplitter` 把裸 `<svg>` 当原子块（force/标记/清理三路径），`MarkdownNew` 按 viewBox 定内联容器尺寸；新增两组单测并本机跑绿（11m26s）。github.com git 端口全断，改走 GitHub API 在远端 `dd48eabe` 之上生成 `c957541a` 更新主线，push 触发 run #406；误 dispatch 的 #407 已取消。
+随后用户验收 r405 反馈「裸 SVG 在分条模式下被拆碎；内联图很小、空白多」→ 本窗口补 r406：`BubbleSplitter` 把裸 `<svg>` 当原子块（force/标记/清理三路径），`MarkdownNew` 按 viewBox 定内联容器尺寸；新增两组单测并本机跑绿（11m26s）。github.com git 端口全断，改走 GitHub API 在远端 `dd48eabe` 之上生成 `c957541a` 更新主线，push 触发 run #406 success，资产 64,653,451 B sha256 `435c26e5…`；误 dispatch 的 #407 已取消。远端随后被 harness 推到 789df85a(r407，含本修复)，记忆提交 2bafed0f 在其上。
 
 ## Done
 
