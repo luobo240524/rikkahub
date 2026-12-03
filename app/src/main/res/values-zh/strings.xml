@@ -270,7 +270,7 @@
     <string name="assistant_page_show_header_info">显示模型名称与用户头像</string>
     <string name="assistant_page_show_header_info_desc">全局显示开关（模型名称/图标、用户名称/头像）的每助手独立开关，两者都开启时才显示</string>
     <string name="assistant_page_show_footer_model_info">消息下方默认展开用量统计</string>
-    <string name="assistant_page_show_footer_model_info_desc">关:只显示一行极简摘要(模型/速度/耗时),点一下展开完整明细;开:默认展开完整明细</string>
+    <string name="assistant_page_show_footer_model_info_desc">关:只显示一行极简摘要(模型·上下文·缓存%),点一下展开完整明细;开:默认展开完整明细</string>
     <string name="assistant_page_bubble_width_title">自定义气泡宽度</string>
     <string name="assistant_page_bubble_width_desc">关闭时使用默认宽度（长文本铺满），开启后用下方滑块调整</string>
     <string name="assistant_page_bubble_width_value">气泡宽度：%1$d dp</string>

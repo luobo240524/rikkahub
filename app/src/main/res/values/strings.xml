@@ -270,7 +270,7 @@
     <string name="assistant_page_show_header_info">Show model name &amp; user avatar</string>
     <string name="assistant_page_show_header_info_desc">Per-assistant switch for the global display options (model name/icon, user name/avatar). Takes effect only when both are on</string>
     <string name="assistant_page_show_footer_model_info">Expand message stats by default</string>
-    <string name="assistant_page_show_footer_model_info_desc">Off: one-line summary (model, speed, duration), tap to expand; On: full model/token/speed details</string>
+    <string name="assistant_page_show_footer_model_info_desc">Off: one-line summary (model, context, cache%), tap to expand; On: full details</string>
     <string name="assistant_page_bubble_width_title">Custom bubble width</string>
     <string name="assistant_page_bubble_width_desc">Off = default full width; on = cap bubble width with the slider below</string>
     <string name="assistant_page_bubble_width_value">Bubble width: %1$d dp</string>
