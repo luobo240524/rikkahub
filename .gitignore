@@ -25,3 +25,5 @@ __pycache__/
 docs/references/pet-dragon-ref.jpg
 # agent 协作频道（消息库/PID/日志，不入库）
 .zcode/coord/
+# 花园花图的原始生成图与日志(约 28MB;切片成品在 assets/flowers)
+.zcode/v2/visualizations/your-world/gen/

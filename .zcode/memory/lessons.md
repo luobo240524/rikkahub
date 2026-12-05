@@ -134,3 +134,6 @@ status: active
 - [2026-12-03] **「每助手开关默认关」≠「完全隐藏」(r412)**——用户要的是「信息还能看到,但默认不占位置」:默认折叠成一行极简摘要(模型·上下文·缓存%)、点开展开明细;第一版直接不渲染,用户立刻纠正「我还要看这个信息」。凡是「关/收起」需求,先问自己:关掉后用户还能不能一键拿回信息。
 - [2026-12-03] **CI runner 的 NDK 安装会偶发坏包(r410)**——`Install NDK (Side by side) 28.2.13676358 failed / Archive is not a ZIP archive`,不是代码问题;先 rerun,连续失败再在 workflow 里加 `sdkmanager` 预装重试步骤。
 - [2026-12-03] **IAB 截图首帧可能黑屏/超高页平铺(r412)**——reload 后先 `waitForTimeout(400~900)` 再截;固定 viewport 412×860 + 不要 fullPage,否则超高页会 2×2 平铺错乱。
+- [2026-12-05] **Room 实体的 `@Entity(...)` 必须写单行(r413)**——KSP 2.3.10 + Room 2.8.5 下,多行 `@Entity(tableName=…, indices=[Index(…)])` 在特定文件内容里会让 Room 的 `hasAnnotation` 看不到注解,报「Entity class must be annotated with @Entity」+ 该实体 DAO 全部 `no such table`。排查过并排除:清 kspCaches、`-Pksp.incremental=false`、KDoc、行注释、列数、字节偏移;同仓库老实体同样写法却正常,触发条件未完全摸清。改成单行后立即 0 错误;两个新实体文件里留了注释,AGENTS.md 自查清单也加了这条。
+- [2026-12-05] **单跑 `:app:kspDistKotlin -x :web:buildWebUi` 最适合做编译二分(r413)**——约 1 分 20 秒一轮,比整包快;但注意别的窗口跑过 `gradlew-ascii.ps1` 后,直跑会撞上 `S:\` 家目录的守护进程(`Cannot create directory 'S:\daemon\…'`),也要用同一个 ascii 脚本跑。
+- [2026-12-05] **纯函数测试的断言本身也会错(r413)**——`stageOf(779)` 是抽枝段末尾(门槛 780 才进打苞),首轮 20 条里就它挂;写门槛断言时把每段起止都摆出来核对,别只靠直觉。
