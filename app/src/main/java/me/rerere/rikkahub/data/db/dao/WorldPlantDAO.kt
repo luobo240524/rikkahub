@@ -5,7 +5,6 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
-import kotlinx.coroutines.flow.Flow
 import me.rerere.rikkahub.data.db.entity.WorldPlantEntity
 
 @Dao
@@ -18,9 +17,6 @@ interface WorldPlantDAO {
 
     @Delete
     suspend fun delete(plant: WorldPlantEntity)
-
-    @Query("SELECT * FROM world_plants WHERE assistant_id = :assistantId ORDER BY slot ASC")
-    fun flowByAssistant(assistantId: String): Flow<List<WorldPlantEntity>>
 
     @Query("SELECT * FROM world_plants WHERE assistant_id = :assistantId ORDER BY slot ASC")
     suspend fun getByAssistant(assistantId: String): List<WorldPlantEntity>

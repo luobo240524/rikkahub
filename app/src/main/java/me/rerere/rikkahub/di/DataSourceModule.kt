@@ -145,6 +145,10 @@ val dataSourceModule = module {
     }
 
     single {
+        get<AppDatabase>().worldFlowerDao()
+    }
+
+    single {
         get<AppDatabase>().worldPetDao()
     }
 
@@ -180,6 +184,7 @@ val dataSourceModule = module {
                 lightDao = get(),
                 letterDao = get(),
                 plantDao = get(),
+            flowerDao = get(),
             petDao = get(),
             petEventDao = get(),
             gardenLogDao = get(),

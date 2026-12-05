@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import me.rerere.rikkahub.data.db.dao.GardenLogDAO
+import me.rerere.rikkahub.data.db.dao.WorldFlowerDAO
 import me.rerere.rikkahub.data.db.dao.WorldLightDAO
 import me.rerere.rikkahub.data.db.dao.WorldLetterDAO
 import me.rerere.rikkahub.data.db.dao.WorldPetDAO
@@ -16,6 +17,7 @@ import me.rerere.rikkahub.data.db.dao.WorldStateDAO
 import me.rerere.rikkahub.data.db.dao.WorldThoughtDAO
 import me.rerere.rikkahub.data.db.entity.GardenLogEntity
 import me.rerere.rikkahub.data.db.entity.WorldLightEntity
+import me.rerere.rikkahub.data.db.entity.WorldFlowerEntity
 import me.rerere.rikkahub.data.db.entity.WorldLetterEntity
 import me.rerere.rikkahub.data.db.entity.WorldPetEntity
 import me.rerere.rikkahub.data.db.entity.WorldPetEventEntity
@@ -31,6 +33,7 @@ class WorldRepository(
     private val lightDao: WorldLightDAO,
     private val letterDao: WorldLetterDAO,
     private val plantDao: WorldPlantDAO,
+    private val flowerDao: WorldFlowerDAO,
     private val petDao: WorldPetDAO,
     private val petEventDao: WorldPetEventDAO,
     private val gardenLogDao: GardenLogDAO,
@@ -156,36 +159,65 @@ class WorldRepository(
         lightDao.cleanupExtinguished(assistantId, threshold)
     }
 
-    // ================= 花园 =================
+    // ================= 花园 v3(一茬一茬的循环) =================
 
-    fun observePlants(assistantId: String): Flow<List<WorldPlantEntity>> =
-        plantDao.flowByAssistant(assistantId)
+    /** 花园动作结果:Ok 带一句给 TA/页面的话;Failed 带原因码 */
+    sealed class GardenOp {
+        data class Ok(val message: String) : GardenOp()
+        data class Failed(val reason: String) : GardenOp()
+    }
 
     /**
-     * decay-on-read(vitals 先例):读取时按距 last_care_at 的时长推进口渴/虫/草并落回。
-     * 口渴线性增长;超 PEST_AFTER_HOURS 后按整点种子判一次生虫/长草(防反复抖动)。
+     * decay-on-read:读取时按距上次结算的小时数推进水分/生长/品质并落回(算式在 GardenEngine)。
+     * 生虫/长草沿用旧口径:距上次照料超过 PEST_AFTER_HOURS 后按整点种子判一次(防反复抖动)。
+     * 刚开花、刚凋谢各写一条小园日记(actor=garden,不是谁做的)。
      */
     suspend fun fetchPlantsWithDecay(assistantId: String): List<WorldPlantEntity> {
         val now = System.currentTimeMillis()
-        val updated = plantDao.getByAssistant(assistantId).map { p ->
-            val hours = ((now - p.lastCareAt).coerceAtLeast(0)) / 3600_000f
-            val thirst = (p.thirst + (hours * WorldConstants.THIRST_PER_HOUR).toInt())
-                .coerceIn(0, WorldConstants.THIRST_MAX)
+        val result = mutableListOf<WorldPlantEntity>()
+        for (p in plantDao.getByAssistant(assistantId)) {
+            val anchor = maxOf(p.settledAt, p.lastCareAt)
+            val hours = if (anchor <= 0L) 0f else (now - anchor).coerceAtLeast(0) / GardenEngine.HOUR_MS.toFloat()
+            val careHours = (now - p.lastCareAt).coerceAtLeast(0) / GardenEngine.HOUR_MS.toFloat()
+            val before = GardenEngine.stageOf(p.growth, p.bloomAt, now)
+            val s = GardenEngine.settle(
+                growth = p.growth,
+                thirst = p.thirst,
+                hasPest = p.hasPest,
+                hasWeed = p.hasWeed,
+                quality = p.quality,
+                bloomAt = p.bloomAt,
+                growHours = WorldConstants.FLOWERS[p.species]?.growHours ?: 96,
+                hours = hours,
+            )
             var pest = p.hasPest
             var weed = p.hasWeed
-            if (!pest && hours > WorldConstants.PEST_AFTER_HOURS) {
-                pest = seedRandom(p.id, now / 3600_000L) < WorldConstants.PEST_CHANCE
+            if (hours > 0f && careHours > WorldConstants.PEST_AFTER_HOURS) {
+                if (!pest) pest = seedRandom(p.id, now / GardenEngine.HOUR_MS) < WorldConstants.PEST_CHANCE
+                if (!weed) weed = seedRandom(p.id + 1, now / GardenEngine.HOUR_MS) < WorldConstants.PEST_CHANCE
             }
-            if (!weed && hours > WorldConstants.PEST_AFTER_HOURS) {
-                weed = seedRandom(p.id + 1, now / 3600_000L) < WorldConstants.PEST_CHANCE
+            val justBloomed = s.justBloomed
+            val updated = p.copy(
+                growth = s.growth,
+                thirst = s.thirst,
+                quality = s.quality,
+                bloomAt = if (justBloomed) now else p.bloomAt,
+                hasPest = pest,
+                hasWeed = weed,
+                settledAt = now,
+            )
+            if (updated != p) plantDao.update(updated)
+            val after = GardenEngine.stageOf(updated.growth, updated.bloomAt, now)
+            val name = WorldConstants.flowerName(updated.species)
+            if (justBloomed) {
+                logGarden(assistantId, WorldConstants.ACTOR_GARDEN, WorldConstants.ACT_BLOOM, updated.id, "「$name」开花了", now)
             }
-            if (thirst != p.thirst || pest != p.hasPest || weed != p.hasWeed) {
-                p.copy(thirst = thirst, hasPest = pest, hasWeed = weed).also { plantDao.update(it) }
-            } else {
-                p
+            if (before != GardenEngine.STAGE_WILTED && after == GardenEngine.STAGE_WILTED) {
+                logGarden(assistantId, WorldConstants.ACTOR_GARDEN, WorldConstants.ACT_WILT, updated.id, "「$name」悄悄谢了", now)
             }
+            result.add(updated)
         }
-        return updated
+        return result
     }
 
     private fun seedRandom(seed: Long, salt: Long): Float {
@@ -193,86 +225,234 @@ class WorldRepository(
         return r.nextFloat()
     }
 
-    /** 播种:空盆种下新花 */
+    /** 播种:空盆种下新花(种子不限量,8 种随便种) */
     suspend fun sow(assistantId: String, slot: Int, species: String, actor: String): Boolean {
-        if (!WorldConstants.FLOWERS.containsKey(species)) return false
+        val spec = WorldConstants.FLOWERS[species] ?: return false
+        if (slot !in 0..3) return false
         if (plantDao.getBySlot(assistantId, slot) != null) return false
         val now = System.currentTimeMillis()
-        plantDao.insert(
+        val id = plantDao.insert(
             WorldPlantEntity(
                 assistantId = assistantId,
                 slot = slot,
                 species = species,
                 lastCareAt = now,
                 plantedAt = now,
+                settledAt = now,
             )
         )
-        logGarden(assistantId, actor, "sow", null, "在${slot + 1}号盆种下了${WorldConstants.FLOWERS[species]}", now)
+        logGarden(assistantId, actor, WorldConstants.ACT_SOW, id, "在${slot + 1}号盆种下了「${spec.name}」", now)
         return true
     }
 
-    /** 浇水:浇最渴的一盆(拍板口径);全部不渴则提示无需浇 */
+    /** 浇水:浇最渴的一盆(拍板口径);都不渴返回 null */
     suspend fun water(assistantId: String, actor: String): WorldPlantEntity? {
         val now = System.currentTimeMillis()
         val target = fetchPlantsWithDecay(assistantId)
+            .filter { GardenEngine.stageOf(it.growth, it.bloomAt, now) != GardenEngine.STAGE_WILTED }
             .maxByOrNull { it.thirst }?.takeIf { it.thirst > 0 } ?: return null
         return applyWater(assistantId, target, actor, now)
     }
 
-    /** 详情卡浇指定盆 */
+    /** 详情卡浇指定盆;不渴或已凋谢返回 null */
     suspend fun waterPlant(assistantId: String, plantId: Long, actor: String): WorldPlantEntity? {
         val now = System.currentTimeMillis()
-        val target = plantDao.getById(assistantId, plantId) ?: return null
-        val decayed = fetchPlantsWithDecay(assistantId).firstOrNull { it.id == plantId } ?: target
-        if (decayed.thirst <= 0) return null
-        return applyWater(assistantId, decayed, actor, now)
+        val target = fetchPlantsWithDecay(assistantId).firstOrNull { it.id == plantId } ?: return null
+        if (target.thirst <= 0 || GardenEngine.stageOf(target.growth, target.bloomAt, now) == GardenEngine.STAGE_WILTED) return null
+        return applyWater(assistantId, target, actor, now)
     }
 
+    /** 浇水只解渴、不再催长(v2 的「点一次长一点」已去掉,生长按时间走) */
     private suspend fun applyWater(assistantId: String, target: WorldPlantEntity, actor: String, now: Long): WorldPlantEntity {
-        val watered = target.copy(
-            thirst = 0,
-            growth = target.growth + WorldConstants.GROWTH_PER_CARE,
-            waters = target.waters + 1,
-            hasWeed = false, // 浇水顺手冲掉草(轻量照顾)
-            lastCareAt = now,
-        )
+        val watered = target.copy(thirst = 0, waters = target.waters + 1, lastCareAt = now, settledAt = now)
         plantDao.update(watered)
-        val name = WorldConstants.FLOWERS[watered.species] ?: ""
-        logGarden(assistantId, actor, "water", watered.id, "给${watered.slot + 1}号盆的$name 浇了水", now)
+        val name = WorldConstants.flowerName(watered.species)
+        logGarden(assistantId, actor, WorldConstants.ACT_WATER, watered.id, "给${watered.slot + 1}号盆的「$name」浇了水", now)
         return watered
     }
 
-    /** 除虫除草:一次性清掉所有盆的虫和草(页面对应「除虫除草」单按钮) */
+    /** 施肥:消耗 1 袋堆肥催长一截;盛放后/凋谢不能施,同一盆 6 小时一次 */
+    suspend fun fertilize(assistantId: String, plantId: Long, actor: String): GardenOp {
+        val now = System.currentTimeMillis()
+        val plant = fetchPlantsWithDecay(assistantId).firstOrNull { it.id == plantId } ?: return GardenOp.Failed("not_found")
+        val stage = GardenEngine.stageOf(plant.growth, plant.bloomAt, now)
+        if (stage == GardenEngine.STAGE_WILTED) return GardenOp.Failed("not_growing")
+        if (stage >= 5) return GardenOp.Failed("bloomed")
+        val last = gardenLogDao.getLatestForPlantAction(assistantId, plantId, WorldConstants.ACT_FERTILIZE)?.createdAt
+        if (last != null && now - last < WorldConstants.FERTILIZE_COOLDOWN_MS) return GardenOp.Failed("cooldown")
+        if (currentCompost(assistantId) <= 0) return GardenOp.Failed("no_compost")
+        addCompost(assistantId, -1, now)
+        val grown = (plant.growth + WorldConstants.FERTILIZE_GAIN).coerceAtMost(GardenEngine.GROWTH_MAX)
+        val justBloomed = grown >= GardenEngine.GROWTH_MAX && plant.bloomAt <= 0L
+        val updated = plant.copy(
+            growth = grown,
+            bloomAt = if (justBloomed) now else plant.bloomAt,
+            lastCareAt = now,
+            settledAt = now,
+        )
+        plantDao.update(updated)
+        val name = WorldConstants.flowerName(updated.species)
+        logGarden(assistantId, actor, WorldConstants.ACT_FERTILIZE, updated.id, "给${updated.slot + 1}号盆的「$name」施了肥,它蹿了一截", now)
+        if (justBloomed) {
+            logGarden(assistantId, WorldConstants.ACTOR_GARDEN, WorldConstants.ACT_BLOOM, updated.id, "「$name」开花了", now)
+        }
+        return GardenOp.Ok("给「$name」施了肥,它蹿了一截")
+    }
+
+    /**
+     * 剪花(收成):只有盛放期能剪。按品质得 1~2 支进花瓶,剪下的枝叶顺手得 1 袋堆肥;
+     * 多年生还有茬数就回到抽枝再开,否则(含一年生)花盆空出来。
+     */
+    suspend fun harvest(assistantId: String, plantId: Long, actor: String): GardenOp {
+        val now = System.currentTimeMillis()
+        val plant = fetchPlantsWithDecay(assistantId).firstOrNull { it.id == plantId } ?: return GardenOp.Failed("not_found")
+        if (GardenEngine.stageOf(plant.growth, plant.bloomAt, now) != 5) return GardenOp.Failed("not_blooming")
+        val tier = GardenEngine.tierOf(plant.quality)
+        val count = GardenEngine.harvestCount(tier)
+        repeat(count) {
+            flowerDao.insert(
+                WorldFlowerEntity(assistantId = assistantId, species = plant.species, tier = tier, actor = actor, createdAt = now)
+            )
+        }
+        addCompost(assistantId, 1, now)
+        val name = WorldConstants.flowerName(plant.species)
+        val stars = "★".repeat(tier)
+        if (GardenEngine.canRegrow(plant.species, plant.cycle)) {
+            val updated = plant.copy(
+                growth = WorldConstants.REGROWTH_GROWTH,
+                bloomAt = 0,
+                quality = WorldConstants.QUALITY_MAX,
+                cycle = plant.cycle + 1,
+                lastCareAt = now,
+                settledAt = now,
+            )
+            plantDao.update(updated)
+            logGarden(assistantId, actor, WorldConstants.ACT_HARVEST, updated.id, "剪下了「$name」($stars,得 $count 支),它还会再开一茬", now)
+        } else {
+            plantDao.delete(plant)
+            logGarden(assistantId, actor, WorldConstants.ACT_HARVEST, plant.id, "剪下了「$name」($stars,得 $count 支),花盆空出来了", now)
+        }
+        return GardenOp.Ok("剪下了「$name」($stars),得 $count 支,插进了花瓶")
+    }
+
+    /** 整理凋谢的花盆:多年生还有茬数就修剪复壮,否则归土(+1 堆肥)空出花盆 */
+    suspend fun tidy(assistantId: String, plantId: Long, actor: String): GardenOp {
+        val now = System.currentTimeMillis()
+        val plant = fetchPlantsWithDecay(assistantId).firstOrNull { it.id == plantId } ?: return GardenOp.Failed("not_found")
+        if (GardenEngine.stageOf(plant.growth, plant.bloomAt, now) != GardenEngine.STAGE_WILTED) return GardenOp.Failed("not_wilted")
+        val name = WorldConstants.flowerName(plant.species)
+        if (GardenEngine.canRegrow(plant.species, plant.cycle)) {
+            val updated = plant.copy(
+                growth = WorldConstants.REGROWTH_GROWTH,
+                bloomAt = 0,
+                quality = WorldConstants.QUALITY_MAX,
+                cycle = plant.cycle + 1,
+                hasPest = false,
+                hasWeed = false,
+                lastCareAt = now,
+                settledAt = now,
+            )
+            plantDao.update(updated)
+            logGarden(assistantId, actor, WorldConstants.ACT_TIDY, updated.id, "把谢掉的「$name」修剪了一遍,等它再开", now)
+            return GardenOp.Ok("把谢掉的「$name」修剪了一遍,它还会再开")
+        }
+        plantDao.delete(plant)
+        addCompost(assistantId, 1, now)
+        logGarden(assistantId, actor, WorldConstants.ACT_TIDY, plant.id, "把谢掉的「$name」归了土,得到 1 袋堆肥", now)
+        return GardenOp.Ok("把谢掉的「$name」归了土,得到 1 袋堆肥")
+    }
+
+    /** 除虫除草:一次清掉所有盆的虫和草(页面「除虫除草」单按钮;浇水不再顺手除草) */
     suspend fun sweep(assistantId: String, actor: String): Boolean {
         val now = System.currentTimeMillis()
         val dirty = fetchPlantsWithDecay(assistantId).filter { it.hasPest || it.hasWeed }
         if (dirty.isEmpty()) return false
         dirty.forEach { p ->
-            plantDao.update(
-                p.copy(hasPest = false, hasWeed = false, growth = p.growth + WorldConstants.GROWTH_PER_CARE, lastCareAt = now)
-            )
+            plantDao.update(p.copy(hasPest = false, hasWeed = false, lastCareAt = now, settledAt = now))
         }
-        logGarden(assistantId, actor, "weeding", dirty.firstOrNull()?.id, "把${dirty.size}号盆的虫虫和杂草请走了", now)
+        logGarden(assistantId, actor, WorldConstants.ACT_WEEP, dirty.firstOrNull()?.id, "把${dirty.size}盆里的小虫和杂草请走了", now)
         return true
     }
 
-    /** 换新种:拔掉旧花重播种(同盆换新) */
+    /** 换新种:旧花请出花盆(开过花的照样得堆肥),同盆种下指定的新种——不再随机 */
     suspend fun replant(assistantId: String, plantId: Long, newSpecies: String, actor: String): Boolean {
-        val plant = plantDao.getById(assistantId, plantId) ?: return false
-        if (!WorldConstants.FLOWERS.containsKey(newSpecies)) return false
+        val spec = WorldConstants.FLOWERS[newSpecies] ?: return false
         val now = System.currentTimeMillis()
+        val plant = fetchPlantsWithDecay(assistantId).firstOrNull { it.id == plantId } ?: return false
         plantDao.delete(plant)
-        plantDao.insert(
+        if (plant.bloomAt > 0L) addCompost(assistantId, 1, now)
+        val id = plantDao.insert(
             WorldPlantEntity(
                 assistantId = assistantId,
                 slot = plant.slot,
                 species = newSpecies,
                 lastCareAt = now,
                 plantedAt = now,
+                settledAt = now,
             )
         )
-        logGarden(assistantId, actor, "replant", plant.id, "${plant.slot + 1}号盆换上了${WorldConstants.FLOWERS[newSpecies]}", now)
+        logGarden(assistantId, actor, WorldConstants.ACT_REPLANT, id, "${plant.slot + 1}号盆换上了「${spec.name}」", now)
         return true
+    }
+
+    // ================= 花瓶 / 押花册 / 送花 =================
+
+    /** 全部剪下的花(押花册按 species 聚合这份流水) */
+    suspend fun getFlowersSnapshot(assistantId: String): List<WorldFlowerEntity> =
+        flowerDao.getByAssistant(assistantId)
+
+    /** 花瓶里还没送出去的花 */
+    suspend fun getVase(assistantId: String): List<WorldFlowerEntity> =
+        flowerDao.getInVase(assistantId)
+
+    /** 扎一束送出(最多 VASE_GIFT_MAX 支):只动还在花瓶里的花,返回实际送出的 */
+    private suspend fun gift(assistantId: String, ids: List<Long>, to: String, actor: String): List<WorldFlowerEntity> {
+        val picked = ids.distinct().take(WorldConstants.VASE_GIFT_MAX)
+        if (picked.isEmpty()) return emptyList()
+        val now = System.currentTimeMillis()
+        if (flowerDao.markGifted(assistantId, picked, to, now) <= 0) return emptyList()
+        val flowers = flowerDao.getByIds(assistantId, picked).filter { it.giftedTo == to }
+        logGarden(assistantId, actor, WorldConstants.ACT_GIFT, null, "扎了一束${bouquetText(flowers)}送了出去", now)
+        return flowers
+    }
+
+    /** 用户把花瓶里的花扎成束送给 TA */
+    suspend fun giftToTa(assistantId: String, ids: List<Long>): List<WorldFlowerEntity> =
+        gift(assistantId, ids, "assistant", "user")
+
+    /** TA 从花瓶里挑花送给用户(可指定花种);花瓶空/没有该花种返回空列表 */
+    suspend fun giveFromVase(assistantId: String, count: Int, species: String?): List<WorldFlowerEntity> {
+        val picked = flowerDao.getInVase(assistantId)
+            .filter { species.isNullOrBlank() || it.species == species }
+            .take(count.coerceIn(1, WorldConstants.VASE_GIFT_MAX))
+        return gift(assistantId, picked.map { it.id }, "user", "assistant")
+    }
+
+    /** 花束文案:「薰衣草」×2、「雏菊」 */
+    fun bouquetText(flowers: List<WorldFlowerEntity>): String {
+        val counts = LinkedHashMap<String, Int>()
+        flowers.forEach { counts[it.species] = (counts[it.species] ?: 0) + 1 }
+        return counts.entries.joinToString("、") { (species, n) ->
+            val name = WorldConstants.flowerName(species)
+            if (n > 1) "「$name」×$n" else "「$name」"
+        }
+    }
+
+    // ================= 堆肥 =================
+
+    suspend fun currentCompost(assistantId: String): Int =
+        stateDao.get(assistantId)?.compost ?: WorldConstants.COMPOST_INITIAL
+
+    /** 堆肥增减(可负);没有 world_state 行时先建行(起始袋数 + 本次增减) */
+    private suspend fun addCompost(assistantId: String, delta: Int, now: Long) {
+        if (stateDao.addCompost(assistantId, delta, now) > 0) return
+        stateDao.upsert(
+            WorldStateEntity(
+                subject = assistantId,
+                compost = (WorldConstants.COMPOST_INITIAL + delta).coerceAtLeast(0),
+                updatedAt = now,
+            )
+        )
     }
 
     fun observeGardenLog(assistantId: String): Flow<List<GardenLogEntity>> =
@@ -288,10 +468,10 @@ class WorldRepository(
         offset.coerceAtLeast(0),
     )
 
-    /** 小园日记带去重落库(同 actor+action 连续点只记一条,动作本身照常生效) */
+    /** 小园日记带去重落库:同一盆的同一动作连续点只记一条(动作本身照常生效;几盆同时开花各记一条) */
     private suspend fun logGarden(assistantId: String, actor: String, action: String, plantId: Long?, detail: String, now: Long) {
         val latest = gardenLogDao.getLatest(assistantId)
-        if (latest != null && latest.actor == actor && latest.action == action &&
+        if (latest != null && latest.actor == actor && latest.action == action && latest.plantId == plantId &&
             now - latest.createdAt < WorldConstants.DEDUPE_WINDOW_MS
         ) {
             return
@@ -647,6 +827,7 @@ class WorldRepository(
                 wallKey = wallKey ?: existing?.wallKey.orEmpty(),
                 decoKey = decoKey ?: existing?.decoKey.orEmpty(),
                 lastNotifiedAt = existing?.lastNotifiedAt ?: 0L,
+                compost = existing?.compost ?: WorldConstants.COMPOST_INITIAL, // 部分更新:堆肥不能被默认值冲掉
                 updatedAt = System.currentTimeMillis(),
             )
         )

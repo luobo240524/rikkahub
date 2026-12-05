@@ -9,6 +9,7 @@ import kotlinx.serialization.Serializable
 import me.rerere.rikkahub.data.db.entity.GardenLogEntity
 import me.rerere.rikkahub.data.db.entity.isDue
 import me.rerere.rikkahub.data.db.entity.WorldLightEntity
+import me.rerere.rikkahub.data.db.entity.WorldFlowerEntity
 import me.rerere.rikkahub.data.db.entity.WorldLetterEntity
 import me.rerere.rikkahub.data.db.entity.WorldPetEntity
 import me.rerere.rikkahub.data.db.entity.WorldPetEventEntity
@@ -64,13 +65,25 @@ data class PagePlant(
     val id: Long,
     val pot: Int,
     val sp: String?,
-    val stage: Int,
+    val stage: Int, // -1 空盆 / 0~5 六段(种子→盛放) / 6 凋谢
+    val name: String, // 花名
+    val meaning: String, // 花语(花下那行小字)
+    val en: String, // 英文名(详情卡副标题)
+    val perennial: Boolean, // 多年生:剪花/修剪后还会再开
     val thirsty: Boolean,
     val bug: Boolean,
+    val weed: Boolean,
+    val moisture: Int, // 剩余水分 0~100
+    val tier: Int, // 品质星 1~3
+    val progress: Int, // 当前段内进度 0~100
+    val harvestable: Boolean, // 盛放中,可以剪
+    val bloomLeftMs: Long, // 盛放还剩多久可剪;非盛放 0
     val planted: String,
     val days: Int,
     val waters: Int,
     val last: String,
+    val cycle: Int, // 第几茬(0 起)
+    val regrowable: Boolean, // 调谢后还能修剪复壮(多年生且还有茬数)
 )
 
 @Serializable
@@ -148,7 +161,28 @@ data class LetterDraft(val text: String = "", val scheduledAt: Long = 0L)
 data class EnvelopeState(val lights: Int, val letters: Int, val pendingLetters: Int)
 
 @Serializable
-data class GardenState(val plants: List<PagePlant>, val logs: List<PageLog>, val name: String = "", val userAlias: String = "")
+data class PageFlower(val id: Long, val sp: String, val tier: Int, val who: String, val me: Boolean, val time: String)
+
+/** TA 最近送的一束(同一次送出的几支共用 giftedAt) */
+@Serializable
+data class PageBouquet(val time: String, val items: List<PageFlower>)
+
+/** 押花册的一行:每种花采过几支、最高几星、首采日期(没采过 count=0) */
+@Serializable
+data class PageAlbum(val sp: String, val count: Int, val best: Int, val first: String)
+
+@Serializable
+data class GardenState(
+    val plants: List<PagePlant>,
+    val logs: List<PageLog>,
+    val compost: Int = 0, // 堆肥袋数
+    val vase: List<PageFlower> = emptyList(), // 花瓶里还没送出的
+    val taBouquet: PageBouquet? = null, // TA 最近送的一束(收起态也常驻展示)
+    val album: List<PageAlbum> = emptyList(),
+    val fail: String? = null, // 刚才动作的失败原因(not_found/cooldown/no_compost/not_blooming...);成功 null
+    val name: String = "",
+    val userAlias: String = "",
+)
 
 @Serializable
 data class PetState(val pets: List<PagePet>, val pantry: Int, val full: Boolean, val fail: String? = null, val name: String = "", val userAlias: String = "")
@@ -237,40 +271,98 @@ fun toPageLetter(entity: WorldLetterEntity, assistantName: String, userAlias: St
         openedAt = entity.openedAt,
     )
 
-/** 4 盆:缺槽补空盆(sp=null/stage=-1),与 garden-v2 的 PLANTS demo 形状一致 */
-fun toPagePlants(entities: List<WorldPlantEntity>): List<PagePlant> {
-    val now = System.currentTimeMillis()
+/** 4 盆:缺槽补空盆(stage=-1);stage/品质星/剩余可剪时间都按 now 派生 */
+fun toPagePlants(entities: List<WorldPlantEntity>, now: Long = System.currentTimeMillis()): List<PagePlant> {
     val bySlot = entities.associateBy { it.slot }
     return (0..3).map { slot ->
         val p = bySlot[slot]
         if (p == null) {
-            PagePlant(id = 0, pot = slot, sp = null, stage = -1, thirsty = false, bug = false, planted = "—", days = 0, waters = 0, last = "—")
+            PagePlant(
+                id = 0, pot = slot, sp = null, stage = -1, name = "空盆", meaning = "", en = "", perennial = false,
+                thirsty = false, bug = false, weed = false, moisture = 0, tier = 0, progress = 0, harvestable = false,
+                bloomLeftMs = 0, planted = "—", days = 0, waters = 0, last = "—", cycle = 0, regrowable = false,
+            )
         } else {
+            val spec = WorldConstants.FLOWERS[p.species]
+            val stage = GardenEngine.stageOf(p.growth, p.bloomAt, now)
             PagePlant(
                 id = p.id,
                 pot = slot,
                 sp = p.species,
-                stage = stageOf(p.growth),
+                stage = stage,
+                name = spec?.name ?: p.species,
+                meaning = spec?.meaning.orEmpty(),
+                en = spec?.en.orEmpty(),
+                perennial = spec?.perennial == true,
                 thirsty = p.thirst > WorldConstants.THIRSTY_THRESHOLD,
-                bug = p.hasPest || p.hasWeed,
+                bug = p.hasPest,
+                weed = p.hasWeed,
+                moisture = (WorldConstants.THIRST_MAX - p.thirst).coerceIn(0, WorldConstants.THIRST_MAX),
+                tier = GardenEngine.tierOf(p.quality),
+                progress = GardenEngine.stageProgress(p.growth),
+                harvestable = stage == 5,
+                bloomLeftMs = if (stage == 5) GardenEngine.bloomLeftMs(p.bloomAt, now) else 0L,
                 planted = worldDate(p.plantedAt),
                 days = ((now - p.plantedAt) / 86_400_000L).toInt().coerceAtLeast(0),
                 waters = p.waters,
                 last = if (p.lastCareAt > 0) worldTime(p.lastCareAt) else "—",
+                cycle = p.cycle,
+                regrowable = stage == GardenEngine.STAGE_WILTED && GardenEngine.canRegrow(p.species, p.cycle),
             )
         }
     }
 }
 
-/** growth → 生长四段档位(种子/新芽/打苞/盛放) */
-fun stageOf(growth: Int): Int {
-    var stage = 0
-    WorldConstants.STAGE_THRESHOLDS.forEachIndexed { i, t -> if (growth >= t) stage = i }
-    return stage
+private fun toPageFlower(f: WorldFlowerEntity, assistantName: String, userAlias: String): PageFlower = PageFlower(
+    id = f.id,
+    sp = f.species,
+    tier = f.tier,
+    // 用户署名复用昵称(未设置退「我」);TA 侧用助手名
+    who = if (f.actor == "user") userAlias.ifBlank { "我" } else assistantName,
+    me = f.actor == "user",
+    time = worldTime(f.createdAt),
+)
+
+/**
+ * 剪下的花流水 → (花瓶里还没送出的, TA 最近送的一束, 押花册)。
+ * 押花册 8 种花都出一行(没采过 count=0),页面好显示「还没采过」。
+ */
+fun toGardenExtras(
+    flowers: List<WorldFlowerEntity>,
+    assistantName: String,
+    userAlias: String,
+): Triple<List<PageFlower>, PageBouquet?, List<PageAlbum>> {
+    val vase = flowers.filter { it.giftedTo == null }.map { toPageFlower(it, assistantName, userAlias) }
+    val fromTa = flowers.filter { it.giftedTo == "user" }
+    val bouquet = fromTa.maxOfOrNull { it.giftedAt ?: 0L }?.let { at ->
+        PageBouquet(
+            time = worldTime(at),
+            items = fromTa.filter { it.giftedAt == at }.map { toPageFlower(it, assistantName, userAlias) },
+        )
+    }
+    val album = WorldConstants.FLOWERS.keys.map { sp ->
+        val mine = flowers.filter { it.species == sp }
+        PageAlbum(
+            sp = sp,
+            count = mine.size,
+            best = mine.maxOfOrNull { it.tier } ?: 0,
+            first = mine.minOfOrNull { it.createdAt }?.let { worldDate(it) }.orEmpty(),
+        )
+    }
+    return Triple(vase, bouquet, album)
 }
 
+/** 花园动作 → 页面日记署名:你 / TA / 花园(开花、凋谢这类不是谁做的) */
 fun toPageLogs(list: List<GardenLogEntity>): List<PageLog> = list.map {
-    PageLog(a = if (it.actor == "user") "you" else "ta", t = it.detail, time = worldTime(it.createdAt))
+    PageLog(
+        a = when (it.actor) {
+            "user" -> "you"
+            "assistant" -> "ta"
+            else -> "garden"
+        },
+        t = it.detail,
+        time = worldTime(it.createdAt),
+    )
 }
 
 /** 破壳前置:满信号 + 至少跨一个本地自然日(领养当天算第1天,隔天才能孵) */

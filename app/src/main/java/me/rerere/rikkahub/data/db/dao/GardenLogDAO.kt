@@ -21,6 +21,10 @@ interface GardenLogDAO {
     @Query("SELECT * FROM garden_log WHERE assistant_id = :assistantId ORDER BY created_at DESC LIMIT 1")
     suspend fun getLatest(assistantId: String): GardenLogEntity?
 
+    /** 某盆某动作最近一次(施肥冷却查询用,不另加列);动作执行当时就写流水 */
+    @Query("SELECT * FROM garden_log WHERE assistant_id = :assistantId AND plant_id = :plantId AND action = :action ORDER BY created_at DESC LIMIT 1")
+    suspend fun getLatestForPlantAction(assistantId: String, plantId: Long, action: String): GardenLogEntity?
+
     /** 用户的园务(时间位点后,升序)——注入告知助手用 */
     @Query("SELECT * FROM garden_log WHERE assistant_id = :assistantId AND actor = 'user' AND created_at >= :since ORDER BY created_at ASC")
     suspend fun getUserSince(assistantId: String, since: Long): List<GardenLogEntity>

@@ -99,6 +99,7 @@ import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.repository.memoryId
 import me.rerere.rikkahub.data.music.MusicPlayerController
 import me.rerere.rikkahub.data.innerworld.DriveEngine
+import me.rerere.rikkahub.data.world.GardenEngine
 import me.rerere.rikkahub.data.world.WorldRepository
 import me.rerere.rikkahub.data.world.WorldConstants
 import me.rerere.rikkahub.web.BadRequestException
@@ -2378,9 +2379,16 @@ class ChatService(
                 "garden" -> {
                     if (!assistant.worldEnabled) continue
                     val plants = runCatching { worldRepository.fetchPlantsWithDecay(subject) }.getOrDefault(emptyList())
+                    val now = System.currentTimeMillis()
+                    // 优先级:渴了 → 有虫草 → 开花了可剪 → 谢了要整理 → 空盆补种
                     val action = when {
-                        plants.any { it.thirst > WorldConstants.THIRSTY_THRESHOLD } -> "water"
+                        plants.any {
+                            GardenEngine.stageOf(it.growth, it.bloomAt, now) != GardenEngine.STAGE_WILTED &&
+                                it.thirst > WorldConstants.THIRSTY_THRESHOLD
+                        } -> "water"
                         plants.any { it.hasPest || it.hasWeed } -> "sweep"
+                        plants.any { GardenEngine.stageOf(it.growth, it.bloomAt, now) == 5 } -> "harvest"
+                        plants.any { GardenEngine.stageOf(it.growth, it.bloomAt, now) == GardenEngine.STAGE_WILTED } -> "tidy"
                         plants.size < 4 -> "sow"
                         else -> null
                     } ?: continue
@@ -2484,6 +2492,9 @@ class ChatService(
         val failed = listOf(
             "不能为空", "都喝饱着", "干干净净", "没有空盆", "还没有宠物", "粮仓空了",
             "刚照顾过", "没成功", "失败", "未知 action", "没有在跟你说话",
+            // 花园 v3 新动作的失败话术(WorldTool.gardenMessage / world_write)
+            "刚施过肥", "堆肥用完了", "不用施肥", "施肥也没用", "等它开了再剪", "不用整理",
+            "没有正在长的花", "花瓶里还没有花",
         ).any { output.contains(it) }
         if (failed) {
             Logging.log(TAG, "finishAutonomousActivity: tool output looks failed, skip relief: ${output.take(80)}")
@@ -2499,6 +2510,8 @@ class ChatService(
         "water" -> "去给最渴的那盆花浇水(用 world_write,action=water)"
         "sweep" -> "去把花盆里的虫子和杂草清掉(用 world_write,action=sweep)"
         "sow" -> "在一个空盆里种下新的花种(用 world_write,action=sow)"
+        "harvest" -> "去把开了的花剪下来,插进花瓶(用 world_write,action=harvest)"
+        "tidy" -> "去整理谢掉的那盆花(用 world_write,action=tidy)"
         "feed" -> "去给饿了的宠物喂食(用 world_write,action=feed)"
         "play" -> "去陪宠物玩一会儿(用 world_write,action=play)"
         "groom" -> "去给宠物梳梳毛(用 world_write,action=groom)"
@@ -2522,6 +2535,8 @@ class ChatService(
         "water" -> "去看了看花,给最渴的那盆浇了水。"
         "sweep" -> "把花盆里的虫草清掉了,看着清爽多了。"
         "sow" -> "在空盆里种下了新的花种,等它发芽。"
+        "harvest" -> "把开了的花剪下来插进了花瓶,屋里像多了点颜色。"
+        "tidy" -> "把谢掉的那盆花收拾了收拾。"
         "feed" -> "给小家伙添了饭,看它吃得挺香。"
         "play" -> "陪小家伙玩了一会儿,心情松快了点。"
         "groom" -> "给小家伙梳了梳毛,它很乖。"

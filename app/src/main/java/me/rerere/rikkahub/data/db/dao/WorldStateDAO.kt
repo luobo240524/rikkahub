@@ -25,4 +25,8 @@ interface WorldStateDAO {
     /** 用户世界动作已注入位点(下一轮只报该时刻之后的新动作) */
     @Query("UPDATE world_state SET last_notified_at = :at WHERE subject = :assistantId")
     suspend fun setLastNotifiedAt(assistantId: String, at: Long)
+
+    /** 堆肥原子增减(可负);无行时由仓库层先建行。返回受影响行数 */
+    @Query("UPDATE world_state SET compost = compost + :delta, updated_at = :now WHERE subject = :assistantId")
+    suspend fun addCompost(assistantId: String, delta: Int, now: Long): Int
 }

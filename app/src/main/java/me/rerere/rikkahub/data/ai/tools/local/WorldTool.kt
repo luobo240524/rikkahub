@@ -19,9 +19,9 @@ import me.rerere.ai.core.Tool
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.db.entity.isDue
 import me.rerere.rikkahub.data.world.WorldConstants
+import me.rerere.rikkahub.data.world.GardenEngine
 import me.rerere.rikkahub.data.world.WorldRepository
 import me.rerere.rikkahub.data.world.WorldRepository.PetOpResult
-import me.rerere.rikkahub.data.world.stageOf
 import me.rerere.rikkahub.data.world.worldTime
 import me.rerere.rikkahub.service.WorldLetterDeliveryWorker
 
@@ -33,7 +33,10 @@ import me.rerere.rikkahub.service.WorldLetterDeliveryWorker
 
 private val WORLD_PROMPT =
     "world_read/world_write 是你们共同的小世界(碎碎念/留灯/花园/宠物/邮局信件):粮仓每聊一轮 +1,喂食消耗;" +
-        "宠物要喂要陪,蛋攒孵化信号(普通满 7、稀有金蛋满 9)破壳;花会渴会生虫,浇水除虫照顾它们;" +
+        "宠物要喂要陪,蛋攒孵化信号(普通满 7、稀有金蛋满 9)破壳;" +
+        "花按时间慢慢长(有水分才长,约 2~6 天开花),渴了要浇水,长虫长草要除虫除草;" +
+        "开花两天内可以剪下来(harvest,切花进花瓶),花瓶里的花可以扎成束送给对方(give_flowers);" +
+        "谢掉的花用 tidy 归土得堆肥,堆肥能施肥催长(fertilize)。" +
         "邮局信件用 read_letter 看(list 列表/read 读全文,到点前不能拆)。" +
         "world_read 的 action=snapshot 看总览;thoughts 读碎碎念正文(可按 author/limit);lights 读留灯正文;" +
         "mailbox_draw 从信箱随机抽一张碎碎念(会标记已抽,抽完一轮会重置,别刷)。" +
@@ -44,10 +47,30 @@ private val WORLD_PROMPT =
 private fun worldGuidance(): String =
     "写碎碎念/留灯/信件要自然,是写给 TA 看的真心话,不是任务汇报;照顾宠物与花园的动作别高频刷,像日常陪伴一样偶尔来一下。"
 
+/** 花园动作结果 → 给 TA 看的一句话(失败原因说人话;ChatService 靠这些词判断活动没做成) */
+private fun gardenMessage(r: WorldRepository.GardenOp): String = when (r) {
+    is WorldRepository.GardenOp.Ok -> r.message
+    is WorldRepository.GardenOp.Failed -> when (r.reason) {
+        "cooldown" -> "刚施过肥,缓一会儿再来"
+        "no_compost" -> "堆肥用完了,等有花谢了归土再攒"
+        "bloomed" -> "它已经开花啦,不用施肥"
+        "not_growing" -> "它已经谢了,施肥也没用"
+        "not_blooming" -> "还没开花,等它开了再剪"
+        "not_wilted" -> "它还没谢,不用整理"
+        else -> "动作没成功:${r.reason}"
+    }
+}
+
 private fun worldDiaryGuidance(): String =
     "The world screen shows only the latest 20 garden and pet diary entries. When asked for the full history, call the matching diary tool and continue with next_offset until has_more is false."
 
 private fun jsonListOf(items: Collection<String>): JsonArray = JsonArray(items.map { JsonPrimitive(it) })
+
+/** 开花小时数 → 天数文案(整数天不带小数:48→"2",60→"2.5") */
+private fun growDaysText(hours: Int): String {
+    val days = hours / 24.0
+    return if (days == kotlin.math.floor(days)) days.toInt().toString() else days.toString()
+}
 
 private suspend fun pickPet(
     repository: WorldRepository,
@@ -180,6 +203,10 @@ internal fun buildWorldReadTool(
                             val thoughts = repository.getThoughtsSnapshot(assistantId)
                             val undrawn = repository.mailboxUndrawnCount(assistantId)
                             val letters = repository.getLettersSnapshot(assistantId)
+                            val compost = repository.currentCompost(assistantId)
+                            val flowers = repository.getFlowersSnapshot(assistantId)
+                            val vaseSize = flowers.count { it.giftedTo == null }
+                            val albumKinds = WorldConstants.FLOWERS.keys.count { sp -> flowers.any { it.species == sp } }
                             buildString {
                                 appendLine("【粮仓】$granary 份(每聊一轮+1,喂食消耗)")
                                 if (pets.isEmpty()) {
@@ -200,11 +227,24 @@ internal fun buildWorldReadTool(
                                         }
                                     })
                                 }
-                                appendLine("【花园】" + plants.joinToString(";") { p ->
-                                    val flower = WorldConstants.FLOWERS[p.species] ?: "空盆"
-                                    if (p.species == null) "盆${p.slot + 1}:空盆" else
-                                        "盆${p.slot + 1}:$flower(${WorldConstants.STAGES[stageOf(p.growth)]},渴=${p.thirst}/${WorldConstants.THIRST_MAX},虫草=${if (p.hasPest || p.hasWeed) "有" else "无"})"
+                                appendLine("【花盆】" + plants.joinToString(";") { p ->
+                                    val stage = GardenEngine.stageOf(p.growth, p.bloomAt, now)
+                                    val state = when (stage) {
+                                        GardenEngine.STAGE_WILTED -> "已凋谢(可以 tidy)"
+                                        5 -> "盛放中,可以剪(harvest),还能开${GardenEngine.leftText(GardenEngine.bloomLeftMs(p.bloomAt, now))}"
+                                        else -> GardenEngine.STAGES[stage]
+                                    }
+                                    val name = WorldConstants.flowerName(p.species)
+                                    "盆${p.slot + 1}:$name#${p.id}($state,水分${WorldConstants.THIRST_MAX - p.thirst}%," +
+                                        "品质${GardenEngine.tierOf(p.quality)}星,虫=${if (p.hasPest) "有" else "无"}," +
+                                        "草=${if (p.hasWeed) "有" else "无"},第${p.cycle + 1}茬)"
                                 })
+                                if (plants.size < 4) appendLine("空盆 ${4 - plants.size} 个(可以 sow 播种)")
+                                appendLine("【堆肥】$compost 袋(施肥消耗,剪花/归土可得)")
+                                appendLine(
+                                    "【花瓶】$vaseSize 支没送出" + (if (vaseSize > 0) "(可以 give_flowers 扎成束送给对方)" else "(剪花后才会有)") +
+                                        ";【押花册】已收集 $albumKinds 种 / 共 ${WorldConstants.FLOWERS.size} 种"
+                                )
                                 appendLine("【留灯】亮着的灯 $litLights 盏;【碎碎念】共 ${thoughts.size} 条,信箱可抽 $undrawn 张")
                                 val deliveredLetters = letters.filter { isDue(it.scheduledAt, now) }
                                 val pendingLetters = letters.filterNot { isDue(it.scheduledAt, now) }
@@ -383,15 +423,20 @@ internal fun buildWorldWriteTool(
     name = "world_write",
     description = "Interact with your shared little world. Actions: write_thought (leave a whisper with mood), " +
         "light_lamp (light a night light with a message), write_letter (put a letter into the post office, " +
-        "optionally scheduled to arrive later), water / sweep (garden care), sow (plant a flower in an empty pot), " +
-        "feed / play / groom / hatch_signal (care for the first pet or by pet_name), hatch (hatch the egg when signals are full), rename_pet (change a pet name).",
+        "optionally scheduled to arrive later), water / sweep / fertilize / harvest / tidy (garden care: water the " +
+        "thirstiest pot, clear pests and weeds, fertilize the slowest growing pot, cut a blooming plant into the vase, " +
+        "tidy a wilted pot), sow (plant a flower in an empty pot), give_flowers (make a bouquet from the vase for " +
+        "the user), feed / play / groom / hatch_signal (care for the first pet or by pet_name), " +
+        "hatch (hatch the egg when signals are full), rename_pet (change a pet name).",
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
                 put("action", buildJsonObject {
                     put("type", "string")
                     put("enum", jsonListOf(listOf(
-                        "write_thought", "light_lamp", "write_letter", "water", "sweep", "sow", "feed", "play", "groom", "hatch_signal", "hatch", "rename_pet",
+                        "write_thought", "light_lamp", "write_letter", "water", "sweep", "sow",
+                        "fertilize", "harvest", "tidy", "give_flowers",
+                        "feed", "play", "groom", "hatch_signal", "hatch", "rename_pet",
                     )))
                     put("description", "The world interaction to perform")
                 })
@@ -411,7 +456,12 @@ internal fun buildWorldWriteTool(
                 put("species", buildJsonObject {
                     put("type", "string")
                     put("enum", jsonListOf(WorldConstants.FLOWERS.keys))
-                    put("description", "Flower key for sow: " + WorldConstants.FLOWERS.entries.joinToString("/") { "${it.key}=${it.value}" })
+                    put("description", "Flower key for sow, or to pick that species for give_flowers: " +
+                        WorldConstants.FLOWERS.entries.joinToString("/") { "${it.key}=${it.value.name}(${growDaysText(it.value.growHours)}days)" })
+                })
+                put("count", buildJsonObject {
+                    put("type", "integer")
+                    put("description", "For give_flowers: how many stems from the vase, 1-3 (default 1)")
                 })
                 put("pet_name", buildJsonObject {
                     put("type", "string")
@@ -479,7 +529,34 @@ internal fun buildWorldWriteTool(
                             ?: return@runCatching "没有空盆啦,想种新的先「换新种」"
                         val key = species.ifEmpty { WorldConstants.FLOWERS.keys.first() }
                         val done = repository.sow(assistantId, target, key, "assistant")
-                        if (done) "在盆${target + 1}种下了${WorldConstants.FLOWERS[key]},等它慢慢长" else "播种没成功(物种不对)"
+                        if (done) "在盆${target + 1}种下了「${WorldConstants.flowerName(key)}」,等它慢慢长" else "播种没成功(物种不对)"
+                    }
+                    "fertilize" -> {
+                        val now = System.currentTimeMillis()
+                        val target = repository.fetchPlantsWithDecay(assistantId)
+                            .filter { GardenEngine.stageOf(it.growth, it.bloomAt, now) in 0..4 }
+                            .minByOrNull { it.growth }?.id
+                            ?: return@runCatching "现在没有正在长的花,不用施肥"
+                        gardenMessage(repository.fertilize(assistantId, target, "assistant"))
+                    }
+                    "harvest" -> {
+                        val now = System.currentTimeMillis()
+                        val target = repository.fetchPlantsWithDecay(assistantId)
+                            .firstOrNull { GardenEngine.stageOf(it.growth, it.bloomAt, now) == 5 }?.id
+                            ?: return@runCatching "还没有开花的花,等它开了再剪"
+                        gardenMessage(repository.harvest(assistantId, target, "assistant"))
+                    }
+                    "tidy" -> {
+                        val now = System.currentTimeMillis()
+                        val target = repository.fetchPlantsWithDecay(assistantId)
+                            .firstOrNull { GardenEngine.stageOf(it.growth, it.bloomAt, now) == GardenEngine.STAGE_WILTED }?.id
+                            ?: return@runCatching "没有谢掉的花,不用整理"
+                        gardenMessage(repository.tidy(assistantId, target, "assistant"))
+                    }
+                    "give_flowers" -> {
+                        val count = ((argsObj["count"] as? JsonPrimitive)?.intOrNull ?: 1).coerceIn(1, WorldConstants.VASE_GIFT_MAX)
+                        val sent = repository.giveFromVase(assistantId, count, species.ifEmpty { null })
+                        if (sent.isEmpty()) "花瓶里还没有花,先剪一支吧" else "从花瓶里扎了一束${repository.bouquetText(sent)},送了出去"
                     }
                     "feed", "play", "groom", "hatch_signal" -> {
                         val pet = pickPet(repository, assistantId, petName, petId)
