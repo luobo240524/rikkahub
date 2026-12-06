@@ -521,7 +521,8 @@ private fun MessagePartsBlock(
                         refractionHeight = 12f.dp.toPx(),
                         refractionAmount = 24f.dp.toPx(),
                         depthEffect = true,
-                        chromaticAberration = true,
+                        // 关色散:RGB 分离出的五彩色边缘刺眼(用户 2026-12-06 拍板先去色散),折射立体感保留
+                        chromaticAberration = false,
                     )
                 },
                 highlight = { Highlight.Default },
