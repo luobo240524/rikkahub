@@ -35,15 +35,21 @@ object BehaviorGate {
      * @param emotions 本轮评价产生的情绪(可能为空或并存)
      */
     fun decide(state: AffectEngine.State, emotions: List<AffectEngine.Emotion>): Decision {
-        val strongest = emotions.maxByOrNull { it.intensity } ?: return Decision.QUIET
+        // 无聊不是「被某件事触发的情绪」,而是「没什么事发生」的兜底(AffectEngine.emotionsOf 里
+        // gr<0.25 的那条分支)。它不该驱动行为:「哦」「在忙，晚点说」这种中性轮次一旦过线,
+        // 助手就会开始追问,等于把沉默演成话多。所以门控里把它排掉,只留展示/衰减用。
+        val strongest = emotions
+            .filterNot { it.category == AffectEngine.Category.BOREDOM }
+            .maxByOrNull { it.intensity } ?: return Decision.QUIET
 
         // 阈值随 mood 浮动(OCC):心情差时阈值降低、更容易被推过线;心情好时更钝。
         // mood 为负 → 阈值变小;mood 为正 → 阈值变大。
         //
-        // 0.55 → 0.36 是 2026-12-06 跟着情绪合成口径一起改的:强度从「加权和」换成
-        // 「salience × 原型投影」后整体下移约 35%,阈值不变的话 20 条标定集只有 2 条过线,
-        // 情绪层等于静默。0.36 时 5/20 过线且都能说清理由(与旧口径 8/20 同一量级)。
-        val threshold = (0.36f + 0.20f * state.mood).coerceIn(0.22f, 0.55f)
+        // 0.36 → 0.28(2026-12-06 第三批):0.36 是拿手写评价标定的,真实模型打分整体更低——
+        // 30 条实测(A 臂,即当时线上行为)只有 2 条过 0.36,情绪层等于静默。
+        // 补上下文+人设关系后(E 臂)非无聊 top-1 强度 p50=0.25、p75=0.35,0.28 ≈ p60:
+        // 0.36 时 6/29 过线,0.28 时 13/29。**0.28 是实测分位,不是文献值**。
+        val threshold = (0.28f + 0.20f * state.mood).coerceIn(0.18f, 0.45f)
         if (strongest.intensity < threshold) return Decision.QUIET
 
         val strength = strongest.intensity

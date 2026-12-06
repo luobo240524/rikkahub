@@ -51,10 +51,36 @@ class BehaviorGateTest {
         // 同一强度:心情差时更容易过线(OCC:阈值随 mood 浮动)
         val neutral = AffectEngine.State(mood = 0f)
         val gloomy = AffectEngine.State(mood = -0.6f)
-        val weakish = listOf(emotion(AffectEngine.Category.ANGER, 0.30f, AffectEngine.Tendency.CONFRONT))
+        val weakish = listOf(emotion(AffectEngine.Category.ANGER, 0.24f, AffectEngine.Tendency.CONFRONT))
 
         assertFalse("中性心情下不该过线", BehaviorGate.decide(neutral, weakish).inject)
         assertTrue("心情差时同样的强度应该过线", BehaviorGate.decide(gloomy, weakish).inject)
+    }
+
+    @Test
+    fun boredomNeverDrivesBehavior() {
+        // 无聊是「没事发生」的兜底,不是被触发的情绪:强度再高也不该推动行为,
+        // 否则「哦」「在忙，晚点说」这种中性轮次会开始追问,把沉默演成话多。
+        val decision = BehaviorGate.decide(
+            AffectEngine.State(mood = -1f), // 阈值降到最低也不许过
+            listOf(emotion(AffectEngine.Category.BOREDOM, 1f, AffectEngine.Tendency.EXPLORE)),
+        )
+        assertFalse(decision.inject)
+        assertTrue(decision.instruction.isEmpty())
+    }
+
+    @Test
+    fun boredomDoesNotMaskRealEmotion() {
+        // 真的有事发生时,无聊即使强度更高也不能把别的情绪挤掉
+        val decision = BehaviorGate.decide(
+            AffectEngine.State(),
+            listOf(
+                emotion(AffectEngine.Category.BOREDOM, 0.35f, AffectEngine.Tendency.EXPLORE),
+                emotion(AffectEngine.Category.COMPASSION, 0.30f, AffectEngine.Tendency.COMFORT),
+            ),
+        )
+        assertTrue(decision.inject)
+        assertTrue(decision.instruction.contains("心疼"))
     }
 
     @Test
@@ -91,9 +117,20 @@ class BehaviorGateTest {
         // 中等强度(刚过线、还在 +0.10 的缓冲带里):退缩被降级为正常长度,不额外加戏
         val decision = BehaviorGate.decide(
             AffectEngine.State(),
-            listOf(emotion(AffectEngine.Category.SADNESS, 0.42f, AffectEngine.Tendency.WITHDRAW)),
+            listOf(emotion(AffectEngine.Category.SADNESS, 0.32f, AffectEngine.Tendency.WITHDRAW)),
         )
         assertTrue(decision.inject)
         assertTrue(decision.brevity == BehaviorGate.Brevity.NORMAL)
+    }
+
+    @Test
+    fun strongEnoughGoesShort() {
+        // 超过缓冲带(0.28 + 0.10)才真的收短
+        val decision = BehaviorGate.decide(
+            AffectEngine.State(),
+            listOf(emotion(AffectEngine.Category.SADNESS, 0.45f, AffectEngine.Tendency.WITHDRAW)),
+        )
+        assertTrue(decision.inject)
+        assertTrue(decision.brevity == BehaviorGate.Brevity.SHORT)
     }
 }

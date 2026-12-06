@@ -122,6 +122,7 @@ val appModule = module {
         me.rerere.rikkahub.service.AppraisalService(
             settingsStore = get(),
             providerManager = get(),
+            affectRecorder = get(), // 关系账本:评价器要知道「我们多近」才能判断目标相关性
         )
     }
 
@@ -130,6 +131,7 @@ val appModule = module {
         me.rerere.rikkahub.service.InnerWorldRecorder(
             innerWorldDAO = get(),
             vitalsDAO = get(),
+            affectDAO = get(), // 展示层合并:内心世界页优先读情感引擎(与生命体征页同源)
             appScope = get(),
         )
     }

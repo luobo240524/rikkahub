@@ -129,6 +129,15 @@ SCHEMA_PROMPT_YOU = SCHEMA_PROMPT.replace("对这个人意味着什么", "对你
 
 FRAME_D = "你在和对方(一个人类用户)聊天。下面这句话是对方刚刚对你说的。\n\n"
 
+# E 臂:C 的框架 + 人设/关系。当前 App 的评价器完全不知道「我是谁、我们什么关系」,
+# 同一句「今天好累」对恋人和对同事的目标相关性不可能一样。这里补的是:
+#   我是谁(名字/身份) + 对方是谁 + 现在的关系位置(信任/亲密/亏欠)。
+FRAME_E = FRAME_C + (
+    "你叫小雨,是对方的恋人,在一起三个月。"
+    "你们现在的关系:信任中等,愿意说一些真话但还留着几分;亲密感中等;"
+    "你没有欠对方什么,对方也没有欠你。\n\n"
+)
+
 
 def call(key: str, model: str, user_text: str, recent: list[str], frame: str = "",
          schema: str = "", retries: int = 6) -> dict | None:
@@ -229,9 +238,9 @@ def run_arm(key: str, model: str, arm: str, cases, workers: int = 4) -> list[dic
     def one(item):
         text, recent, expect, banned = item
         # A = 现状(无上下文、无人称);B = 只加最近几轮;C = 视角框架(仍用「这个人」);
-        # D = 视角框架 + 提示词改第二人称
-        ctx = recent if arm in ("B", "C", "D") else []
-        frame = {"C": FRAME_C, "D": FRAME_D}.get(arm, "")
+        # D = 视角框架 + 提示词改第二人称;E = 视角框架 + 人设/关系
+        ctx = recent if arm in ("B", "C", "D", "E") else []
+        frame = {"C": FRAME_C, "D": FRAME_D, "E": FRAME_E}.get(arm, "")
         schema = SCHEMA_PROMPT_YOU if arm == "D" else SCHEMA_PROMPT
         obj = call(key, model, text, ctx, frame=frame, schema=schema)
         if obj is None:
@@ -302,7 +311,7 @@ def main() -> None:
     args = ap_.parse_args()
 
     key = load_key()
-    arms = [a for a in ("A", "B", "C", "D") if a in args.arm.upper()]
+    arms = [a for a in ("A", "B", "C", "D", "E") if a in args.arm.upper()]
     rows_by_arm = {}
     for arm in arms:
         print(f"[{arm}] 开始:", file=sys.stderr, flush=True)

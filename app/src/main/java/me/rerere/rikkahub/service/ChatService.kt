@@ -583,7 +583,12 @@ class ChatService(
                 ) {
                     appScope.async {
                         runCatching {
-                            appraisalService.evaluate(assistant, affectUserText, affectRecent)
+                            appraisalService.evaluate(
+                                assistant = assistant,
+                                userText = affectUserText,
+                                recent = affectRecent,
+                                userAlias = resolveUserAlias(assistant),
+                            )
                         }.getOrNull()
                     }
                 } else null

@@ -68,7 +68,12 @@ class VitalsVM(
                 val lastMsgAt = recent.lastOrNull { it.kind == "msg_in" || it.kind == "msg_out" }?.createdAt
                 // 情感层有数据就以情感引擎为准:页面看到的情绪必须是引擎算出来的那套,
                 // 不再是旧 vitals 两轴近似——这是 r410 遗留的「两个她」问题(展示层仍读旧的)。
-                val liveEmotion = affectEvents.filter { it.decayAt > now }.maxByOrNull { it.intensity }
+                // 无聊是「没什么事发生」的兜底(gr<0.25 且不新鲜),不是被触发的情绪:
+                // 拿它当情绪标签,「哦」「在忙」这类中性轮次会在页面上显示成「无聊」,
+                // 而且和「真的很久没说话了」不是一回事。展示层跳过,退回两轴近似。
+                val liveEmotion = affectEvents
+                    .filter { it.decayAt > now && it.category != AffectEngine.Category.BOREDOM.name }
+                    .maxByOrNull { it.intensity }
                 val snapshot: VitalsEngine.Snapshot
                 val dDecayed: Float
                 if (affectRow != null) {

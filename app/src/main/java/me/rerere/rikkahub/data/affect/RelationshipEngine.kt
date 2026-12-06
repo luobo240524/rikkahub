@@ -188,6 +188,16 @@ object RelationshipEngine {
             "这只影响你愿不愿意主动、说多近,不是台词要求;不要提这些状态或数值。"
     }
 
+    /**
+     * 给「评价器」看的关系事实。与 [prompt] 的区别:prompt 是给聊天模型的**行为倾向**,
+     * 这里是给评价模型的**事实**——它只需要知道"我是谁、对方是谁、我们多近",
+     * 才能判断「你这段时间都没理我」这类话的目标相关性。
+     * 不写行为要求,不写台词,免得把评价也往表演方向带。
+     */
+    fun factsForAppraisal(state: State, userAlias: String): String =
+        "对方是${userAlias}。你们现在的关系:信任${level(state.trust).label}、" +
+            "亲密${level(state.intimacy).label}、亏欠${level(state.debt).label}。"
+
     /** 与 sim/测试对照用:把三本账压成一个可读串 */
     fun describe(state: State): String =
         "trust=%.2f intimacy=%.2f debt=%.2f".format(state.trust, state.intimacy, state.debt)

@@ -4,6 +4,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.AppScope
+import me.rerere.rikkahub.data.affect.AffectEngine
+import me.rerere.rikkahub.data.db.dao.AffectDAO
 import me.rerere.rikkahub.data.db.dao.InnerWorldDAO
 import me.rerere.rikkahub.data.db.dao.VitalsDAO
 import me.rerere.rikkahub.data.db.entity.InnerDriveEntity
@@ -28,6 +30,7 @@ import kotlin.math.roundToInt
 class InnerWorldRecorder(
     private val innerWorldDAO: InnerWorldDAO,
     private val vitalsDAO: VitalsDAO,
+    private val affectDAO: AffectDAO,
     private val appScope: AppScope,
 ) {
     companion object {
@@ -313,24 +316,51 @@ class InnerWorldRecorder(
         val values = settleOnRead(subject)
         val vitalsState = vitalsDAO.getState(subject)
         val now = System.currentTimeMillis()
-        val (a, v) = if (vitalsState == null) {
+        // 两条数据源合并(r411):旧 vitals_state 是模型自评的 pulse/report 协议,新 affect_state 是
+        // 评价器+原型匹配算出来的。在此之前内心世界页看不到评价器的结果,同一个助手在
+        // 生命体征页和内心世界页会显示两种情绪(「两个她」)。规则与 VitalsVM 一致:
+        // 有 affect 数据就以 affect 为准,没有才退回旧的两轴近似。
+        val affectState = affectDAO.getState(subject)?.let { row ->
+            AffectEngine.decay(
+                AffectEngine.State(
+                    valence = row.valence,
+                    arousal = row.arousal,
+                    dominance = row.dominance,
+                    mood = row.mood,
+                    baseline = row.baseline,
+                    updatedAtMs = row.updatedAt,
+                ),
+                now,
+            )
+        }
+        val (a, v) = if (affectState != null) {
+            affectState.arousal to affectState.valence
+        } else if (vitalsState == null) {
             0f to 0f
         } else {
             VitalsEngine.decay(vitalsState.arousal, vitalsState.valence, vitalsState.moodBase, now, vitalsState.updatedAt)
         }
         val snap = VitalsEngine.computePulse(a, v, now)
+        // 情绪词/强度:优先用活着的情绪事件;无聊只是「没事发生」的兜底,不当情绪词显示(与 VitalsVM 同口径)
+        val live = affectDAO.liveEvents(subject, now, 3)
+            .firstOrNull { it.category != AffectEngine.Category.BOREDOM.name }
+        val liveLabel = live?.let { e ->
+            AffectEngine.Category.entries.firstOrNull { it.name == e.category }?.label
+        }
         InnerSnapshot(
             values = values,
             top = DriveEngine.topDrive(values),
             mixed = DriveEngine.mixedOf(values),
-            emotionWord = DriveEngine.emotionWord(values, v, a, snap.asleep),
-            intensity = DriveEngine.intensity(values),
+            emotionWord = liveLabel ?: DriveEngine.emotionWord(values, v, a, snap.asleep),
+            intensity = live?.intensity ?: DriveEngine.intensity(values),
             vitals = snap,
             valence = v,
             arousal = a,
-            safety = vitalsState?.safety ?: 0.7f,
-            confidence = vitalsState?.confidence ?: 0.5f,
-            moodBase = vitalsState?.moodBase ?: 0f,
+            safety = if (affectState != null) VitalsEngine.safetyOf(affectState.dominance, v)
+            else vitalsState?.safety ?: 0.7f,
+            confidence = if (affectState != null) VitalsEngine.confidenceOf(affectState.dominance, v)
+            else vitalsState?.confidence ?: 0.5f,
+            moodBase = affectState?.mood ?: vitalsState?.moodBase ?: 0f,
             thoughts = innerWorldDAO.latestThoughts(subject, THOUGHT_KEEP), // 全量给页面(墙自己分页)
             thoughtTotal = innerWorldDAO.countThoughts(subject),
             unread = innerWorldDAO.unreadThoughtCount(subject),
