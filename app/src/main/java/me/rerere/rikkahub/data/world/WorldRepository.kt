@@ -405,9 +405,9 @@ class WorldRepository(
     suspend fun getVase(assistantId: String): List<WorldFlowerEntity> =
         flowerDao.getInVase(assistantId)
 
-    /** 扎一束送出(最多 VASE_GIFT_MAX 支):只动还在花瓶里的花,返回实际送出的。note=花卡祝福 */
+    /** 扎一束送出(不限支数):只动还在花瓶里的花,返回实际送出的。note=花卡祝福 */
     private suspend fun gift(assistantId: String, ids: List<Long>, to: String, actor: String, note: String?): List<WorldFlowerEntity> {
-        val picked = ids.distinct().take(WorldConstants.VASE_GIFT_MAX)
+        val picked = ids.distinct()
         if (picked.isEmpty()) return emptyList()
         val now = System.currentTimeMillis()
         val cardNote = note?.trim()?.take(WorldConstants.GIFT_NOTE_MAX)?.takeIf { it.isNotEmpty() }

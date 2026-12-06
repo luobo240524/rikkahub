@@ -1082,7 +1082,25 @@ internal fun AssistantBasicContent(
                     )
                 }
             )
-            if (assistant.quoteHighlight) {
+            // 引号内文字虚线（独立开关，颜色与高亮共用）
+            FormItem(
+                modifier = Modifier.padding(8.dp),
+                label = {
+                    Text(stringResource(R.string.assistant_page_quote_dash_title))
+                },
+                description = {
+                    Text(stringResource(R.string.assistant_page_quote_dash_desc))
+                },
+                tail = {
+                    Switch(
+                        checked = assistant.quoteDashUnderline,
+                        onCheckedChange = {
+                            onUpdate(assistant.copy(quoteDashUnderline = it))
+                        }
+                    )
+                }
+            )
+            if (assistant.quoteHighlight || assistant.quoteDashUnderline) {
                 FormItem(
                     modifier = Modifier.padding(8.dp),
                     label = {
@@ -1200,6 +1218,7 @@ internal fun AssistantBasicContent(
                             assistant.copy(
                                 chatFontFamily = ChatFontFamily.CUSTOM,
                                 chatCustomFontPath = path,
+                                chatCustomFontName = name,
                             )
                         )
                         android.widget.Toast.makeText(context, "字体已导入：$name", android.widget.Toast.LENGTH_SHORT).show()
@@ -1216,16 +1235,30 @@ internal fun AssistantBasicContent(
                     ChatFontFamily.CUSTOM to "自定义",
                 )
                 // 每个选项用对应字体渲染，方便预览
-                val customPreviewFont = assistant.chatCustomFontPath?.let { path ->
-                    remember(path) {
+                val customFontFile = remember(assistant.chatCustomFontPath) {
+                    assistant.chatCustomFontPath?.let { path ->
+                        java.io.File(context.filesDir, path).takeIf { it.isFile }
+                    }
+                }
+                val customPreviewFont = remember(customFontFile) {
+                    customFontFile?.let { file ->
                         runCatching {
                             androidx.compose.ui.text.font.FontFamily(
-                                android.graphics.Typeface.createFromFile(
-                                    java.io.File(context.filesDir, path)
-                                )
+                                android.graphics.Typeface.createFromFile(file)
                             )
                         }.getOrNull()
                     }
+                }
+                // 下拉显示导入时的字体名；旧数据没存名字时读字体内部家族名，兜底「自定义字体」
+                val customFontName = remember(customFontFile, assistant.chatCustomFontName) {
+                    assistant.chatCustomFontName
+                        ?.substringAfterLast('/')
+                        ?.substringBeforeLast('.')
+                        ?.takeIf { it.isNotBlank() }
+                        ?: customFontFile?.let {
+                            me.rerere.rikkahub.utils.FontNameReader.readFamilyName(it)
+                        }
+                        ?: "自定义字体"
                 }
                 fun previewFontFamily(family: ChatFontFamily?): androidx.compose.ui.text.font.FontFamily? =
                     when (family) {
@@ -1237,6 +1270,13 @@ internal fun AssistantBasicContent(
                     }
                 val currentFontLabel = fontOptions.firstOrNull { it.first == assistant.chatFontFamily }?.second
                     ?: "跟随全局"
+                val currentFontDisplay = if (assistant.chatFontFamily == ChatFontFamily.CUSTOM &&
+                    assistant.chatCustomFontPath != null
+                ) {
+                    "$currentFontLabel · $customFontName"
+                } else {
+                    currentFontLabel
+                }
                 val currentPreviewStyle = previewFontFamily(assistant.chatFontFamily)?.let {
                     androidx.compose.ui.text.TextStyle(fontFamily = it)
                 }
@@ -1246,7 +1286,7 @@ internal fun AssistantBasicContent(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            currentFontLabel + "  ▾",
+                            currentFontDisplay + "  ▾",
                             style = currentPreviewStyle
                                 ?: androidx.compose.ui.text.TextStyle.Default,
                         )
@@ -1264,8 +1304,7 @@ internal fun AssistantBasicContent(
                                     val suffix = if (family == ChatFontFamily.CUSTOM &&
                                         assistant.chatCustomFontPath != null
                                     ) {
-                                        "（" + assistant.chatCustomFontPath!!.substringAfterLast('/')
-                                            .substringBeforeLast('.') + "）"
+                                        "（" + customFontName + "）"
                                     } else ""
                                     Text(
                                         label + suffix,
@@ -1285,7 +1324,7 @@ internal fun AssistantBasicContent(
                                     if (family == ChatFontFamily.CUSTOM) {
                                         fontPickerLauncher.launch(AssistantFontMimeTypes)
                                     } else {
-                                        onUpdate(assistant.copy(chatFontFamily = family, chatCustomFontPath = null))
+                                        onUpdate(assistant.copy(chatFontFamily = family, chatCustomFontPath = null, chatCustomFontName = null))
                                     }
                                 },
                             )

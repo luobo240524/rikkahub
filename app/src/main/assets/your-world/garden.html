@@ -505,11 +505,11 @@
   const SPECIES = {
     dai:  { name: '雏菊',   en: 'daisy',      days: '2',   kind: '一年生', fl: '深藏在心底的爱' },
     mint: { name: '薄荷',   en: 'mint',       days: '2.5', kind: '多年生', fl: '愿与你再次相逢' },
-    bell: { name: '风铃草', en: 'bellflower', days: '3',   kind: '一年生', fl: '远方来的祝福' },
+    bell: { name: '风铃草', en: 'bellflower', days: '3',   kind: '一年生', fl: '远方来的祝福', hang: true },
     tul:  { name: '郁金香', en: 'tulip',      days: '3',   kind: '一年生', fl: '爱的告白' },
     lav:  { name: '薰衣草', en: 'lavender',   days: '3.5', kind: '多年生', fl: '等待爱情' },
     sun:  { name: '向日葵', en: 'sunflower',  days: '4',   kind: '一年生', fl: '沉默的爱' },
-    suc:  { name: '多肉',   en: 'succulent',  days: '5',   kind: '多年生', fl: '坚韧的心' },
+    suc:  { name: '多肉',   en: 'succulent',  days: '5',   kind: '多年生', fl: '坚韧的心', hang: true },
     ros:  { name: '玫瑰',   en: 'rose',       days: '6',   kind: '多年生', fl: '我爱你' },
   };
   const STAGES = ['种子', '发芽', '幼苗', '抽枝', '打苞', '盛放'];
@@ -799,21 +799,98 @@
     document.getElementById('statline').textContent = '今天:' + bits.join(' · ');
   }
 
-  /* ── 花瓶条 ── */
+  /* ── 手扎花束:不包装,花茎收成一束、用蝴蝶结系住;枝数=花朵数,花朵顺着花茎角度微倾 ── */
   function vaseSvg(items) {
-    const head = function (x, y, sp) {
-      return '<image href="' + headArt(sp) + '" x="' + (x - 12) + '" y="' + (y - 12) +
-        '" width="24" height="24" preserveAspectRatio="xMidYMid meet"/>';
-    };
-    const pos = [[19, 22], [32, 15], [46, 23]];
-    let heads = '';
-    items.slice(0, 3).forEach(function (f, i) { heads += head(pos[i][0], pos[i][1], f.sp); });
-    return '<svg viewBox="0 0 64 72" width="100%" height="100%">' +
-      '<path d="M32 46 L20 26 M32 46 L32 22 M32 46 L44 28" style="fill: none; stroke: #7FAE8A; stroke-width: 1.6;"/>' +
-      heads +
-      '<path d="M24 42 L40 42 L37 66 C36.4 69 27.6 69 27 66 Z" style="fill: var(--paper2, #EDF2FA); stroke: ' + INK +
-      '; stroke-width: 1.4; stroke-linejoin: round;"/>' +
-      '<path d="M25.5 50 L38.5 50" style="fill: none; stroke: ' + INK + '; stroke-width: .8; opacity: .45;"/>' +
+    const n = items.length;
+    const size = n <= 3 ? 25 : n <= 5 ? 23 : n <= 7 ? 21 : 19;
+    const CX = 36, CY = 48; // 扎带(蝴蝶结)位置
+    const pos = [];
+    if (n <= 5) {
+      const spread = n === 2 ? 34 : n === 3 ? 46 : 55;
+      for (let i = 0; i < n; i++) {
+        if (n === 1) { pos.push({ x: CX, y: 17, back: false }); continue; }
+        const t = i / (n - 1);
+        const ang = (-spread + 2 * spread * t) * Math.PI / 180;
+        pos.push({ x: CX + Math.sin(ang) * 20, y: 36 - Math.cos(ang) * 20, back: false });
+      }
+    } else {
+      const back = Math.ceil(n / 2), front = Math.floor(n / 2);
+      for (let i = 0; i < back; i++) {
+        const t = back === 1 ? 0.5 : i / (back - 1);
+        const ang = (-48 + 96 * t) * Math.PI / 180;
+        pos.push({ x: CX + Math.sin(ang) * 13, y: 28 - Math.cos(ang) * 13, back: true });
+      }
+      for (let i = 0; i < front; i++) {
+        const t = front === 1 ? 0.5 : i / (front - 1);
+        const ang = (-56 + 112 * t) * Math.PI / 180;
+        pos.push({ x: CX + Math.sin(ang) * 19, y: 40 - Math.cos(ang) * 17, back: false });
+      }
+    }
+    let stems = '', headsBack = '', headsFront = '', attachPts = [];
+    items.forEach(function (f, idx) {
+      const p = pos[idx];
+      const a = Math.atan2(p.x - CX, CY - p.y) * 180 / Math.PI; // 茎相对竖直的角度(右为正)
+      const hang = !!(SPECIES[f.sp] || {}).hang;
+      const tilt = hang ? (180 + a) : (a * 0.42);              // 垂头花整朵翻到茎端;正面花只微倾
+      const rad = tilt * Math.PI / 180;
+      const baseY = hang ? size * 0.42 : (f.sp === 'mint' ? size * 0.20 : size * 0.30); // 花蒂/花底在花朵图上的位置
+      const ax = p.x - Math.sin(rad) * baseY;
+      const ay = p.y + Math.cos(rad) * baseY;
+      attachPts.push({ x: ax, y: ay });
+      stems += '<path d="M' + CX + ' ' + CY + ' L' + ax.toFixed(1) + ' ' + ay.toFixed(1) +
+        '" style="fill: none; stroke: #7FAE8A; stroke-width: 1.7; stroke-linecap: round;"/>';
+      /* 薄荷花头自带大叶片会像"花长在叶子上",花束里用裁掉底叶的版本,让茎直接接到花簇 */
+      const art = f.sp === 'mint' ? 'assets/flowers/mint-head-clean.png' : headArt(f.sp);
+      const img = '<image href="' + art + '" x="' + (p.x - size / 2).toFixed(1) + '" y="' +
+        (p.y - size / 2).toFixed(1) + '" width="' + size + '" height="' + size +
+        '" preserveAspectRatio="xMidYMid meet" transform="rotate(' + tilt.toFixed(1) + ' ' +
+        p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ')"/>';
+      if (p.back) headsBack += img; else headsFront += img;
+    });
+    /* 扎带以下的花茎收成一束(露出的剪口) */
+    const bundle =
+      '<path d="M35 50 L31 76 M36 50 L36 78 M37 50 L41 76" ' +
+      'style="fill: none; stroke: #7FAE8A; stroke-width: 1.7; stroke-linecap: round;"/>' +
+      '<path d="M30 77 L32 76 M35 79 L37 78 M40 77 L42 76" ' +
+      'style="fill: none; stroke: #7FAE8A; stroke-width: 1.2; stroke-linecap: round;"/>';
+    /* 叶子长在外侧两根枝上(沿茎取点,不是浮在半空) */
+    let leaves = '';
+    if (attachPts.length) {
+      let leftIdx = 0, rightIdx = 0;
+      attachPts.forEach(function (pt, i) {
+        if (pt.x < attachPts[leftIdx].x) leftIdx = i;
+        if (pt.x > attachPts[rightIdx].x) rightIdx = i;
+      });
+      const leafAt = function (pt, t, rot) {
+        const bx = CX + (pt.x - CX) * t;
+        const by = CY + (pt.y - CY) * t;
+        return '<g transform="translate(' + bx.toFixed(1) + ' ' + by.toFixed(1) + ') rotate(' + rot + ')">' +
+          '<path d="M0 0 C-4.5 -3 -7.5 -9 -4 -13 C-0.5 -15.5 3.5 -8 0 0 Z" ' +
+          'style="fill: #8FB79A; opacity: .92; stroke: rgba(52,96,66,.22); stroke-width: .5;"/></g>';
+      };
+      leaves += leafAt(attachPts[leftIdx], 0.28, -55);
+      if (attachPts.length === 1) leaves += leafAt(attachPts[0], 0.26, 55);
+      else leaves += leafAt(attachPts[rightIdx], 0.38, 55);
+    }
+    /* 蝴蝶结系带:细缎带绕茎一圈 + 带孔双耳 + 两条窄垂带(浅缎面,不做实心色块) */
+    const ribbon =
+      '<ellipse cx="36" cy="51" rx="7" ry="1.4" style="fill: rgba(120,70,85,.10);"/>' +
+      '<path d="M28 46.2 Q36 47.8 44 46.2 L44 49.8 Q36 51.4 28 49.8 Z" style="fill: #FDF6F1; stroke: #C98D99; stroke-width: .85;"/>' +
+      '<path d="M29 48 Q36 49.5 43 48" style="fill: none; stroke: #EBC9D0; stroke-width: .6;"/>' +
+      '<path fill-rule="evenodd" d="M36 47.6 C29.5 40 23 44.5 27 48.6 C30 52.2 34.2 49.8 36 47.6 Z ' +
+        'M33.6 47.3 C30.3 44.3 27.4 46.1 28.5 47.9 C29.7 49.5 31.9 48.7 33.6 47.3 Z" ' +
+        'style="fill: #FDF6F1; stroke: #C98D99; stroke-width: .8;"/>' +
+      '<path fill-rule="evenodd" d="M36 47.6 C42.5 40 49 44.5 45 48.6 C42 52.2 37.8 49.8 36 47.6 Z ' +
+        'M38.4 47.3 C41.7 44.3 44.6 46.1 43.5 47.9 C42.3 49.5 40.1 48.7 38.4 47.3 Z" ' +
+        'style="fill: #FDF6F1; stroke: #C98D99; stroke-width: .8;"/>' +
+      '<ellipse cx="36" cy="48" rx="1.9" ry="2.2" style="fill: #EBC9D0; stroke: #B9828E; stroke-width: .65;"/>' +
+      '<path d="M35.2 47.1 Q36 46.6 36.8 47.1" style="fill: none; stroke: #FFF8F9; stroke-width: .55;"/>' +
+      '<path d="M36 50 L30.9 72.2 L33.1 72.8 L36.7 51.4 Z" style="fill: #FDF6F1; stroke: #C98D99; stroke-width: .7;"/>' +
+      '<path d="M33.7 53.5 L32.7 69.5" style="fill: none; stroke: #EBC9D0; stroke-width: .6;"/>' +
+      '<path d="M36 50 L41.1 71.2 L38.9 71.8 L35.3 51.4 Z" style="fill: #FDF6F1; stroke: #C98D99; stroke-width: .7;"/>' +
+      '<path d="M38.3 53.5 L39.3 68.5" style="fill: none; stroke: #EBC9D0; stroke-width: .6;"/>';
+    return '<svg viewBox="0 0 72 90" width="100%" height="100%">' +
+      bundle + stems + leaves + headsBack + headsFront + ribbon +
       '</svg>';
   }
   function renderVaseCard() {
@@ -1076,7 +1153,7 @@
     ovSeed.classList.add('show');
   }
 
-  /* ── 花瓶 · 押花册:勾选花瓶里的花(最多 3 支)扎一束送给 TA ── */
+  /* ── 花瓶 · 押花册:勾选花瓶里的花扎一束送给 TA(不限支数,勾几支画几朵) ── */
   let picked = {};
   function renderVaseSheet() {
     const b = ST.taBouquet;
@@ -1098,14 +1175,14 @@
       el.onclick = function () {
         const id = el.dataset.id;
         if (picked[id]) delete picked[id];
-        else if (Object.keys(picked).length < 3) picked[id] = true;
+        else picked[id] = true;
         renderVaseSheet();
       };
     });
     const n = Object.keys(picked).length;
     // 勾掉的花不在花瓶里了就清掉(送出后/被 TA 先送走)
     const btn = document.getElementById('btnGift');
-    btn.textContent = n ? '扎一束(' + n + ' 支),送给' + TA_NAME : '勾选要送的花(最多 3 支)';
+    btn.textContent = n ? '扎一束(' + n + ' 支),送给' + TA_NAME : '勾选要送的花';
     btn.disabled = n === 0;
     document.getElementById('giftBtns').style.display = '';
     const got = ST.album.filter(function (a) { return a.count > 0; }).length;

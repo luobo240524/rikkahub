@@ -132,7 +132,8 @@ class WorldJsBridge(
             )
             "thoughts" -> JsonInstant.encodeToString(
                 ThoughtsState(
-                    thoughts = repository.observeThoughts(assistantId).first().map { toPageThought(it) }
+                    thoughts = repository.observeThoughts(assistantId).first()
+                        .map { toPageThought(it, assistantName, userAlias) }
                 )
             )
             "envelope" -> {
@@ -225,7 +226,11 @@ class WorldJsBridge(
     @JavascriptInterface
     fun drawMailbox(): String = runBlocking {
         runCatching {
-            JsonInstant.encodeToString(DrawnState(repository.drawFromMailbox(assistantId)?.let { toPageThought(it) }))
+            JsonInstant.encodeToString(
+                DrawnState(
+                    repository.drawFromMailbox(assistantId)?.let { toPageThought(it, assistantName, userAlias) }
+                )
+            )
         }.getOrElse { err(it) }
     }
 
@@ -401,7 +406,7 @@ class WorldJsBridge(
         }
     }
 
-    /** 扎一束送给 TA:ids = 花瓶里的行 id,逗号分隔,最多 3 支;note = 随花的花卡祝福(可空) */
+    /** 扎一束送给 TA:ids = 花瓶里的行 id,逗号分隔(不限支数);note = 随花的花卡祝福(可空) */
     @JavascriptInterface
     fun giftToTa(ids: String, note: String?): String = gardenOp {
         val idList = ids.split(',').mapNotNull { it.trim().toLongOrNull() }

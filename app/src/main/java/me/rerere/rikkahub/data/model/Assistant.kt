@@ -45,8 +45,10 @@ data class Assistant(
     // 引号字体高亮：把回复中引号内的文字染色（按助手独立）
     val quoteHighlight: Boolean = false, // 严格跟随开关：默认关，开了才高亮（每助手独立）
     val quoteHighlightColor: String = "theme", // theme=跟随主题 tertiary / primary / secondary
+    val quoteDashUnderline: Boolean = false, // 引号内文字画虚线：与高亮独立开关，颜色共用 quoteHighlightColor
     val chatFontFamily: ChatFontFamily? = null, // 对话字体覆盖(null = 跟随全局设置)
     val chatCustomFontPath: String? = null, // 自定义字体文件相对路径(chatFontFamily=CUSTOM 时生效)
+    val chatCustomFontName: String? = null, // 导入时的字体显示名(下拉展示;null=旧数据,回退读字体内部家族名)
     val fontSizeRatio: Float? = null, // 对话字体大小覆盖(null = 跟随全局设置)
     val bubbleMaxWidth: Int = 0, // 自定义气泡最大宽度 dp(0 = 默认官方铺满宽度)
     val stickerToolLimit: Int = 50, // 助手可见贴纸数量上限(0 = 全部)

@@ -797,6 +797,7 @@ private fun MessagePartsBlock(
                                                     ),
                                                     onClickCitation = handleClickCitation,
                                                     quoteHighlightColor = quoteHighlightColorFor(assistant),
+                                                    quoteDashColor = quoteDashColorFor(assistant),
                                                 )
                                             }
                                         }
@@ -836,6 +837,7 @@ private fun MessagePartsBlock(
                                                         ),
                                                         onClickCitation = handleClickCitation,
                                                         quoteHighlightColor = quoteHighlightColorFor(assistant),
+                                                        quoteDashColor = quoteDashColorFor(assistant),
                                                     )
                                                 }
                                             }
@@ -853,6 +855,7 @@ private fun MessagePartsBlock(
                                         ),
                                         onClickCitation = handleClickCitation,
                                         quoteHighlightColor = quoteHighlightColorFor(assistant),
+                                        quoteDashColor = quoteDashColorFor(assistant),
                                         modifier = Modifier
                                             .animateContentSize()
                                             .clickable { onQuotePart?.invoke(part) }
@@ -1138,11 +1141,26 @@ private fun MessagePartsBlock(
  */
 @Composable
 private fun quoteHighlightColorFor(assistant: Assistant?): androidx.compose.ui.graphics.Color? {
-    val settings = LocalSettings.current
-    val effective = assistant ?: settings.getCurrentAssistant()
+    val effective = assistant ?: LocalSettings.current.getCurrentAssistant()
     if (!effective.quoteHighlight) return null
+    return quoteColorValue(effective.quoteHighlightColor)
+}
+
+/**
+ * 引号虚线颜色：与高亮开关独立，只看 quoteDashUnderline；
+ * 颜色复用 quoteHighlightColor（高亮关着也能单独画虚线）。
+ */
+@Composable
+private fun quoteDashColorFor(assistant: Assistant?): androidx.compose.ui.graphics.Color? {
+    val effective = assistant ?: LocalSettings.current.getCurrentAssistant()
+    if (!effective.quoteDashUnderline) return null
+    return quoteColorValue(effective.quoteHighlightColor)
+}
+
+@Composable
+private fun quoteColorValue(key: String): androidx.compose.ui.graphics.Color {
     val scheme = MaterialTheme.colorScheme
-    return when (effective.quoteHighlightColor) {
+    return when (key) {
         "red" -> androidx.compose.ui.graphics.Color(0xFFE57373)
         "yellow" -> androidx.compose.ui.graphics.Color(0xFFFFB74D)
         "blue" -> androidx.compose.ui.graphics.Color(0xFF64B5F6)

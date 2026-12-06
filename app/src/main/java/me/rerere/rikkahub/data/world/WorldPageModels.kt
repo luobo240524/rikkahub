@@ -46,6 +46,7 @@ data class PageThought(
     val text: String,
     val time: String,
     val author: String,
+    val who: String = "", // 落款:助手名 / 用户昵称(未设置退「我」)
 )
 
 @Serializable
@@ -227,7 +228,7 @@ fun worldTime(epoch: Long): String {
 fun worldDate(epoch: Long): String =
     DateTimeFormatter.ofPattern("M月d日").format(LocalDateTime.ofInstant(Instant.ofEpochMilli(epoch), ZONE))
 
-fun toPageThought(entity: WorldThoughtEntity): PageThought {
+fun toPageThought(entity: WorldThoughtEntity, assistantName: String, userAlias: String = ""): PageThought {
     val mood = WorldConstants.MOODS[entity.mood] ?: (entity.mood to "🍃")
     return PageThought(
         id = entity.id,
@@ -237,6 +238,8 @@ fun toPageThought(entity: WorldThoughtEntity): PageThought {
         text = entity.content,
         time = worldTime(entity.createdAt),
         author = entity.author,
+        // 落款复用留灯/信件的署名口径:用户用昵称(未设置退「我」),TA 用助手名
+        who = if (entity.author == "user") userAlias.ifBlank { "我" } else assistantName,
     )
 }
 
