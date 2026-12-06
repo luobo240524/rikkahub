@@ -22,6 +22,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/gradlew-ascii.ps1 :app
 
 脚本用 `subst` 临时给项目目录与 `GRADLE_USER_HOME` 各挂一个 ASCII 盘符，退出自动清理；路径本来就是 ASCII 时等同于直接调用 `gradlew`。普通编译任务不受该问题影响。
 
+**本地编译必须盯进度（2026-12-06 卡死 155 分钟的教训）**：构建输出重定向到文件，禁止 `| tail` 之类的管道——管道会缓冲到进程结束，中途看不到任何输出。长构建每 1–2 分钟看一次日志尾部：连续 3 分钟没有新的 `> Task`，或日志出现 `Cannot create directory 'S:\daemon\9.6.0'`，说明 Gradle 守护进程的家目录还挂在脚本已删除的临时盘符上，必须 `taskkill` 掉 java 进程、确认 `subst` 无残留映射后用 `--no-daemon` 重跑，不许「再等等」。脚本现已默认注入 `--no-daemon`（显式传 `--daemon` 才保留守护进程），避免脚本退出后留下坏守护进程。
+
 远端构建与 APK 分发：本地无需 JDK。代码推送后运行 `pwsh -File tools/publish-remote-build.ps1`；脚本会重试推送、等待对应提交的 GitHub Actions 构建、从 Release 读取 ARM64 APK，并测速直链和镜像后报告最快可用下载链接及 SHA-256。每次远端构建完成后都应提供测速结果和最快 APK 链接。
 
 ### 双线出包与记忆同步（2026-11-27 起，方案 A）

@@ -39,6 +39,14 @@ function New-AsciiDrive([string]$path, [string]$label) {
 # 没有 param 块:外部参数(含 -Pxxx / --tests)原样进 $args
 $gradleArgs = $args
 
+# 临时盘符做 GRADLE_USER_HOME 时禁止常驻守护进程:脚本退出会删掉 subst 映射,
+# 守护进程的家目录留在不存在的 S:\ 上,下次复用会每分钟报
+# `Cannot create directory 'S:\daemon\9.6.0'` 并让构建零进展(2026-12-06 卡死 155 分钟)。
+# 显式传 --daemon 时才保留守护进程。
+if (($gradleArgs -notcontains '--daemon') -and ($gradleArgs -notcontains '--no-daemon')) {
+    $gradleArgs = @('--no-daemon') + $gradleArgs
+}
+
 try {
     $projectDrive = New-AsciiDrive $project '项目路径'
     $gradleDrive = New-AsciiDrive $gradleHome 'GRADLE_USER_HOME'
