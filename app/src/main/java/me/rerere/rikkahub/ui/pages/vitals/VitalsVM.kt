@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import me.rerere.rikkahub.data.affect.AffectEngine
+import me.rerere.rikkahub.data.affect.RelationshipEngine
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.db.dao.AffectDAO
@@ -36,6 +37,11 @@ data class VitalsUiState(
     val confidence: Float = 0.5f, // 自信(0~1),同上
     val pulses: List<VitalPulseEntity> = emptyList(), // 新→旧
     val curve: List<VitalsCurvePoint> = emptyList(), // 24h,每 5 分钟一个点
+    // 关系账本(慢变量):信任/亲密/亏欠。null = 还没有任何情感记录
+    val relationship: RelationshipEngine.State? = null,
+    val relationshipNote: String = "", // 一句话注解(人话,不带数值)
+    val emotionIntensity: Float = 0f, // 当前主情绪强度(0 = 没有活着的情绪事件)
+    val emotionTarget: String = "", // 这次情绪冲谁:冲着你 / 冲着自己 / 因为外界 / ""(无对象)
 )
 
 /**
@@ -60,8 +66,9 @@ class VitalsVM(
                 vitalsDAO.flowPulsesSince(subject, System.currentTimeMillis() - 24L * 3600_000L),
                 affectDAO.flowState(subject),
                 affectDAO.flowRecentEvents(subject),
-                dueTickerFlow(),
-            ) { row, pulses, affectRow, affectEvents, _ ->
+                // combine 最多 5 个参数,关系账本和 ticker 先并成一个
+                combine(affectDAO.flowRelationship(subject), dueTickerFlow()) { rel, _ -> rel },
+            ) { row, pulses, affectRow, affectEvents, relRow ->
                 val now = System.currentTimeMillis()
                 val since = now - 24L * 3600_000L
                 val recent = pulses.filter { it.createdAt >= since }
@@ -112,6 +119,15 @@ class VitalsVM(
                 val modelWord = if (latestSelfReport != null && now - latestSelfReport.createdAt < 30L * 60_000L) {
                     latestSelfReport.label.substringBefore(" · ").trim().take(8)
                 } else ""
+                // 关系账本:慢变量,不受 30 秒 ticker 影响,但页面要能跟着聊天更新
+                val relationship = relRow?.let {
+                    RelationshipEngine.State(
+                        trust = it.trust,
+                        intimacy = it.intimacy,
+                        debt = it.debt,
+                        updatedAtMs = it.updatedAt,
+                    )
+                }
 
                 VitalsUiState(
                     subject = subject,
@@ -131,6 +147,10 @@ class VitalsVM(
                     confidence = confidence,
                     pulses = recent.sortedByDescending { it.createdAt },
                     curve = replayCurve(recent.sortedBy { it.createdAt }, row?.moodBase ?: 0f, now),
+                    relationship = relationship,
+                    relationshipNote = relationship?.let { RelationshipEngine.summary(it, userAlias(assistant)) } ?: "",
+                    emotionIntensity = liveEmotion?.intensity ?: 0f,
+                    emotionTarget = targetLabelOf(liveEmotion?.target),
                 )
             }
         }
@@ -139,6 +159,18 @@ class VitalsVM(
     /** 情绪事件里存的是枚举名(字符串),展示要中文标签;老数据/未知类别返回 null 走兜底 */
     private fun emotionLabelOf(categoryName: String): String? =
         AffectEngine.Category.entries.firstOrNull { it.name == categoryName }?.label
+
+    /** 用户称呼:与 ChatService.resolveUserAlias 同口径(助手没填昵称就用 TA) */
+    private fun userAlias(assistant: me.rerere.rikkahub.data.model.Assistant): String =
+        assistant.userNickname?.takeIf { it.isNotBlank() } ?: "TA"
+
+    /** 情绪冲谁:affect_events.target 存 user/self/world,空=无对象 */
+    private fun targetLabelOf(target: String?): String = when (target) {
+        "user" -> "冲着你"
+        "self" -> "冲着自己"
+        "world" -> "因为外界"
+        else -> ""
+    }
 
     /**
      * 24h 曲线重放:从 24h 前的静息态出发,每 5 分钟推进一次(逐步衰减+叠脉冲),

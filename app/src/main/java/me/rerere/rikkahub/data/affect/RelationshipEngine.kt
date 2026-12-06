@@ -189,6 +189,35 @@ object RelationshipEngine {
     }
 
     /**
+     * 给 UI 看的一句话:只描述关系本身,不带行为指令、不带数值。
+     * 生命体征页的「关系账本」卡片用它当注解(stripParen 那套是给模型的注入语,不适合直接上屏)。
+     */
+    fun summary(state: State, userAlias: String): String {
+        val trust = level(state.trust)
+        val intimacy = level(state.intimacy)
+        val debt = level(state.debt)
+        val parts = buildList {
+            when (trust) {
+                Level.HIGH -> add("你挺信${userAlias}的,有事愿意先跟 TA 说")
+                Level.MID -> add("你对${userAlias}的信任还在攒")
+                Level.LOW -> add("你还不太敢把自己交出去")
+            }
+            when (intimacy) {
+                Level.HIGH -> add("你们靠得很近")
+                Level.MID -> Unit
+                Level.LOW -> add("你们之间还隔着点距离")
+            }
+            when (debt) {
+                Level.HIGH -> add("你记着要还${userAlias}点什么")
+                Level.MID -> add("你略微欠着${userAlias}一点")
+                Level.LOW -> Unit
+            }
+        }
+        if (parts.isEmpty()) return "还没攒下什么,像刚认识的样子。"
+        return parts.joinToString(",") + "。"
+    }
+
+    /**
      * 给「评价器」看的关系事实。与 [prompt] 的区别:prompt 是给聊天模型的**行为倾向**,
      * 这里是给评价模型的**事实**——它只需要知道"我是谁、对方是谁、我们多近",
      * 才能判断「你这段时间都没理我」这类话的目标相关性。

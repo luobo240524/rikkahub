@@ -156,10 +156,21 @@ fun VitalsPage() {
                         Spacer(Modifier.weight(1f))
                         Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 8.dp)) {
                             Text(
-                                text = "此刻 · " + VitalsEngine.dominantEmotion(snap.valence, snap.arousal, snap.asleep),
+                                // 用 VM 算好的标签:情感引擎活着的那条情绪优先,没有才退回两轴近似
+                                text = "此刻 · " + ui.emotion.ifBlank {
+                                    VitalsEngine.dominantEmotion(snap.valence, snap.arousal, snap.asleep)
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = theme.name,
                             )
+                            if (ui.emotionTarget.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = ui.emotionTarget,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = theme.like,
+                                )
+                            }
                             Text(
                                 text = if (snap.asleep) "睡着了" else "呼吸${snap.breath}",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -177,6 +188,17 @@ fun VitalsPage() {
                         safety = ui.safety,
                         confidence = ui.confidence,
                         moodBase = ui.stateRow?.moodBase ?: 0f,
+                    )
+                }
+
+                // 关系账本:信任/亲密/亏欠(慢变量)。只在这里可见,聊天里只注入行为倾向、不报数值。
+                ui.relationship?.let { rel ->
+                    RelationshipCard(
+                        theme = theme,
+                        trust = rel.trust,
+                        intimacy = rel.intimacy,
+                        debt = rel.debt,
+                        note = ui.relationshipNote,
                     )
                 }
 
@@ -267,6 +289,42 @@ private fun PulseWaveform(bpm: Int, asleep: Boolean, accent: Color) {
             x += 4f
         }
         drawPath(path, accent, style = Stroke(width = 2.5f, cap = StrokeCap.Round))
+    }
+}
+
+/**
+ * 关系账本卡片:信任/亲密/亏欠三条(慢变量,不随单次事件大起大落)。
+ * 只在这一页可见——聊天里注入的是行为倾向,不报数值。
+ */
+@Composable
+private fun RelationshipCard(
+    theme: me.rerere.rikkahub.ui.pages.discover.DiscoverTheme,
+    trust: Float,
+    intimacy: Float,
+    debt: Float,
+    note: String,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(theme.cardCorner))
+            .background(theme.cardBg)
+            .discoverCardBorder(theme)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("关系账本", style = MaterialTheme.typography.labelMedium, color = theme.sub)
+        GaugeRow(theme, "信任", trust, 0f to 1f, "提防" to "交底")
+        GaugeRow(theme, "亲密", intimacy, 0f to 1f, "生份" to "亲近")
+        GaugeRow(theme, "亏欠", debt, 0f to 1f, "不欠" to "记着")
+        if (note.isNotBlank()) {
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = theme.sub,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
     }
 }
 

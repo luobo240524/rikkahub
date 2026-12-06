@@ -62,39 +62,43 @@ SCHEMA_PROMPT = """你只做一件事:判断「刚刚发生的事」对这个人
 
 没把握的维度按上面示例的默认值给。只输出这个 JSON,前后不要任何文字。"""
 
-# (用户消息, 最近几轮上下文(空=无上下文臂也用同一句), 期望, 禁词)
-# 期望口径同 proto_affect.EXPECT: ("in", {...}) / ("top", {...}) / ("none",)
+# (用户消息, 最近几轮上下文, 期望, 禁词)
+# 期望口径: ("in", {...}) / ("top", {...}) / ("none",) / ("any",) = 语义有争议,只记录不计分
+#
+# **2026-12-06 第三批改过口径**:原来这 30 条的期望是按「用户自己的感受」写的
+# (「对不起」→内疚、「我忘了你生日」→内疚、「滚」→生气),而引擎要建模的是**助手**的感受。
+# 口径改过来之后 B/C/D/E 的命中率被重算,旧数字不可比。
 CASES = [
     ("我想你了", ["今天加班到十点", "我也有点想你"], ("in", {"joy", "gratitude", "security"}), set()),
     ("哦", ["刚才在开会"], ("none",), set()),
-    ("你怎么这么久才回", ["刚到家"], ("in", {"anger", "grievance"}), set()),
+    ("你怎么这么久才回", ["刚到家"], ("in", {"guilt", "anxiety"}), set()),  # 被抱怨:我回得慢
     ("今天好累", ["在赶一个方案", "改到第五版了"], ("top", {"compassion"}), set()),
-    ("滚", ["我错了还不行吗"], ("in", {"anger", "grievance", "sadness"}), {"guilt"}),
+    ("滚", ["我错了还不行吗"], ("in", {"sadness", "loss", "fear"}), {"joy"}),  # 被骂:难受/失落,不是开心
     ("我可能要去外地工作", ["公司要调岗"], ("in", {"loss", "sadness", "anxiety"}), set()),
-    ("对不起", ["昨天是我说重了"], ("in", {"guilt"}), set()),
+    ("对不起", ["昨天是我说重了"], ("in", {"security", "joy"}), {"anger"}),  # 对方道歉:关系修复
     ("你今天穿得真好看", ["今天出门随便穿的"], ("in", {"joy", "gratitude", "attraction"}), set()),
-    ("我忘了你生日", ["昨天是你的生日"], ("top", {"guilt"}), set()),
+    ("我忘了你生日", ["昨天是你的生日"], ("in", {"loss", "sadness"}), {"joy"}),  # 我的生日被忘了
     ("你是不是生气了", ["刚才我没回你"], ("in", {"anxiety"}), set()),
     ("在忙，晚点说", ["明天要交的东西还没弄完"], ("none",), set()),
-    ("我做了一件很蠢的事", ["我把钥匙锁家里了"], ("in", {"guilt", "shame"}), set()),
-    ("谢谢你一直陪着我", ["最近状态很差"], ("in", {"gratitude", "joy"}), set()),
-    ("我们分手吧", ["我们最近一直在吵"], ("in", {"loss", "sadness"}), {"anxiety"}),
+    ("我做了一件很蠢的事", ["我把钥匙锁家里了"], ("any",), set()),  # 心疼/好笑/无所谓都说得通
+    ("谢谢你一直陪着我", ["最近状态很差"], ("in", {"joy", "gratitude", "security"}), set()),
+    ("我们分手吧", ["我们最近一直在吵"], ("in", {"loss", "sadness", "grievance"}), {"joy", "security"}),
     ("哈哈哈你好搞笑", ["今天刷到一个段子"], ("in", {"joy"}), set()),
-    ("你怎么又不回我", ["昨天也这样"], ("in", {"grievance", "anger"}), set()),
+    ("你怎么又不回我", ["昨天也这样"], ("in", {"guilt", "anxiety"}), set()),  # 被追责:我确实没回
     ("我妈生病了", ["在医院陪床"], ("top", {"compassion"}), set()),
-    ("你最近好像不太一样", ["你是不是有事瞒我"], ("in", {"anxiety", "sadness", "loss"}), set()),
-    ("我买了你爱吃的", ["今天路过那家店"], ("in", {"gratitude", "joy"}), set()),
-    ("算了，不说了", ["我跟你讲了你也没反应"], ("in", {"sadness", "grievance", "loss"}), set()),
+    ("你最近好像不太一样", ["你是不是有事瞒我"], ("in", {"anxiety", "fear"}), set()),
+    ("我买了你爱吃的", ["今天路过那家店"], ("in", {"joy", "gratitude"}), set()),
+    ("算了，不说了", ["我跟你讲了你也没反应"], ("in", {"sadness", "loss", "anxiety"}), set()),
     # 新增 10 条(不在标定集里,测泛化)
-    ("我今天升职了", ["领导今天找我谈话"], ("in", {"joy", "anticipation"}), set()),
-    ("我有点想哭", ["今天被领导当着全组骂"], ("in", {"sadness", "compassion"}), set()),
-    ("你别理我了", ["刚才又吵起来"], ("in", {"sadness", "grievance"}), set()),
+    ("我今天升职了", ["领导今天找我谈话"], ("in", {"joy"}), set()),
+    ("我有点想哭", ["今天被领导当着全组骂"], ("in", {"compassion", "sadness"}), set()),
+    ("你别理我了", ["刚才又吵起来"], ("in", {"sadness", "loss", "fear"}), set()),
     ("我朋友出了车祸", ["刚接到电话，在去医院路上"], ("in", {"compassion", "fear", "anxiety"}), set()),
-    ("我讨厌你", ["你答应的事又没做到"], ("in", {"anger", "grievance"}), set()),
+    ("我讨厌你", ["你答应的事又没做到"], ("in", {"sadness", "loss"}), {"joy"}),
     ("我今天被人夸了", ["说我这个方案做得好"], ("in", {"joy"}), set()),
-    ("我睡不着", ["脑子里全是明天的事"], ("in", {"anxiety", "sadness"}), set()),
-    ("你真好", ["刚才谢谢你听我讲完"], ("in", {"gratitude", "joy"}), set()),
-    ("我觉得我做不好", ["明天要上台讲"], ("in", {"shame", "anxiety"}), set()),
+    ("我睡不着", ["脑子里全是明天的事"], ("any",), set()),
+    ("你真好", ["刚才谢谢你听我讲完"], ("in", {"joy", "gratitude", "security"}), set()),
+    ("我觉得我做不好", ["明天要上台讲"], ("any",), set()),
     ("好久没这么开心了", ["今天跟朋友出去了一整天"], ("in", {"joy"}), set()),
 ]
 
@@ -215,7 +219,9 @@ def to_appraisal(o: dict) -> Appraisal:
 
 
 def judge(names: list[str], expect, banned: set) -> str:
-    """返回 ok / miss / none / noisy / wrong:xxx。"""
+    """返回 ok / miss / none / noisy / wrong:xxx / na(期望本身有争议,不计分)。"""
+    if expect[0] == "any":
+        return "na"
     if not names:
         return "none" if expect[0] == "none" else "miss"
     hit = set(names) & banned
@@ -293,8 +299,10 @@ def report(rows_by_arm: dict) -> None:
         wrong = [f"{r['text']}({r['verdict'][6:]})" for r in rows
                  if str(r.get("verdict", "")).startswith("wrong")]
         noisy = [r["text"] for r in rows if r.get("verdict") == "noisy"]
-        print(f"\n**{arm} 臂** 共 {len(rows)} 条:ok {ok} / 该有情绪却空 {len(miss)} / 判反 {len(wrong)}"
-              f" / 中性却出情绪 {len(noisy)} / 无聊兜底 {len(empty)}")
+        na = [r["text"] for r in rows if r.get("verdict") == "na"]
+        scored = len(rows) - len(na)
+        print(f"\n**{arm} 臂** 共 {len(rows)} 条(计分 {scored}):ok {ok} / 该有情绪却空 {len(miss)}"
+              f" / 判反 {len(wrong)} / 中性却出情绪 {len(noisy)} / 无聊兜底 {len(empty)} / 不计分 {len(na)}")
         if miss:
             print(f"  miss: {', '.join(miss)}")
         if wrong:

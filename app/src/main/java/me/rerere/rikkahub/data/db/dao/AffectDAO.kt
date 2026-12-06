@@ -63,4 +63,8 @@ interface AffectDAO {
     /** 展示层用:最近事件(活着的由调用方按 decay_at 过滤,30 秒 ticker 会重算) */
     @Query("SELECT * FROM affect_events WHERE subject = :subject ORDER BY created_at DESC LIMIT 10")
     fun flowRecentEvents(subject: String): Flow<List<AffectEventEntity>>
+
+    /** 展示层用:关系账本(信任/亲密/亏欠)。关系是慢变量,不需要 ticker 重算,但页面要能实时看到变化 */
+    @Query("SELECT * FROM affect_relationship WHERE subject = :subject")
+    fun flowRelationship(subject: String): Flow<AffectRelationshipEntity?>
 }
