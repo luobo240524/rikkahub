@@ -51,8 +51,8 @@ class MorningDreamWorker(
         }
 
         for (assistant in settings.assistants) {
-            if (!assistant.innerWorldEnabled) {
-                android.util.Log.d(TAG, "skip ${assistant.id}: innerWorldEnabled=false")
+            if (!assistant.innerWorldEnabled || assistant.isLongFormMode) {
+                android.util.Log.d(TAG, "skip ${assistant.id}: innerWorldEnabled=false or long-form mode")
                 continue
             }
             val result = runCatching {

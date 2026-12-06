@@ -10,12 +10,16 @@ import androidx.work.WorkManager
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.WORLD_LETTER_NOTIFICATION_CHANNEL_ID
+import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.world.WorldRepository
 import me.rerere.rikkahub.utils.NotificationUtil
 import org.koin.core.context.GlobalContext
+import kotlin.uuid.Uuid
 
 class WorldLetterDeliveryWorker(
     context: Context,
@@ -41,6 +45,21 @@ class WorldLetterDeliveryWorker(
 
         // 无通知权限:保持未通知状态,下次启动恢复排程时补发(不静默吞掉这封信)
         if (!NotificationUtil.hasNotificationPermission(applicationContext)) return Result.success()
+        // 长文模式:世界/来信整组收纳,TA 写给用户的信也不发系统通知。
+        // 不标记已处理,下次启动恢复排程时若已切回小手机模式再补发,避免信被静默吞掉。
+        // 设置未就绪(冷启动 dummy)时不拦截,保持原有通知行为。
+        val settings = runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                GlobalContext.get().get<SettingsStore>().settingsFlow.first { !it.init }
+            }
+        }.getOrNull()
+        if (settings != null) {
+            val assistant = runCatching { Uuid.parse(letter.assistantId) }.getOrNull()
+                ?.let { settings.getAssistantById(it) }
+            if (assistant?.isLongFormMode == true) {
+                return Result.success()
+            }
+        }
         if (!repository.markLetterNotified(letter.id)) return Result.success()
         val intent = Intent(applicationContext, me.rerere.rikkahub.RouteActivity::class.java).apply {
             action = ACTION_WORLD_LETTER

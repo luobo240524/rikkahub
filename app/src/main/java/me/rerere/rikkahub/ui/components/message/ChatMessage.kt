@@ -331,7 +331,7 @@ fun ChatMessage(
                     },
                     onTranslate = onTranslate,
                     onClearTranslation = onClearTranslation,
-                    voiceServiceEnabled = assistant?.voiceServiceEnabled ?: true,
+                    voiceServiceEnabled = assistant?.let { !it.isLongFormMode && it.voiceServiceEnabled } ?: true,
                 )
             }
         }

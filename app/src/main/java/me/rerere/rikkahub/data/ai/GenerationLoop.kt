@@ -444,8 +444,8 @@ class GenerationLoop(
                             ?: me.rerere.rikkahub.service.SPLIT_MESSAGES_PROMPT
                     )
                 }
-                // 自主唤醒指令：模型可在回复末尾安排定时唤醒（用户自定义优先，留空用默认）
-                if (assistant.autonomousWake) {
+                // 自主唤醒指令:模型可在回复末尾安排定时唤醒(用户自定义优先,留空用默认);长文模式整组收纳
+                if (assistant.autonomousWake && !assistant.isLongFormMode) {
                     appendLine()
                     append(
                         run {
@@ -474,7 +474,7 @@ class GenerationLoop(
                 // 既外显又和折叠角标里的当前条对不上。
                 // r394: 缓存友好注入开启时改由 ChatService 尾插同一文案(见 buildInnerVoiceBlock),
                 // 不再拼进 system——system 尾部每轮变化会打穿 DeepSeek 前缀缓存。
-                if (assistant.innerWorldEnabled && !settings.cacheFriendlyInject) {
+                if (assistant.innerWorldEnabled && !assistant.isLongFormMode && !settings.cacheFriendlyInject) {
                     buildInnerVoiceBlock(messages)?.let {
                         appendLine()
                         append(it)

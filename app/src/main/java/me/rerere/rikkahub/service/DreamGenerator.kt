@@ -108,8 +108,8 @@ class DreamGenerator(
                 } ?: return@runCatching DreamResult.Failed("设置还没准备好,稍后再试")
                 val assistant = settings.assistants.firstOrNull { it.id == assistantId }
                     ?: return@runCatching DreamResult.Failed("找不到这个助手")
-                if (!assistant.innerWorldEnabled) {
-                    return@runCatching DreamResult.Skipped("内心世界没有开启")
+                if (!assistant.innerWorldEnabled || assistant.isLongFormMode) {
+                    return@runCatching DreamResult.Skipped("内心世界没有开启或处于长文模式")
                 }
                 generate(assistant, settings, respectNightChat = false)
             }.getOrElse { t ->
@@ -131,7 +131,9 @@ class DreamGenerator(
         settings: Settings,
         respectNightChat: Boolean,
     ): DreamResult {
-        if (!assistant.innerWorldEnabled) return DreamResult.Skipped("内心世界没有开启")
+        if (!assistant.innerWorldEnabled || assistant.isLongFormMode) {
+            return DreamResult.Skipped("内心世界没有开启或处于长文模式")
+        }
         val subject = assistant.id.toString()
         val snapshot = recorder.snapshot(subject)
         if (snapshot.dreams.firstOrNull()?.let { isToday(it.createdAt) } == true) {

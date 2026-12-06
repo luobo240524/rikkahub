@@ -307,7 +307,7 @@ class ChatService(
         runCatching {
             val conv = session.state.value
             val assistant = settingsStore.settingsFlow.value.getAssistantById(conv.assistantId)
-            if (assistant?.vitalsEnabled == true) {
+            if (assistant?.let { !it.isLongFormMode && it.vitalsEnabled } == true) {
                 vitalsRecorder.pulse(
                     subject = assistant.id.toString(),
                     kind = "msg_out",
@@ -517,7 +517,7 @@ class ChatService(
                 val assistant = settings.getAssistantById(currentConversation.assistantId)
                     ?: settings.getCurrentAssistant()
                 // 生命体征:用户消息进入打点(仅开启 vitalsEnabled 的助手;fire-and-forget 不影响主链路)
-                if (assistant.vitalsEnabled) {
+                if (assistant.vitalsEnabled && !assistant.isLongFormMode) {
                     vitalsRecorder.pulse(
                         subject = assistant.id.toString(),
                         kind = "msg_in",
@@ -816,12 +816,12 @@ class ChatService(
             ?: settings.getCurrentAssistant()
         // 「我的世界」粮仓:每聊一轮 +1(每助手总开关门控;失败不影响消息流)
         // 后台通知/唤醒/活动轮不是聊天轮(hiddenInput != null):不加粮仓,也不做「见面」满足扣减
-        if (!backgroundActivity && hiddenInput == null && assistant.worldEnabled) {
+        if (!backgroundActivity && hiddenInput == null && assistant.worldEnabled && !assistant.isLongFormMode) {
             runCatching { worldRepository.incrementGranary(assistant.id.toString()) }
                 .onFailure { android.util.Log.w("ChatService", "incrementGranary failed", it) }
         }
         // 内心世界:每轮真实聊天「见面」事件(时间结算 + 满足扣减一批驱力),fire-and-forget
-        if (!backgroundActivity && hiddenInput == null && assistant.innerWorldEnabled) {
+        if (!backgroundActivity && hiddenInput == null && assistant.innerWorldEnabled && !assistant.isLongFormMode) {
             runCatching { innerWorldRecorder.onRound(assistant.id.toString()) }
                 .onFailure { android.util.Log.w("ChatService", "innerWorld onRound failed", it) }
         }
@@ -829,7 +829,7 @@ class ChatService(
         val userAlias = resolveUserAlias(assistant)
         // 「我的世界」行为告知:用户上一轮之后在世界页做过的事(写碎碎念/留灯/园务/喂宠等),
         // 下一轮注入让助手知晓(r341:措辞改为硬性要求,模型此前理解为可提可不提,用户感知"不知晓")
-        val worldNoticePrompt = if (!backgroundActivity && assistant.worldEnabled) {
+        val worldNoticePrompt = if (!backgroundActivity && assistant.worldEnabled && !assistant.isLongFormMode) {
             runCatching {
                 val (actions, newest) = worldRepository.collectUserActionsSince(assistant.id.toString())
                 if (actions.isEmpty()) null else {
@@ -847,6 +847,7 @@ class ChatService(
         // 一起听上下文注入:助手开了 music_control 且正在播放时,让助手每轮知道当前歌与歌词(边听边聊)
         val musicStatusPrompt = if (
             !backgroundActivity &&
+            !assistant.isLongFormMode &&
             assistant.localTools.contains(LocalToolOption.MusicControl) &&
             musicPlayer.state.value.isActive
         ) {
@@ -856,7 +857,7 @@ class ChatService(
         // r394b: 加 24h 活跃门控——currentBook 永远返回最近读过的书(哪怕一个月没碰),
         // 之前导致「没在读书 TA 也突然提共读进度」;只有最近 24h 内真的翻过页才注入,
         // 且明确要求不主动提。currentBook 兜底分支(从未打开取最新导入)返回的书 lastReadAt=0,天然被拦。
-        val readStatusPrompt = if (!backgroundActivity && assistant.localTools.contains(LocalToolOption.ReadTogether)) {
+        val readStatusPrompt = if (!backgroundActivity && !assistant.isLongFormMode && assistant.localTools.contains(LocalToolOption.ReadTogether)) {
             readTogether.currentBook()?.takeIf {
                 it.lastReadAt > 0 && System.currentTimeMillis() - it.lastReadAt < 24L * 3_600_000L
             }?.let { book ->
@@ -892,17 +893,17 @@ class ChatService(
         } else null
         // 生命体征「此刻」状态注入:每助手独立开关(vitalsInjectEnabled,随开随关),开=TA 知道自己当下的身体与情绪,关=完全不注入。
         // 需 vitalsEnabled 也在开(有真实打点数据才注入,避免永远静息的假状态)
-        val vitalsNowPrompt = if (!backgroundActivity && assistant.vitalsEnabled && assistant.vitalsInjectEnabled) {
+        val vitalsNowPrompt = if (!backgroundActivity && assistant.vitalsEnabled && assistant.vitalsInjectEnabled && !assistant.isLongFormMode) {
             vitalsRecorder.nowPrompt(assistant.id.toString(), userAlias)
         } else null
         // 懒生成兜底:每天 05:00 后第一次真实聊天时,若今天还没有梦,后台补一条
         // (不阻塞本轮回复;DreamGenerator 内部按天/按助手去重,已梦过或失败过不会重复调模型)
-        if (!backgroundActivity && hiddenInput == null && assistant.innerWorldEnabled) {
+        if (!backgroundActivity && hiddenInput == null && assistant.innerWorldEnabled && !assistant.isLongFormMode) {
             dreamGenerator.request(assistant.id, "chat")
         }
         // 昨夜的梦:内心世界开启时把最近 24h 的梦带进上下文,TA 被问起时能答;
         // 不主动复述,也不暴露「数据库/记录」这类来源。没梦/超时则不注入。
-        val dreamPrompt = if (!backgroundActivity && assistant.innerWorldEnabled) {
+        val dreamPrompt = if (!backgroundActivity && assistant.innerWorldEnabled && !assistant.isLongFormMode) {
             runCatching { innerWorldRecorder.latestDream(assistant.id.toString()) }.getOrNull()
                 ?.takeIf { System.currentTimeMillis() - it.createdAt < 24L * 3_600_000L }
                 ?.let { dream ->
@@ -1025,7 +1026,9 @@ class ChatService(
                 }
                 val memoryFilesList = memoryRepository.getFiles(assistant.memoryId)
                 listOfNotNull(
-                    me.rerere.rikkahub.data.ai.buildInnerVoiceBlock(tailBase),
+                    if (assistant.innerWorldEnabled && !assistant.isLongFormMode) {
+                        me.rerere.rikkahub.data.ai.buildInnerVoiceBlock(tailBase)
+                    } else null,
                     // r394b: 记忆行级召回块——按最近3条用户消息实时变化,搬出 system 才保得住前缀缓存
                     me.rerere.rikkahub.data.ai.prompts.buildMemoryRecallBlock(
                         files = memoryFilesList,
@@ -1302,13 +1305,13 @@ class ChatService(
         val userAlias = resolveUserAlias(assistant)
         val workManager = WorkManager.getInstance(context)
 
-        // 唤醒开关关闭 = 明确取消该会话全部任务
-        if (!assistant.autonomousWake) {
+        // 唤醒开关关闭(或长文模式收纳唤醒) = 明确取消该会话全部任务
+        if (!assistant.autonomousWake || assistant.isLongFormMode) {
             workManager.cancelAllWorkByTag(wakeConvTag(conversationId))
             wakeRegistry.markAllCancelled(conversationId.toString())
             // 反馈回路：模型输出了标记但开关关闭 → 回写隐藏备注，防止模型谎报已设置
             if (WAKE_TAG.containsMatchIn(trailingAssistantWakeText(conversationId))) {
-                postWakeRejectionNote(conversationId, "自主唤醒开关已关闭，标记不会被处理")
+                postWakeRejectionNote(conversationId, "自主唤醒开关已关闭或处于长文模式，标记不会被处理")
             }
             return WakeOutcome.CANCELLED
         }
@@ -1347,7 +1350,7 @@ class ChatService(
             // 无标记：保留已安排的任务（一次性与循环都不被中间对话取消）
             Logging.log(TAG, "handleWakeSchedule: no wake marker, keep existing schedules")
             // 防谎言：模型声称已设置提醒/唤醒，却没输出任何 <wake> 标记 → 系统实际什么都没安排，可见提示
-            if (assistant.autonomousWake &&
+            if (assistant.autonomousWake && !assistant.isLongFormMode &&
                 trailingAssistantText.contains(Regex("已设置|已经设置|已安排|已经安排|已定好|已为您设置")) &&
                 trailingAssistantText.contains(Regex("提醒|唤醒"))
             ) {
@@ -1644,6 +1647,16 @@ class ChatService(
                     WorkManager.getInstance(context)
                         .cancelAllWorkByTag(wakeConvTag(conversationId))
                     wakeRegistry.markAllCancelled(conversationId.toString())
+                    return@launch
+                }
+                // 长文模式:唤醒整组收纳;已排程的残留任务直接取消,不再生成
+                val wakeSettings = settingsStore.settingsFlow.first()
+                val wakeAssistant = wakeSettings.getAssistantById(exists.assistantId)
+                if (wakeAssistant == null || wakeAssistant.isLongFormMode) {
+                    WorkManager.getInstance(context)
+                        .cancelAllWorkByTag(wakeConvTag(conversationId))
+                    wakeRegistry.markAllCancelled(conversationId.toString())
+                    Logging.log(TAG, "triggerAutonomousWake: long-form mode, cancel wake tasks")
                     return@launch
                 }
                 // 官方串行模式：唤醒生成注册为会话生成任务（join 接力在位生成，不并发覆盖）
@@ -2185,7 +2198,7 @@ class ChatService(
         if (now.hour >= 23 || now.hour < 9) return
         for (assistant in settings.assistants) {
             // 静默提醒开关(idleNotifyEnabled):关闭 = 仅唤醒事项到点才提醒,不做无新消息轮询
-            if (!assistant.autonomousWake || !assistant.idleNotifyEnabled) continue
+            if (!assistant.autonomousWake || !assistant.idleNotifyEnabled || assistant.isLongFormMode) continue
             runCatching {
                 val convId = pickConversationForAssistant(assistant.id) ?: return@runCatching
                 val conversation = conversationRepo.getConversationById(convId) ?: return@runCatching
@@ -2245,7 +2258,7 @@ class ChatService(
         val now = java.time.LocalDateTime.now()
         if (now.hour >= 23 || now.hour < 9) return
         for (assistant in settings.assistants) {
-            if (!assistant.innerWorldEnabled) continue
+            if (!assistant.innerWorldEnabled || assistant.isLongFormMode) continue
             // 冲顶「主动找你」挂唤醒系统总开关之下(用户 2026-11-29 拍板,与静默提醒同规矩):
             // 唤醒关的助手永不因驱力冲顶醒来,不管内心世界开没开
             if (!assistant.autonomousWake) continue
@@ -2304,7 +2317,7 @@ class ChatService(
         val nowMs = System.currentTimeMillis()
         val today = now.toLocalDate().toString()
         for (assistant in settings.assistants) {
-            if (!assistant.innerWorldEnabled || !assistant.autonomousWake) continue
+            if (!assistant.innerWorldEnabled || !assistant.autonomousWake || assistant.isLongFormMode) continue
             if (!assistant.worldEnabled && !assistant.localTools.contains(LocalToolOption.ReadTogether)) continue
             runCatching {
                 val subject = assistant.id.toString()

@@ -31,6 +31,7 @@ data class Assistant(
     val splitPrompt: String? = null,
     val splitMode: String = "auto", // 分条模式: auto=模型自判, force=强制分条 // 消息分条提示词(null/空 = 使用默认)
     val autonomousWake: Boolean = false, // 自主唤醒：模型可在回复末尾安排定时唤醒(每个助手独立)
+    val assistantMode: AssistantMode = AssistantMode.SMALL_PHONE, // 助手使用模式: 小手机=发现/社交/语音/唤醒全部可用; 长文=整组收纳,只保留纯聊天(字段值保留,切回恢复)
     val idleNotifyEnabled: Boolean = false, // 静默提醒：开启后满1小时无新消息后台提醒；关闭=仅唤醒事项到点才提醒(需先开自主唤醒)
     val wakePrompt: String? = null, // 自主唤醒提示词(null/空 = 使用默认)
     val wakeDailyLimit: Int = 20, // 每日自主唤醒次数上限(0 = 不限制)
@@ -102,7 +103,19 @@ data class Assistant(
     val timeReminderIntervalMinutes: Int = 60,          // 时间提醒间隔（分钟，至少 1 分钟）
     val allowConversationSystemPrompt: Boolean = false, // 允许对话单独重写 system prompt
     val allowConversationPromptInjection: Boolean = false, // 允许对话单独绑定提示词注入
-)
+) {
+    /** 长文模式:发现页/社交/语音/世界/体征/内心世界/唤醒整组收纳,运行时一律视为关闭 */
+    val isLongFormMode: Boolean get() = assistantMode == AssistantMode.LONG_FORM
+}
+
+@Serializable
+enum class AssistantMode {
+    @SerialName("small_phone")
+    SMALL_PHONE,
+
+    @SerialName("long_form")
+    LONG_FORM,
+}
 
 @Serializable
 data class QuickMessage(
