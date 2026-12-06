@@ -163,9 +163,9 @@ data class EnvelopeState(val lights: Int, val letters: Int, val pendingLetters: 
 @Serializable
 data class PageFlower(val id: Long, val sp: String, val tier: Int, val who: String, val me: Boolean, val time: String)
 
-/** TA 最近送的一束(同一次送出的几支共用 giftedAt) */
+/** TA 最近送的一束(同一次送出的几支共用 giftedAt);note=随花的花卡祝福 */
 @Serializable
-data class PageBouquet(val time: String, val items: List<PageFlower>)
+data class PageBouquet(val time: String, val items: List<PageFlower>, val note: String? = null)
 
 /** 押花册的一行:每种花采过几支、最高几星、首采日期(没采过 count=0) */
 @Serializable
@@ -335,9 +335,11 @@ fun toGardenExtras(
     val vase = flowers.filter { it.giftedTo == null }.map { toPageFlower(it, assistantName, userAlias) }
     val fromTa = flowers.filter { it.giftedTo == "user" }
     val bouquet = fromTa.maxOfOrNull { it.giftedAt ?: 0L }?.let { at ->
+        val items = fromTa.filter { it.giftedAt == at }
         PageBouquet(
             time = worldTime(at),
-            items = fromTa.filter { it.giftedAt == at }.map { toPageFlower(it, assistantName, userAlias) },
+            items = items.map { toPageFlower(it, assistantName, userAlias) },
+            note = items.firstNotNullOfOrNull { it.giftNote?.takeIf { s -> s.isNotBlank() } },
         )
     }
     val album = WorldConstants.FLOWERS.keys.map { sp ->

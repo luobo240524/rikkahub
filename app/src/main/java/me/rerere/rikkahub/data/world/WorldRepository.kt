@@ -405,27 +405,29 @@ class WorldRepository(
     suspend fun getVase(assistantId: String): List<WorldFlowerEntity> =
         flowerDao.getInVase(assistantId)
 
-    /** 扎一束送出(最多 VASE_GIFT_MAX 支):只动还在花瓶里的花,返回实际送出的 */
-    private suspend fun gift(assistantId: String, ids: List<Long>, to: String, actor: String): List<WorldFlowerEntity> {
+    /** 扎一束送出(最多 VASE_GIFT_MAX 支):只动还在花瓶里的花,返回实际送出的。note=花卡祝福 */
+    private suspend fun gift(assistantId: String, ids: List<Long>, to: String, actor: String, note: String?): List<WorldFlowerEntity> {
         val picked = ids.distinct().take(WorldConstants.VASE_GIFT_MAX)
         if (picked.isEmpty()) return emptyList()
         val now = System.currentTimeMillis()
-        if (flowerDao.markGifted(assistantId, picked, to, now) <= 0) return emptyList()
+        val cardNote = note?.trim()?.take(WorldConstants.GIFT_NOTE_MAX)?.takeIf { it.isNotEmpty() }
+        if (flowerDao.markGifted(assistantId, picked, to, now, cardNote) <= 0) return emptyList()
         val flowers = flowerDao.getByIds(assistantId, picked).filter { it.giftedTo == to }
-        logGarden(assistantId, actor, WorldConstants.ACT_GIFT, null, "扎了一束${bouquetText(flowers)}送了出去", now)
+        val cardText = cardNote?.let { ",卡片上写着「$it」" } ?: ""
+        logGarden(assistantId, actor, WorldConstants.ACT_GIFT, null, "扎了一束${bouquetText(flowers)}送了出去$cardText", now)
         return flowers
     }
 
-    /** 用户把花瓶里的花扎成束送给 TA */
-    suspend fun giftToTa(assistantId: String, ids: List<Long>): List<WorldFlowerEntity> =
-        gift(assistantId, ids, "assistant", "user")
+    /** 用户把花瓶里的花扎成束送给 TA;note=随花的花卡祝福(可空) */
+    suspend fun giftToTa(assistantId: String, ids: List<Long>, note: String? = null): List<WorldFlowerEntity> =
+        gift(assistantId, ids, "assistant", "user", note)
 
     /** TA 从花瓶里挑花送给用户(可指定花种);花瓶空/没有该花种返回空列表 */
-    suspend fun giveFromVase(assistantId: String, count: Int, species: String?): List<WorldFlowerEntity> {
+    suspend fun giveFromVase(assistantId: String, count: Int, species: String?, note: String? = null): List<WorldFlowerEntity> {
         val picked = flowerDao.getInVase(assistantId)
             .filter { species.isNullOrBlank() || it.species == species }
             .take(count.coerceIn(1, WorldConstants.VASE_GIFT_MAX))
-        return gift(assistantId, picked.map { it.id }, "user", "assistant")
+        return gift(assistantId, picked.map { it.id }, "user", "assistant", note)
     }
 
     /** 花束文案:「薰衣草」×2、「雏菊」 */

@@ -184,6 +184,7 @@
     width: 54px; border-top: 1.2px dashed rgba(110,140,190,.35); }
   .stip { text-align: center; font-size: 11.5px; color: #A06880; letter-spacing: 1px; margin-top: 10px;
     position: relative; z-index: 2; line-height: 1.5; }
+  .stip.warn { color: #A06840; }
   .smeta { margin-top: 11px; padding-top: 9px; border-top: 1px dashed rgba(110,140,190,.3); position: relative; z-index: 2; }
   .mrow { display: flex; justify-content: space-between; align-items: center; font-size: 12px;
     color: #3E4E6E; padding: 3px 2px; }
@@ -238,6 +239,8 @@
     border-radius: 12px; background: rgba(251,227,234,.55); position: relative; z-index: 2; }
   .gift .gt { font-size: 12.5px; color: #A06880; letter-spacing: 1px; }
   .gift .gd { font-size: 11px; color: #3E4E6E; margin-top: 2px; line-height: 1.5; }
+  .gift .giftnote { font-family: "Segoe Script", "Brush Script MT", cursive; font-size: 10.5px;
+    color: #A06880; margin-top: 3px; line-height: 1.45; }
   .stem { display: flex; align-items: center; gap: 9px; padding: 6px 2px; position: relative; z-index: 2;
     border-top: 1px dashed rgba(110,140,190,.22); cursor: pointer; }
   .stem .th { flex: 0 0 auto; width: 34px; height: 38px; }
@@ -253,6 +256,69 @@
   .alb .ti { flex: 1; min-width: 0; font-size: 12px; color: #3E4E6E; }
   .alb .ti small { display: block; font-size: 10px; color: #8194B4; margin-top: 1px; }
   .alb.locked .ti, .alb.locked img { opacity: .5; }
+
+  /* ── 送花贺卡:扎束后先写一张小卡片 ── */
+  #ovGift { z-index: 32; }
+  .gwrap { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 8px 10px;
+    border-radius: 14px; background: rgba(251,227,234,.55); position: relative; z-index: 2; }
+  .gbouquet { width: 88px; height: 98px; flex: 0 0 auto; }
+  .gmeta { flex: 1; min-width: 0; }
+  .gmeta .gt { font-size: 12.5px; color: #A06880; letter-spacing: 1px; }
+  .gmeta .gd { font-size: 11.5px; color: #3E4E6E; margin-top: 3px; line-height: 1.5; }
+  .gpaper { margin-top: 10px; position: relative; z-index: 2; }
+  .gnote { width: 100%; box-sizing: border-box; height: 86px; resize: none; border: 1px solid rgba(176,138,79,.35);
+    border-radius: 12px; background-color: rgba(255,252,244,.92); padding: 8px 11px 18px;
+    font-family: inherit; font-size: 13px; color: #3E4E6E; line-height: 28px; letter-spacing: .5px;
+    background-image: repeating-linear-gradient(transparent 0 27px, rgba(176,138,79,.16) 27px 28px);
+    background-position: 0 8px; }
+  .gnote:focus { outline: none; border-color: #D9A441; }
+  .gnote::placeholder { color: #B0A79A; }
+  .gcount { position: absolute; right: 10px; bottom: 5px; font-size: 9.5px; color: #A08C80; }
+  .gpresets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; position: relative; z-index: 2; }
+  .gpreset { font-size: 10.5px; padding: 3px 9px; border-radius: 999px; border: 1px dashed rgba(176,138,79,.5);
+    background: rgba(255,250,240,.7); color: #8A6D3B; font-family: inherit; cursor: pointer; letter-spacing: .5px; }
+  .gpreset:active { transform: scale(.95); }
+
+  /* ── 押花花卡:点开押花册里的一朵,卡片从下面飘出来 ── */
+  #ovCard { z-index: 40; background: rgba(18,28,48,.5); }
+  .cardstage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .cardstage::before { content: ''; position: absolute; width: 350px; height: 350px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,241,214,.55), rgba(255,241,214,0) 68%); }
+  .fcard { position: relative; width: 286px; padding: 18px 20px 14px; border-radius: 16px;
+    background: linear-gradient(160deg, #FFFDF8 0%, #FBF4E6 60%, #F5E8D3 100%);
+    border: 1px solid rgba(180,150,100,.45);
+    box-shadow: 0 24px 60px rgba(20,30,60,.45), inset 0 1px 0 rgba(255,255,255,.85);
+    animation: cardfly .62s cubic-bezier(.2,.9,.28,1.12) both, cardfloat 4s ease-in-out .62s infinite;
+    transform-origin: 50% 58%; }
+  .fcard::before { content: ''; position: absolute; inset: 7px; border: 1px dashed rgba(176,138,79,.38);
+    border-radius: 11px; pointer-events: none; }
+  @keyframes cardfly {
+    0% { opacity: 0; transform: translateY(58px) scale(.66) rotate(-8deg); }
+    62% { opacity: 1; transform: translateY(-7px) scale(1.035) rotate(1.6deg); }
+    100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); } }
+  @keyframes cardfloat {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-6px) rotate(-.6deg); } }
+  .fclabel { text-align: center; font-family: "Segoe Script", "Brush Script MT", cursive;
+    font-size: 9.5px; letter-spacing: 3px; color: #B08A4F; position: relative; z-index: 2; }
+  .fcart { width: 200px; height: 196px; margin: 4px auto 0; display: flex; align-items: center;
+    justify-content: center; position: relative; z-index: 2; }
+  .fcart img { width: 190px; height: 190px; object-fit: contain;
+    filter: saturate(.92) sepia(.06) brightness(1.01) drop-shadow(0 7px 12px rgba(120,90,50,.16)); }
+  .fcname { text-align: center; font-size: 19px; letter-spacing: 5px; text-indent: 5px; color: #3E4E6E;
+    margin-top: 2px; position: relative; z-index: 2; }
+  .fcmean { text-align: center; font-size: 11.5px; letter-spacing: 1px; color: #8A6D3B; margin-top: 5px;
+    position: relative; z-index: 2; }
+  .fcline { width: 118px; margin: 10px auto 0; border-top: 1px dashed rgba(176,138,79,.45);
+    position: relative; z-index: 2; }
+  .fcmeta { text-align: center; font-size: 10.5px; color: #8194B4; letter-spacing: .5px; margin-top: 7px;
+    position: relative; z-index: 2; }
+  .fcmeta .stars { letter-spacing: 1px; }
+  .fcnote { text-align: center; font-family: "Segoe Script", "Brush Script MT", cursive;
+    font-size: 10px; color: #B08A4F; margin-top: 8px; position: relative; z-index: 2; }
+  .alb.got { cursor: pointer; }
+  .alb.got:active { background: rgba(217,164,65,.08); }
+  .alb .go { flex: 0 0 auto; color: #C9B48A; font-size: 15px; line-height: 1; padding-right: 2px; }
 </style>
 </head>
 <body>
@@ -389,6 +455,48 @@
     </div>
   </div>
 
+  <!-- 送花贺卡:扎束后写一张小卡片 -->
+  <div class="overlay" id="ovGift">
+    <div class="sheet" style="top: 92px;">
+      <button class="sclose" id="giftClose">✕</button>
+      <div class="skw">一张花卡</div>
+      <div class="ssub">- a card for the flowers -</div>
+      <div class="gwrap">
+        <div class="gbouquet" id="giftBouquet"></div>
+        <div class="gmeta">
+          <div class="gt">送给<span id="giftTa">TA</span>的花</div>
+          <div class="gd" id="giftMeta"></div>
+        </div>
+      </div>
+      <div class="gpaper">
+        <textarea class="gnote" id="giftNote" maxlength="80" placeholder="写一句想对TA说的话…"></textarea>
+        <div class="gcount"><span id="giftCount">0</span>/80</div>
+      </div>
+      <div class="gpresets" id="giftPresets"></div>
+      <div class="sbtns">
+        <button class="sbtn primary" id="giftSend">送出这束花</button>
+        <button class="sbtn plain" id="giftSkip">不写卡片</button>
+      </div>
+      <div class="stip" id="giftTip">不写也可以，花会替你说话</div>
+    </div>
+  </div>
+
+  <!-- 押花花卡:点开押花册里的一朵,卡片飘出来 -->
+  <div class="overlay" id="ovCard">
+    <div class="cardstage" id="cardStage">
+      <div class="fcard" id="flowerCard">
+        <button class="sclose" id="cardClose">✕</button>
+        <div class="fclabel">❀ HERBARIUM</div>
+        <div class="fcart" id="cardArt"></div>
+        <div class="fcname" id="cardName"></div>
+        <div class="fcmean" id="cardMean"></div>
+        <div class="fcline"></div>
+        <div class="fcmeta" id="cardMeta"></div>
+        <div class="fcnote">压进书里，留住这一季的春天</div>
+      </div>
+    </div>
+  </div>
+
   <div class="bottomorn">· ✦ ·</div>
 </div>
 
@@ -447,7 +555,7 @@
       { id: 12, sp: 'ros', tier: 2, who: 'TA', me: false, time: '昨天 21:15' },
       { id: 13, sp: 'dai', tier: 1, who: '你', me: true, time: '12月2日' },
     ],
-    taBouquet: { time: '昨天 20:41', items: [
+    taBouquet: { time: '昨天 20:41', note: '今天的花，想和你一起看', items: [
       { id: 10, sp: 'lav', tier: 2, who: 'TA', me: false, time: '昨天 20:41' },
       { id: 9, sp: 'lav', tier: 2, who: 'TA', me: false, time: '昨天 20:41' },
       { id: 8, sp: 'dai', tier: 1, who: 'TA', me: false, time: '昨天 20:41' },
@@ -769,6 +877,8 @@
   const ovDetail = document.getElementById('ovDetail');
   const ovSeed = document.getElementById('ovSeed');
   const ovVase = document.getElementById('ovVase');
+  const ovGift = document.getElementById('ovGift');
+  const ovCard = document.getElementById('ovCard');
   const sflash = document.getElementById('sflash');
   let current = null; // 详情弹层当前那盆
   let flashTimer = null;
@@ -782,13 +892,22 @@
     ovDetail.classList.remove('show');
     ovSeed.classList.remove('show');
     ovVase.classList.remove('show');
+    ovGift.classList.remove('show');
+    ovCard.classList.remove('show');
   }
   [ovDetail, ovSeed, ovVase].forEach(function (ov) {
     ov.addEventListener('click', function (ev) { if (ev.target === ov) closeAll(); });
   });
+  // 花卡点卡片外面收起,回到下面的押花册
+  ovGift.addEventListener('click', function (ev) { if (ev.target === ovGift) ovGift.classList.remove('show'); });
+  document.getElementById('cardStage').addEventListener('click', function (ev) {
+    if (ev.target === this) ovCard.classList.remove('show');
+  });
   document.getElementById('detailClose').onclick = closeAll;
   document.getElementById('seedClose').onclick = closeAll;
   document.getElementById('vaseClose').onclick = closeAll;
+  document.getElementById('giftClose').onclick = function () { ovGift.classList.remove('show'); };
+  document.getElementById('cardClose').onclick = function () { ovCard.classList.remove('show'); };
 
   /* 操作后:拉最新状态 → 重渲 → 失败原因给提示 */
   function afterOp(json, okMsg) {
@@ -963,7 +1082,9 @@
     const b = ST.taBouquet;
     document.getElementById('giftBox').innerHTML = b
       ? '<div class="gift"><div class="vasewrap" style="width:52px;height:58px;">' + vaseSvg(b.items) + '</div>' +
-        '<div><div class="gt">' + TA_NAME + ' 送你的花</div><div class="gd">' + bouquetText(b.items) + ' · ' + b.time + '</div></div></div>'
+        '<div><div class="gt">' + TA_NAME + ' 送你的花</div><div class="gd">' + bouquetText(b.items) + ' · ' + b.time + '</div>' +
+        (b.note ? '<div class="giftnote">「' + b.note + '」</div>' : '') +
+        '</div></div>'
       : '';
     document.getElementById('vaseTitle').textContent = '花瓶里 · ' + ST.vase.length + ' 支';
     document.getElementById('stems').innerHTML = ST.vase.length ? ST.vase.map(function (f) {
@@ -988,25 +1109,89 @@
     btn.disabled = n === 0;
     document.getElementById('giftBtns').style.display = '';
     const got = ST.album.filter(function (a) { return a.count > 0; }).length;
-    document.getElementById('albumTitle').textContent = '押花册 · 已收集 ' + got + ' 种 / 共 ' + (ST.album.length || 8) + ' 种';
+    document.getElementById('albumTitle').textContent = '押花册 · ' + got + '/' + (ST.album.length || 8) + ' 种' +
+      (got ? ' · 点一朵看花卡' : '');
     const album = ST.album.length ? ST.album : Object.keys(SPECIES).map(function (sp) {
       return { sp: sp, count: 0, best: 0, first: '' };
     });
     document.getElementById('album').innerHTML = album.map(function (a) {
       const s = SPECIES[a.sp] || { name: a.sp, fl: '' };
-      return '<div class="alb' + (a.count ? '' : ' locked') + '">' +
+      return '<div class="alb' + (a.count ? ' got' : ' locked') + '" data-sp="' + a.sp + '">' +
         '<div class="th" style="width:34px;height:38px;flex:0 0 auto;">' + headImg(a.sp, 34, 38) + '</div>' +
         '<div class="ti">' + s.name + (a.count ? ' <span class="stars">' + starsOf(a.best) + '</span>' : '') +
         '<small>' + (a.count ? '共 ' + a.count + ' 支 · 首次 ' + a.first + ' · 「' + s.fl + '」'
-          : '还没收集过 · 「' + s.fl + '」') + '</small></div></div>';
+          : '还没收集过 · 「' + s.fl + '」') + '</small></div>' +
+        (a.count ? '<span class="go">›</span>' : '') + '</div>';
     }).join('');
+    document.querySelectorAll('.alb.got').forEach(function (el) {
+      el.onclick = function () { openCard(el.dataset.sp); };
+    });
   }
-  document.getElementById('btnGift').onclick = function () {
-    const ids = Object.keys(picked);
-    if (!ids.length) return;
-    const msg = afterOp(AW.giftToTa(ids.join(',')), '扎好送出去了,' + TA_NAME + '会知道的 ✦');
-    if (ST.fail) { flash(msg); renderVaseSheet(); } else { picked = {}; closeAll(); say(msg); }
-  };
+  document.getElementById('btnGift').onclick = openGiftCard;
+
+  /* ── 送花贺卡:选好花后先写一句祝福(可跳过) ── */
+  const GIFT_PRESETS = ['愿往后的日子都有花', '今天也想把春天分你一半', '花开的时候，想起你'];
+  let giftIds = [];
+  function openGiftCard() {
+    giftIds = Object.keys(picked);
+    if (!giftIds.length) return;
+    const items = ST.vase.filter(function (f) { return picked[f.id]; });
+    document.getElementById('giftTa').textContent = TA_NAME;
+    document.getElementById('giftBouquet').innerHTML = vaseSvg(items);
+    document.getElementById('giftMeta').textContent = bouquetText(items);
+    const ta = document.getElementById('giftNote');
+    ta.value = '';
+    document.getElementById('giftCount').textContent = '0';
+    const tip = document.getElementById('giftTip');
+    tip.textContent = '不写也可以，花会替你说话';
+    tip.classList.remove('warn');
+    document.getElementById('giftPresets').innerHTML = GIFT_PRESETS.map(function (p) {
+      return '<button class="gpreset">' + p + '</button>';
+    }).join('');
+    document.querySelectorAll('.gpreset').forEach(function (b) {
+      b.onclick = function () {
+        ta.value = b.textContent;
+        document.getElementById('giftCount').textContent = ta.value.length;
+      };
+    });
+    ovGift.classList.add('show');
+  }
+  document.getElementById('giftNote').addEventListener('input', function () {
+    document.getElementById('giftCount').textContent = this.value.length;
+  });
+  function sendGift(withNote) {
+    if (!giftIds.length) return;
+    const note = withNote ? document.getElementById('giftNote').value.trim() : '';
+    const msg = afterOp(AW.giftToTa(giftIds.join(','), note), '扎好送出去了,' + TA_NAME + '会看到你的卡片 ✦');
+    if (ST.fail) {
+      flash(msg);
+      const tip = document.getElementById('giftTip');
+      tip.textContent = msg;
+      tip.classList.add('warn');
+      renderVaseSheet();
+    } else {
+      giftIds = []; picked = {}; closeAll(); say(msg);
+    }
+  }
+  document.getElementById('giftSend').onclick = function () { sendGift(true); };
+  document.getElementById('giftSkip').onclick = function () { sendGift(false); };
+
+  /* ── 押花花卡:卡片从押花册里飘出来 ── */
+  function openCard(sp) {
+    const a = ST.album.filter(function (x) { return x.sp === sp; })[0];
+    if (!a || !a.count) return;
+    const s = SPECIES[sp] || { name: sp, fl: '' };
+    document.getElementById('cardArt').innerHTML = headImg(sp, 190, 190);
+    document.getElementById('cardName').textContent = s.name;
+    document.getElementById('cardMean').textContent = '「' + s.fl + '」';
+    document.getElementById('cardMeta').innerHTML = '共 ' + a.count + ' 支 · 最佳 <span class="stars">' + starsOf(a.best) +
+      '</span> · 首采 ' + (a.first || '—');
+    const card = document.getElementById('flowerCard');
+    card.style.animation = 'none';
+    void card.offsetWidth; // 重新触发飘出动画
+    card.style.animation = '';
+    ovCard.classList.add('show');
+  }
   function openVase() {
     picked = {};
     sflash.classList.remove('show');
@@ -1108,6 +1293,14 @@
     if (h === 'detail') { document.getElementById('zone').classList.add('open'); openSheet(ST.plants[0]); }
     if (h === 'seeds') { document.getElementById('zone').classList.add('open'); openSeeds('replant', ST.plants[1].id); }
     if (h === 'vase') openVase();
+    if (h === 'gift') {
+      openVase();
+      picked[ST.vase[0].id] = true;
+      picked[ST.vase[2].id] = true;
+      renderVaseSheet();
+      openGiftCard();
+    }
+    if (h === 'card') { openVase(); openCard('tul'); }
   }
 </script>
 <script>

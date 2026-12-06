@@ -245,6 +245,15 @@ internal fun buildWorldReadTool(
                                     "【花瓶】$vaseSize 支没送出" + (if (vaseSize > 0) "(可以 give_flowers 扎成束送给对方)" else "(剪花后才会有)") +
                                         ";【押花册】已收集 $albumKinds 种 / 共 ${WorldConstants.FLOWERS.size} 种"
                                 )
+                                val latestToTa = flowers.filter { it.giftedTo == "assistant" }.maxOfOrNull { it.giftedAt ?: 0L }
+                                if (latestToTa != null) {
+                                    val items = flowers.filter { it.giftedTo == "assistant" && it.giftedAt == latestToTa }
+                                    val card = items.firstNotNullOfOrNull { it.giftNote?.takeIf { s -> s.isNotBlank() } }
+                                    appendLine(
+                                        "【对方最近送你的花】" + repository.bouquetText(items) + " · " + worldTime(latestToTa) +
+                                            (card?.let { ",花卡上写着「$it」" } ?: "")
+                                    )
+                                }
                                 appendLine("【留灯】亮着的灯 $litLights 盏;【碎碎念】共 ${thoughts.size} 条,信箱可抽 $undrawn 张")
                                 val deliveredLetters = letters.filter { isDue(it.scheduledAt, now) }
                                 val pendingLetters = letters.filterNot { isDue(it.scheduledAt, now) }
@@ -463,6 +472,11 @@ internal fun buildWorldWriteTool(
                     put("type", "integer")
                     put("description", "For give_flowers: how many stems from the vase, 1-3 (default 1)")
                 })
+                put("note", buildJsonObject {
+                    put("type", "string")
+                    put("description", "For give_flowers: an optional short blessing to write on the flower card for the user, " +
+                        "up to ${WorldConstants.GIFT_NOTE_MAX} characters")
+                })
                 put("pet_name", buildJsonObject {
                     put("type", "string")
                     put("description", "Optional pet name to target; default = the first pet")
@@ -555,8 +569,12 @@ internal fun buildWorldWriteTool(
                     }
                     "give_flowers" -> {
                         val count = ((argsObj["count"] as? JsonPrimitive)?.intOrNull ?: 1).coerceIn(1, WorldConstants.VASE_GIFT_MAX)
-                        val sent = repository.giveFromVase(assistantId, count, species.ifEmpty { null })
-                        if (sent.isEmpty()) "花瓶里还没有花,先剪一支吧" else "从花瓶里扎了一束${repository.bouquetText(sent)},送了出去"
+                        val note = (argsObj["note"] as? JsonPrimitive)?.contentOrNull?.trim()
+                            ?.take(WorldConstants.GIFT_NOTE_MAX)?.takeIf { it.isNotEmpty() }
+                        val sent = repository.giveFromVase(assistantId, count, species.ifEmpty { null }, note)
+                        if (sent.isEmpty()) "花瓶里还没有花,先剪一支吧" else
+                            "从花瓶里扎了一束${repository.bouquetText(sent)},送了出去" +
+                                (note?.let { ",花卡上写着「$it」" } ?: "")
                     }
                     "feed", "play", "groom", "hatch_signal" -> {
                         val pet = pickPet(repository, assistantId, petName, petId)

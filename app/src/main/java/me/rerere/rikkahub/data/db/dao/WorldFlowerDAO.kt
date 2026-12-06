@@ -17,9 +17,9 @@ interface WorldFlowerDAO {
     @Query("SELECT * FROM world_flowers WHERE assistant_id = :assistantId AND gifted_to IS NULL ORDER BY created_at DESC")
     suspend fun getInVase(assistantId: String): List<WorldFlowerEntity>
 
-    /** 扎束送出:只动还在花瓶里的那些行。返回实际送出的支数 */
-    @Query("UPDATE world_flowers SET gifted_to = :to, gifted_at = :at WHERE assistant_id = :assistantId AND id IN (:ids) AND gifted_to IS NULL")
-    suspend fun markGifted(assistantId: String, ids: List<Long>, to: String, at: Long): Int
+    /** 扎束送出:只动还在花瓶里的那些行,顺带把花卡祝福写进同一束。返回实际送出的支数 */
+    @Query("UPDATE world_flowers SET gifted_to = :to, gifted_at = :at, gift_note = :note WHERE assistant_id = :assistantId AND id IN (:ids) AND gifted_to IS NULL")
+    suspend fun markGifted(assistantId: String, ids: List<Long>, to: String, at: Long, note: String?): Int
 
     @Query("SELECT * FROM world_flowers WHERE assistant_id = :assistantId AND id IN (:ids) ORDER BY created_at DESC")
     suspend fun getByIds(assistantId: String, ids: List<Long>): List<WorldFlowerEntity>

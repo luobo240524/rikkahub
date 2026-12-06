@@ -149,6 +149,7 @@ object WorldConstants {
     const val REGROWTH_GROWTH = 550 // 多年生剪花/修剪后回到抽枝
     const val PERENNIAL_MAX_CYCLES = 3 // 多年生最多开几茬
     const val VASE_GIFT_MAX = 3 // 一束最多几支
+    const val GIFT_NOTE_MAX = 80 // 花卡祝福语上限(页面与 TA 工具同口径)
 
     // 花园动作名(garden_log.action;冷却查询与 TA 活动判定按它比对)
     const val ACT_SOW = "sow"

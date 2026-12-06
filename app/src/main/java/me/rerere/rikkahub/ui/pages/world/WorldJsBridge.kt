@@ -401,15 +401,16 @@ class WorldJsBridge(
         }
     }
 
-    /** 扎一束送给 TA:ids = 花瓶里的行 id,逗号分隔,最多 3 支 */
+    /** 扎一束送给 TA:ids = 花瓶里的行 id,逗号分隔,最多 3 支;note = 随花的花卡祝福(可空) */
     @JavascriptInterface
-    fun giftToTa(ids: String): String = gardenOp {
+    fun giftToTa(ids: String, note: String?): String = gardenOp {
         val idList = ids.split(',').mapNotNull { it.trim().toLongOrNull() }
-        val sent = repository.giftToTa(assistantId, idList)
+        val sent = repository.giftToTa(assistantId, idList, note)
         if (sent.isEmpty()) {
             "empty_vase"
         } else {
-            notifyUser("把一束${repository.bouquetText(sent)}送给了$assistantName")
+            val card = if (!note.isNullOrBlank()) ",还写了一张花卡" else ""
+            notifyUser("把一束${repository.bouquetText(sent)}送给了$assistantName$card")
             null
         }
     }
