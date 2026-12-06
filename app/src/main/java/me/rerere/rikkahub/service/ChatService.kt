@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.Model
@@ -81,6 +83,8 @@ import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.datastore.getCurrentChatModel
+import me.rerere.rikkahub.data.affect.AffectTiming
+import me.rerere.rikkahub.data.affect.BehaviorGate
 import me.rerere.rikkahub.data.db.dao.AnniversaryDAO
 import me.rerere.rikkahub.data.db.dao.TimelineEventDAO
 import me.rerere.rikkahub.data.db.entity.TimelineEventEntity
@@ -241,6 +245,8 @@ class ChatService(
     private val innerWorldRecorder: InnerWorldRecorder,
     private val dreamGenerator: DreamGenerator,
     private val worldRepository: WorldRepository,
+    private val affectRecorder: AffectRecorder,
+    private val appraisalService: AppraisalService,
 ) {
     // workspace 系统提示注入 (依赖 workspaceRepository, 故在类内构造)
     private val workspaceReminderTransformer = WorkspaceReminderTransformer(workspaceRepository)
@@ -552,6 +558,20 @@ class ChatService(
                     )
                 } else null
 
+                // 情感层(r410):用户消息进来就并行发起「评价」,不阻塞主链路。
+                // 拿不到(超时/解析失败/模型不可用)就当这轮没有情绪变化,绝不塞假数据。
+                val affectUserText = processedContent
+                    .filterIsInstance<UIMessagePart.Text>()
+                    .joinToString("\n") { it.text }
+                val affectDeferred = if (!isVoiceCallTurn &&
+                    (assistant.vitalsEnabled || assistant.innerWorldEnabled) &&
+                    affectUserText.isNotBlank()
+                ) {
+                    appScope.async {
+                        runCatching { appraisalService.evaluate(assistant, affectUserText, emptyList()) }.getOrNull()
+                    }
+                } else null
+
                 // 添加消息到列表
                 val newConversation = currentConversation.copy(
                     messageNodes = currentConversation.messageNodes + UIMessage(
@@ -564,11 +584,38 @@ class ChatService(
 
                 // 开始补全
                 if (answer) {
+                    // 情感层:最多等 1.5s(此时主请求还在建上下文/工具 schema),过时这轮就不体现情绪
+                    var behaviorPrompt: String? = null
+                    var previewDelayMs = 0L
+                    if (affectDeferred != null) {
+                        val appraisal = withTimeoutOrNull(1500) { affectDeferred.await() }
+                        if (appraisal != null) {
+                            runCatching {
+                                val result = affectRecorder.apply(
+                                    subject = assistant.id.toString(),
+                                    appraisal = appraisal,
+                                    source = "chat",
+                                    target = "user",
+                                    trigger = affectUserText.take(60),
+                                )
+                                behaviorPrompt = BehaviorGate.decide(result.state, result.emotions)
+                                    .takeIf { it.inject }?.instruction
+                                previewDelayMs = AffectTiming.delayFor(result.emotions)
+                            }
+                        }
+                    }
+                    // 情绪影响「回得快慢」:回避/退缩/对抗强时先顿一下再开始回(上限 3.5s)。
+                    // 数值无依据·工程值(见 docs/AFFECT-NUMBERS.md 十一),只影响体感不碰内容。
+                    if (previewDelayMs > 0) {
+                        Logging.log("ChatService", "affect reply delay ${previewDelayMs}ms")
+                        delay(previewDelayMs)
+                    }
                     handleMessageComplete(
                         conversationId,
                         extraSystemPrompt = if (isVoiceCallTurn) voiceCallSystemPrompt(resolveUserAlias(assistant)) else null,
                         assistantOverride = voiceAssistantOverride,
                         voiceCallTag = voiceCallId,
+                        behaviorPrompt = behaviorPrompt,
                     )
                 }
 
@@ -808,6 +855,8 @@ class ChatService(
         backgroundActivity: Boolean = false,
         // 活动轮完成回调:拿到本轮新消息(已被抑制不落库),用于检查工具是否真的执行、应用解压
         onActivityRoundFinished: ((List<UIMessage>) -> Unit)? = null,
+        // 情感层:本轮「想怎么说话」的行为指令(只影响长度/追问/主动性,不碰说话方式)
+        behaviorPrompt: String? = null,
     ): Boolean {
         val settings = settingsStore.settingsFlow.first()
         val initialConversation = getConversationFlow(conversationId).value
@@ -893,6 +942,11 @@ class ChatService(
         // 需 vitalsEnabled 也在开(有真实打点数据才注入,避免永远静息的假状态)
         val vitalsNowPrompt = if (!backgroundActivity && assistant.vitalsEnabled && assistant.vitalsInjectEnabled) {
             vitalsRecorder.nowPrompt(assistant.id.toString(), userAlias)
+        } else null
+        // 关系账本注入(r411):信任/亲密/亏欠只影响「愿不愿意主动、说多近」,不碰语气台词,
+        // 与情感层共用开关(有情绪数据才谈得上关系)。三本账都中性时返回 null,不占上下文。
+        val relationshipPrompt = if (!backgroundActivity && (assistant.vitalsEnabled || assistant.innerWorldEnabled)) {
+            runCatching { affectRecorder.relationshipPrompt(assistant.id.toString(), userAlias) }.getOrNull()
         } else null
         // 懒生成兜底:每天 05:00 后第一次真实聊天时,若今天还没有梦,后台补一条
         // (不阻塞本轮回复;DreamGenerator 内部按天/按助手去重,已梦过或失败过不会重复调模型)
@@ -1031,7 +1085,11 @@ class ChatService(
                         userTexts = me.rerere.rikkahub.data.ai.prompts.recentUserTextsForRecall(tailBase),
                     ),
                     vitalsNowPrompt,
+                    // r411:关系账本(信任/亲密/亏欠)——只影响主动性与亲近度
+                    relationshipPrompt,
                     // r399: driveNowPrompt 移除——驱力只驱动行为,不再影响聊天风格
+                    // 情感层(r410):只给「这轮想怎么说话」,不给语气/人设
+                    behaviorPrompt,
                     dreamPrompt,
                     readStatusPrompt,
                     // r394b: 一起听注入含当前歌词行(播放中每秒都变),听歌期间同样打穿缓存
@@ -1090,7 +1148,10 @@ class ChatService(
                     anniversaryPrompt,
                     memoryNoticePrompt,
                     if (cacheFriendly) null else vitalsNowPrompt,
+                    if (cacheFriendly) null else relationshipPrompt,
                     if (cacheFriendly) null else dreamPrompt,
+                    // 情感层:cacheFriendly 关闭时走 system 尾部,开启时在 tailInjectMessage 里
+                    if (cacheFriendly) null else behaviorPrompt,
                     // r399: driveNowPrompt 已移除(驱力只驱动行为,不影响聊天风格)
                     worldNoticePrompt,
                 ).joinToString("\n\n").ifBlank { null },

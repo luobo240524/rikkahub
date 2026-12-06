@@ -10,8 +10,10 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import me.rerere.rikkahub.data.affect.AffectEngine
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
+import me.rerere.rikkahub.data.db.dao.AffectDAO
 import me.rerere.rikkahub.data.db.dao.VitalsDAO
 import me.rerere.rikkahub.data.db.entity.VitalPulseEntity
 import me.rerere.rikkahub.data.db.entity.VitalsStateEntity
@@ -43,6 +45,7 @@ data class VitalsUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class VitalsVM(
     private val vitalsDAO: VitalsDAO,
+    private val affectDAO: AffectDAO,
     settingsStore: SettingsStore,
 ) : ViewModel() {
     private val assistantFlow = settingsStore.settingsFlow
@@ -55,20 +58,43 @@ class VitalsVM(
             combine(
                 vitalsDAO.flowState(subject),
                 vitalsDAO.flowPulsesSince(subject, System.currentTimeMillis() - 24L * 3600_000L),
+                affectDAO.flowState(subject),
+                affectDAO.flowRecentEvents(subject),
                 dueTickerFlow(),
-            ) { row, pulses, _ ->
+            ) { row, pulses, affectRow, affectEvents, _ ->
                 val now = System.currentTimeMillis()
                 val since = now - 24L * 3600_000L
                 val recent = pulses.filter { it.createdAt >= since }
                 val lastMsgAt = recent.lastOrNull { it.kind == "msg_in" || it.kind == "msg_out" }?.createdAt
-                val snapshot = if (row == null) {
-                    VitalsEngine.computePulse(0f, 0f, now, lastMsgAt)
+                // 情感层有数据就以情感引擎为准:页面看到的情绪必须是引擎算出来的那套,
+                // 不再是旧 vitals 两轴近似——这是 r410 遗留的「两个她」问题(展示层仍读旧的)。
+                val liveEmotion = affectEvents.filter { it.decayAt > now }.maxByOrNull { it.intensity }
+                val snapshot: VitalsEngine.Snapshot
+                val dDecayed: Float
+                if (affectRow != null) {
+                    val decayed = AffectEngine.decay(
+                        AffectEngine.State(
+                            valence = affectRow.valence,
+                            arousal = affectRow.arousal,
+                            dominance = affectRow.dominance,
+                            mood = affectRow.mood,
+                            baseline = affectRow.baseline,
+                            updatedAtMs = affectRow.updatedAt,
+                        ),
+                        now,
+                    )
+                    snapshot = VitalsEngine.computePulse(decayed.arousal, decayed.valence, now, lastMsgAt)
+                    dDecayed = decayed.dominance
                 } else {
-                    val (a, v) = VitalsEngine.decay(row.arousal, row.valence, row.moodBase, now, row.updatedAt)
-                    VitalsEngine.computePulse(a, v, now, lastMsgAt)
+                    snapshot = if (row == null) {
+                        VitalsEngine.computePulse(0f, 0f, now, lastMsgAt)
+                    } else {
+                        val (a, v) = VitalsEngine.decay(row.arousal, row.valence, row.moodBase, now, row.updatedAt)
+                        VitalsEngine.computePulse(a, v, now, lastMsgAt)
+                    }
+                    dDecayed = row?.let { VitalsEngine.decayDominance(it.dominance, now, it.updatedAt) } ?: 0f
                 }
-                // 安全感/自信:由支配感(慢变轴,词典 d 坐标驱动)+当前心情投影;无状态行时中性 0.5
-                val dDecayed = row?.let { VitalsEngine.decayDominance(it.dominance, now, it.updatedAt) } ?: 0f
+                // 安全感/自信:由支配感(慢变轴)+当前心情投影;无状态行时中性 0.5
                 val vNow = snapshot.valence
                 val safety = VitalsEngine.safetyOf(dDecayed, vNow)
                 val confidence = VitalsEngine.confidenceOf(dDecayed, vNow)
@@ -88,7 +114,13 @@ class VitalsVM(
                     enabled = assistant.vitalsEnabled,
                     stateRow = row,
                     snapshot = snapshot,
-                    emotion = VitalsEngine.dominantEmotion(snapshot.valence, snapshot.arousal, snapshot.asleep),
+                    emotion = if (snapshot.asleep) {
+                        VitalsEngine.dominantEmotion(snapshot.valence, snapshot.arousal, true)
+                    } else {
+                        // 优先用情感引擎活着的那条情绪(带类别标签);没有情绪事件时退回两轴近似
+                        liveEmotion?.let { emotionLabelOf(it.category) }
+                            ?: VitalsEngine.dominantEmotion(snapshot.valence, snapshot.arousal, snapshot.asleep)
+                    },
                     modelWord = modelWord,
                     safety = safety,
                     confidence = confidence,
@@ -98,6 +130,10 @@ class VitalsVM(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VitalsUiState())
+
+    /** 情绪事件里存的是枚举名(字符串),展示要中文标签;老数据/未知类别返回 null 走兜底 */
+    private fun emotionLabelOf(categoryName: String): String? =
+        AffectEngine.Category.entries.firstOrNull { it.name == categoryName }?.label
 
     /**
      * 24h 曲线重放:从 24h 前的静息态出发,每 5 分钟推进一次(逐步衰减+叠脉冲),

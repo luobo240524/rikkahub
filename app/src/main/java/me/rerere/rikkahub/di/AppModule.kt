@@ -110,6 +110,21 @@ val appModule = module {
         )
     }
 
+    // 情感状态读写:所有「事件 → 情绪」统一走这里(聊天/朋友圈/信/宠物/打卡/秘密/梦)
+    single {
+        me.rerere.rikkahub.service.AffectRecorder(
+            affectDAO = get(),
+        )
+    }
+
+    // 评价器:让主模型判断「这件事对 TA 意味着什么」(12 维结构化),失败静默返回 null
+    single {
+        me.rerere.rikkahub.service.AppraisalService(
+            settingsStore = get(),
+            providerManager = get(),
+        )
+    }
+
     // 内心世界打点器:11 股驱力 decay-on-read 结算/念头落库/梦写入,同样 fire-and-forget
     single {
         me.rerere.rikkahub.service.InnerWorldRecorder(
@@ -177,7 +192,9 @@ val appModule = module {
             vitalsRecorder = get(),
             innerWorldRecorder = get(),
             dreamGenerator = get(),
-            worldRepository = get()
+            worldRepository = get(),
+            affectRecorder = get(),
+            appraisalService = get(),
         )
     }
 

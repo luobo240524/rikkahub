@@ -128,6 +128,12 @@ val dataSourceModule = module {
         get<AppDatabase>().vitalsDao()
     }
 
+    // 情感-动机层:评价状态/情绪事件/关系账本(上一窗口加了 AffectRecorder 却漏了这里,
+    // 缺这条 Koin 解析 AffectDAO 会在构造 ChatService 时抛 NoBeanDefFoundException)
+    single {
+        get<AppDatabase>().affectDao()
+    }
+
     single {
         get<AppDatabase>().worldThoughtDao()
     }
