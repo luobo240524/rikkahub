@@ -50,8 +50,8 @@ const SPECIES = {
   sun: { name: 'sunflower', desc: 'a sunflower plant (Helianthus annuus) with three thick sturdy green stems rising from the same base, large heart-shaped rough green leaves, and three large flower heads, each with a dark brown center disc surrounded by a ring of bright golden-yellow petals' },
   lav: { name: 'lavender', desc: 'a lavender plant (Lavandula): a dense bushy clump of many thin upright grey-green stems with narrow linear leaves, each stem topped with a dense slender spike of many small purple-violet flowers' },
   bell: { name: 'bellflower', desc: 'a bellflower plant (Campanula): a clump of slender green stems with small leaves, each stem nodding under two or three hanging bell-shaped flowers in soft blue-violet' },
-  mint: { name: 'mint', desc: 'a mint plant (Mentha): a bushy clump of upright green stems with pairs of oval wrinkled bright-green leaves with serrated edges, with small clusters of tiny pale purple flowers at the tops of the stems' },
-  suc: { name: 'succulent', desc: 'one succulent plant (Echeveria-like): a compact rosette of thick fleshy rounded blue-green leaves with a powdery surface, with several small flower stalks rising from the centre, each bearing a cluster of small orange-pink bell-shaped blooms' },
+  mint: { name: 'mint', desc: 'a mint plant (Mentha x piperita): upright square green stems with pairs of oval, deeply veined, serrated bright-green leaves; near the top of each stem the flowers form several small loose whorls of tiny pale-lilac flowers spaced along the stem (an interrupted spike), each individual flower only a few millimetres across; the flower clusters are light and airy, never large dense oval spikes' },
+  suc: { name: 'succulent', desc: 'one Echeveria succulent: a compact rosette of thick fleshy spoon-shaped blue-green leaves with a powdery bloom; from the side of the rosette rise two or three long slender arching flower stalks (thin, wiry, reddish-green), each carrying a loose one-sided row of small urn-shaped pink-and-orange flowers with pale yellow openings, spaced along the upper half of the stalk, with tiny pointed bracts at each joint; the individual flowers are small and delicate, never large trumpet-shaped blooms' },
 };
 
 function readKey() {
@@ -290,6 +290,9 @@ function sheetPrompt(sp, useRef = false) {
     'LAYOUT: EIGHT separate drawings of this same plant at different ages, arranged in a strict 4-column by 2-row grid ' +
     '(four drawings per row, two rows). Each drawing sits fully inside its own equal-sized invisible cell, centred, with ' +
     'clear empty space around it; drawings never touch or overlap each other and are never cropped by the image edge. ' +
+    'HEADROOM IS CRITICAL: inside every cell leave at least 10% of the cell height as empty space above the tallest ' +
+    'point of the drawing (at least 8% above the tallest flower tip in the bud and full-bloom cells), and at least 6% ' +
+    'empty on the left and right; no stem, leaf, petal, flower or root may cross or touch a cell boundary. ' +
     'In every cell the plant stands upright with the base of its stem on the same ground line inside the cell, drawn at ' +
     'the scale a real plant of this species would have at that age. IMPORTANT: the bud and full-bloom drawings ' +
     'show a LUSH CLUSTER of many blooms together on several stems — never a single lonely flower; only the close-up ' +
@@ -303,56 +306,37 @@ function sheetPrompt(sp, useRef = false) {
 // 归一化画布:整株 280×340、底边基线;盛放株目标高 300,其余各段与盛放株同一缩放(保持相对大小)
 const CANVAS_W = 280, CANVAS_H = 340, BASELINE = 332, BLOOM_H = 300;
 
-/** 单格清理:去掉从相邻格漏进来的碎块(花瓣/种壳/土粒——只留 ≥ 最大连通域 25% 的部分),再按 alpha 裁边 */
-function cleanCell(data, w, h) {
-  const n = w * h;
+/**
+ * 整张图打连通域标签。切格时按「整株」取像素,而不是按格子硬裁:
+ * 模型常把花穗画出格子上边界,硬裁会切平花头;按连通域可以把溢出到邻格的那截收回来,
+ * 同时用「bbox 中心落在本格内 80%」+「格内像素 ≥ 最大连通域 25%」两条规则排除邻格探进来的碎片。
+ */
+function labelComponents(data, W, H) {
+  const n = W * H;
   const mask = new Uint8Array(n);
   for (let p = 0; p < n; p++) mask[p] = data[p * 4 + 3] > 16 ? 1 : 0;
   const seen = new Uint8Array(n);
-  const queue = new Int32Array(n);
-  const ranges = [];
-  let total = 0;
-  for (let start = 0; start < n; start++) {
-    if (!mask[start] || seen[start]) continue;
-    const from = total;
-    let qh = from, qt = from;
-    queue[qt++] = start;
-    seen[start] = 1;
-    while (qh < qt) {
-      const p = queue[qh++];
-      const x = p % w, y = (p / w) | 0;
-      if (x > 0 && mask[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; queue[qt++] = p - 1; }
-      if (x < w - 1 && mask[p + 1] && !seen[p + 1]) { seen[p + 1] = 1; queue[qt++] = p + 1; }
-      if (y > 0 && mask[p - w] && !seen[p - w]) { seen[p - w] = 1; queue[qt++] = p - w; }
-      if (y < h - 1 && mask[p + w] && !seen[p + w]) { seen[p + w] = 1; queue[qt++] = p + w; }
+  const comps = [];
+  const stack = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = y * W + x;
+    if (!mask[p] || seen[p]) continue;
+    let minx = x, maxx = x, miny = y, maxy = y, count = 0;
+    const pixels = [];
+    stack.length = 0; stack.push(p); seen[p] = 1;
+    while (stack.length) {
+      const q = stack.pop(); const qx = q % W, qy = (q / W) | 0;
+      count++; pixels.push(q);
+      if (qx < minx) minx = qx; if (qx > maxx) maxx = qx;
+      if (qy < miny) miny = qy; if (qy > maxy) maxy = qy;
+      if (qx > 0 && mask[q - 1] && !seen[q - 1]) { seen[q - 1] = 1; stack.push(q - 1); }
+      if (qx < W - 1 && mask[q + 1] && !seen[q + 1]) { seen[q + 1] = 1; stack.push(q + 1); }
+      if (qy > 0 && mask[q - W] && !seen[q - W]) { seen[q - W] = 1; stack.push(q - W); }
+      if (qy < H - 1 && mask[q + W] && !seen[q + W]) { seen[q + W] = 1; stack.push(q + W); }
     }
-    // 该连通域的像素在 queue 里是连续的一段 [from, qt)
-    ranges.push([from, qt]);
-    total = qt;
+    comps.push({ minx, maxx, miny, maxy, count, pixels });
   }
-  if (ranges.length) {
-    let biggest = 0;
-    for (const [a, b] of ranges) biggest = Math.max(biggest, b - a);
-    for (const [a, b] of ranges) {
-      if (b - a < biggest * 0.25) for (let i = a; i < b; i++) data[queue[i] * 4 + 3] = 0;
-    }
-  }
-  let x0 = w, y0 = h, x1 = -1, y1 = -1;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (data[(y * w + x) * 4 + 3] > 16) {
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (y < y0) y0 = y;
-      if (y > y1) y1 = y;
-    }
-  }
-  if (x1 < 0) return null;
-  const cw = x1 - x0 + 1, chh = y1 - y0 + 1;
-  const out = Buffer.alloc(cw * chh * 4);
-  for (let y = 0; y < chh; y++) {
-    data.copy(out, y * cw * 4, ((y + y0) * w + x0) * 4, ((y + y0) * w + x0 + cw) * 4);
-  }
-  return { buf: out, width: cw, height: chh };
+  return comps;
 }
 
 const WEBP = { quality: 84, alphaQuality: 90, effort: 6 };
@@ -390,12 +374,42 @@ async function sliceSheet(srcPath, outDir, sp) {
   const { data, info } = await sharp(src).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   decontaminate(data, info.width, info.height);
   const W = info.width, H = info.height, cw = Math.floor(W / 4), ch = Math.floor(H / 2);
+  const comps = labelComponents(data, W, H);
   const objs = [];
   for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
-    const cell = await sharp(data, { raw: { width: W, height: H, channels: 4 } })
-      .extract({ left: c * cw + 3, top: r * ch + 3, width: cw - 6, height: ch - 6 })
-      .raw().toBuffer({ resolveWithObject: true });
-    objs.push(cleanCell(cell.data, cell.info.width, cell.info.height));
+    const L = c * cw, R = (c + 1) * cw - 1, T = r * ch, B = (r + 1) * ch - 1;
+    const cl = L + cw * 0.1, cr = R - cw * 0.1, ct = T + ch * 0.1, cb = B - ch * 0.1;
+    const counts = [];
+    for (const comp of comps) {
+      // bbox 中心在本格内 80% 区域,才算这格的主体(排除邻格探进来的碎片)
+      const cx = (comp.minx + comp.maxx) / 2, cy = (comp.miny + comp.maxy) / 2;
+      if (cx < cl || cx > cr || cy < ct || cy > cb) continue;
+      let n = 0;
+      for (const p of comp.pixels) {
+        const x = p % W, y = (p / W) | 0;
+        if (x >= L && x <= R && y >= T && y <= B) n++;
+      }
+      counts.push({ comp, n });
+    }
+    if (!counts.length) { objs.push(null); continue; }
+    let biggest = 0;
+    for (const it of counts) biggest = Math.max(biggest, it.n);
+    const keep = counts.filter((it) => it.n >= biggest * 0.25).map((it) => it.comp);
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (const comp of keep) {
+      if (comp.minx < x0) x0 = comp.minx; if (comp.maxx > x1) x1 = comp.maxx;
+      if (comp.miny < y0) y0 = comp.miny; if (comp.maxy > y1) y1 = comp.maxy;
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const buf = Buffer.alloc(bw * bh * 4);
+    for (const comp of keep) {
+      for (const p of comp.pixels) {
+        const x = p % W, y = (p / W) | 0;
+        const o = ((y - y0) * bw + (x - x0)) * 4;
+        buf[o] = data[p * 4]; buf[o + 1] = data[p * 4 + 1]; buf[o + 2] = data[p * 4 + 2]; buf[o + 3] = data[p * 4 + 3];
+      }
+    }
+    objs.push({ buf, width: bw, height: bh });
   }
   const report = objs.map((o) => (o ? `${o.width}x${o.height}` : 'EMPTY'));
   const bloom = objs[5];
