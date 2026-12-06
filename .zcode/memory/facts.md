@@ -27,7 +27,7 @@ status: active
 - [2026-11-14] gh 轮询用 `gh run view <id> --json status,conclusion`(run watch 会吞退出码/误报);失败日志 `gh run view --job <job_id> --log-failed -R luobo240524/rikkahub`
 - [2026-11-08] 断连兜底:后台重试 `git -c http.version=HTTP/1.1 ... push`(10s 步进);仍不通→`tools/push-via-api.py`(Git Data API 建 blob/tree/commit/ref + dispatch);**API 推前必须 compare 远端**,旧 base 拼 tree 会覆盖别人改动
 - [2026-11-23] 本地直装链:keystore 从 export-keystore.yml 导出落 `keystore/debug.keystore`(与 keystore.properties 一起 gitignored);手机=荣耀 100 Pro MAA-AN10(包名 me.rerere.rikkahub.debug),无线调试 adb pair+mDNS;降级拦截用 `adb install -r -d`
-- [2026-12-06] 交付台账(近期,历史见快照):r414 65,940,831 B sha256 `f9509bdca5313f6b936d7fc2a7812669075e7a0cdce392dac03cbe24a33036a2`(commit 0a6a154d,run#414 success;交付时 github.com 域名被阻断,仅 api/objects 可用);r413 66,139,531 B sha256 `5cb9e64d…`(direct 74KB/s);r412 64,659,791 B sha256 `8487d14d…`;r409 64,657,783 B sha256 `487e1f2f…`
+- [2026-12-06] 交付台账(近期,历史见快照):r414 65,940,831 B sha256 `f9509bdca5313f6b936d7fc2a7812669075e7a0cdce392dac03cbe24a33036a2`(commit 0a6a154d,run#414 success,direct 456KB/s;交付中途 github.com 整域阻断约 20 分钟,api/objects 正常,git push 靠重试第 4 次通过);r413 66,139,531 B sha256 `5cb9e64d…`(direct 74KB/s);r412 64,659,791 B sha256 `8487d14d…`;r409 64,657,783 B sha256 `487e1f2f…`
 
 ## 数据库与结构
 
