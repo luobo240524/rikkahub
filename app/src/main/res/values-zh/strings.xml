@@ -196,7 +196,7 @@
     <string name="discovery_title">发现</string>
     <string name="discovery_entry_moments">朋友圈</string>
     <string name="discovery_entry_moments_desc">记录和分享日常，你和助手都在这里发帖</string>
-    <string name="discovery_entry_mood">每日心情打卡</string>
+    <string name="discovery_entry_mood">心情打卡</string>
     <string name="discovery_entry_mood_desc">每天记录一次心情，助手也会参与</string>
     <string name="discovery_more_hint">后续新功能都会出现在这里</string>
     <string name="moments_title">朋友圈</string>
@@ -206,7 +206,7 @@
     <string name="moments_author_user">我</string>
     <string name="moments_author_assistant">小助手</string>
     <string name="moments_delete">删除</string>
-    <string name="mood_title">每日心情打卡</string>
+    <string name="mood_title">心情打卡</string>
     <string name="mood_today">今天的打卡</string>
     <string name="mood_checked">今天已打卡，可再次打卡覆盖</string>
     <string name="mood_phrase_hint">一句话记录今天</string>
