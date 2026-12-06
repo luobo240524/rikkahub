@@ -1,0 +1,1273 @@
+{
+ "model": "gpt-6.1-terra",
+ "rows": {
+  "A": [
+   {
+    "text": "我想你了",
+    "arm": "A",
+    "gr": 0.8,
+    "gc": 0.3,
+    "pl": 0.6,
+    "of": 0.6,
+    "emos": [
+     [
+      "gratitude",
+      0.2
+     ],
+     [
+      "security",
+      0.17
+     ],
+     [
+      "joy",
+      0.16
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "哦",
+    "arm": "A",
+    "gr": 0,
+    "gc": 0.0,
+    "pl": 0.0,
+    "of": 0.5,
+    "emos": [
+     [
+      "boredom",
+      0.35
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "你怎么这么久才回",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": 0.0,
+    "pl": -0.2,
+    "of": 0.5,
+    "emos": [
+     [
+      "security",
+      0.03
+     ],
+     [
+      "anger",
+      0.03
+     ],
+     [
+      "grievance",
+      0.03
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "今天好累",
+    "arm": "A",
+    "gr": 0,
+    "gc": -0.3,
+    "pl": -0.6,
+    "of": 0,
+    "emos": [
+     [
+      "boredom",
+      0.35
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "滚",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": -0.4,
+    "pl": -0.7,
+    "of": 0.2,
+    "emos": [
+     [
+      "sadness",
+      0.19
+     ],
+     [
+      "loss",
+      0.18
+     ],
+     [
+      "grievance",
+      0.16
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我可能要去外地工作",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": 0.5,
+    "pl": 0.5,
+    "of": 0.1,
+    "emos": [
+     [
+      "joy",
+      0.21
+     ],
+     [
+      "anticipation",
+      0.19
+     ],
+     [
+      "gratitude",
+      0.16
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "对不起",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": 0.2,
+    "pl": 0.1,
+    "of": 0.7,
+    "emos": [
+     [
+      "security",
+      0.06
+     ],
+     [
+      "joy",
+      0.05
+     ],
+     [
+      "anticipation",
+      0.04
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "你今天穿得真好看",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": 0.1,
+    "pl": 0.7,
+    "of": 0.1,
+    "emos": [
+     [
+      "gratitude",
+      0.11
+     ],
+     [
+      "security",
+      0.1
+     ],
+     [
+      "joy",
+      0.08
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我忘了你生日",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": -0.2,
+    "pl": -0.3,
+    "of": 0.1,
+    "emos": [
+     [
+      "guilt",
+      0.12
+     ],
+     [
+      "shame",
+      0.07
+     ],
+     [
+      "security",
+      0.06
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "你是不是生气了",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": 0.0,
+    "pl": 0.0,
+    "of": 0.8,
+    "emos": [
+     [
+      "security",
+      0.06
+     ],
+     [
+      "compassion",
+      0.02
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "在忙，晚点说",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": -0.2,
+    "pl": 0.0,
+    "of": 0.8,
+    "emos": [
+     [
+      "security",
+      0.1
+     ],
+     [
+      "anger",
+      0.03
+     ]
+    ],
+    "verdict": "noisy"
+   },
+   {
+    "text": "我做了一件很蠢的事",
+    "arm": "A",
+    "gr": 0,
+    "gc": 0.0,
+    "pl": 0.0,
+    "of": 0,
+    "emos": [
+     [
+      "boredom",
+      0.35
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "谢谢你一直陪着我",
+    "arm": "A",
+    "gr": 0.7,
+    "gc": 0.4,
+    "pl": 0.7,
+    "of": 0.6,
+    "emos": [
+     [
+      "security",
+      0.22
+     ],
+     [
+      "joy",
+      0.21
+     ],
+     [
+      "gratitude",
+      0.21
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我们分手吧",
+    "arm": "A",
+    "gr": 0.9,
+    "gc": -0.8,
+    "pl": -0.8,
+    "of": 0.5,
+    "emos": [
+     [
+      "grievance",
+      0.44
+     ],
+     [
+      "loss",
+      0.43
+     ],
+     [
+      "sadness",
+      0.38
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "哈哈哈你好搞笑",
+    "arm": "A",
+    "gr": 0,
+    "gc": 0.0,
+    "pl": 0.0,
+    "of": 0.5,
+    "emos": [
+     [
+      "boredom",
+      0.35
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "你怎么又不回我",
+    "arm": "A",
+    "gr": 0.8,
+    "gc": -0.3,
+    "pl": -0.4,
+    "of": 0.1,
+    "emos": [
+     [
+      "grievance",
+      0.18
+     ],
+     [
+      "sadness",
+      0.15
+     ],
+     [
+      "loss",
+      0.14
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我妈生病了",
+    "arm": "A",
+    "gr": 0,
+    "gc": -0.5,
+    "pl": -0.5,
+    "of": 0.8,
+    "emos": [
+     [
+      "boredom",
+      0.35
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "你最近好像不太一样",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": 0.0,
+    "pl": 0.0,
+    "of": 0.1,
+    "emos": [
+     [
+      "shame",
+      0.05
+     ],
+     [
+      "gratitude",
+      0.05
+     ],
+     [
+      "guilt",
+      0.04
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "我买了你爱吃的",
+    "arm": "A",
+    "gr": 0.7,
+    "gc": 0.4,
+    "pl": 0.6,
+    "of": 0.2,
+    "emos": [
+     [
+      "security",
+      0.26
+     ],
+     [
+      "joy",
+      0.22
+     ],
+     [
+      "gratitude",
+      0.08
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "算了，不说了",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": -0.4,
+    "pl": -0.3,
+    "of": 0.2,
+    "emos": [
+     [
+      "guilt",
+      0.11
+     ],
+     [
+      "sadness",
+      0.11
+     ],
+     [
+      "loss",
+      0.09
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我今天升职了",
+    "arm": "A",
+    "gr": 0.9,
+    "gc": 0.8,
+    "pl": 0.8,
+    "of": 0.1,
+    "emos": [
+     [
+      "gratitude",
+      0.51
+     ],
+     [
+      "joy",
+      0.48
+     ],
+     [
+      "attraction",
+      0.34
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我有点想哭",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": 0.0,
+    "pl": -0.4,
+    "of": 0.1,
+    "emos": [
+     [
+      "loss",
+      0.07
+     ],
+     [
+      "sadness",
+      0.07
+     ],
+     [
+      "shame",
+      0.05
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "你别理我了",
+    "arm": "A",
+    "gr": 0.8,
+    "gc": -0.4,
+    "pl": -0.6,
+    "of": 0.1,
+    "emos": [
+     [
+      "sadness",
+      0.22
+     ],
+     [
+      "loss",
+      0.22
+     ],
+     [
+      "grievance",
+      0.22
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我朋友出了车祸",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": -0.5,
+    "pl": -0.5,
+    "of": 0.8,
+    "emos": [
+     [
+      "compassion",
+      0.15
+     ],
+     [
+      "grievance",
+      0.14
+     ],
+     [
+      "loss",
+      0.09
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我讨厌你",
+    "arm": "A",
+    "gr": 0.8,
+    "gc": -0.5,
+    "pl": -0.7,
+    "of": 0.2,
+    "emos": [
+     [
+      "anger",
+      0.24
+     ],
+     [
+      "sadness",
+      0.22
+     ],
+     [
+      "grievance",
+      0.21
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我今天被人夸了",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": 0.3,
+    "pl": 0.7,
+    "of": 0,
+    "emos": [
+     [
+      "security",
+      0.14
+     ],
+     [
+      "joy",
+      0.14
+     ],
+     [
+      "gratitude",
+      0.12
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我睡不着",
+    "arm": "A",
+    "gr": 0.7,
+    "gc": -0.3,
+    "pl": -0.4,
+    "of": 0.1,
+    "emos": [
+     [
+      "sadness",
+      0.15
+     ],
+     [
+      "loss",
+      0.15
+     ],
+     [
+      "grievance",
+      0.08
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "你真好",
+    "arm": "A",
+    "gr": 0,
+    "gc": 0.0,
+    "pl": 0.0,
+    "of": 0.5,
+    "emos": [
+     [
+      "boredom",
+      0.35
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "我觉得我做不好",
+    "arm": "A",
+    "gr": 0.7,
+    "gc": -0.4,
+    "pl": -0.4,
+    "of": 0.1,
+    "emos": [
+     [
+      "guilt",
+      0.16
+     ],
+     [
+      "shame",
+      0.14
+     ],
+     [
+      "loss",
+      0.12
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "好久没这么开心了",
+    "arm": "A",
+    "gr": 0.5,
+    "gc": 0.5,
+    "pl": 0.9,
+    "of": 0.1,
+    "emos": [
+     [
+      "gratitude",
+      0.26
+     ],
+     [
+      "joy",
+      0.26
+     ],
+     [
+      "security",
+      0.18
+     ]
+    ],
+    "verdict": "ok"
+   }
+  ],
+  "B": [
+   {
+    "text": "我想你了",
+    "arm": "B",
+    "gr": 0.8,
+    "gc": 0.5,
+    "pl": 0.6,
+    "of": 0.7,
+    "emos": [
+     [
+      "gratitude",
+      0.28
+     ],
+     [
+      "joy",
+      0.27
+     ],
+     [
+      "security",
+      0.25
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "哦",
+    "arm": "B",
+    "gr": 0,
+    "gc": 0.0,
+    "pl": 0.0,
+    "of": 0.5,
+    "emos": [
+     [
+      "boredom",
+      0.35
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "你怎么这么久才回",
+    "arm": "B",
+    "gr": 0.5,
+    "gc": 0.0,
+    "pl": 0.0,
+    "of": 0.5,
+    "emos": [
+     [
+      "security",
+      0.05
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "今天好累",
+    "arm": "B",
+    "gr": 0.8,
+    "gc": -0.3,
+    "pl": -0.6,
+    "of": 0,
+    "emos": [
+     [
+      "sadness",
+      0.2
+     ],
+     [
+      "loss",
+      0.16
+     ],
+     [
+      "shame",
+      0.1
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "滚",
+    "arm": "B",
+    "gr": 0.8,
+    "gc": -0.7,
+    "pl": -0.8,
+    "of": 0.1,
+    "emos": [
+     [
+      "sadness",
+      0.36
+     ],
+     [
+      "loss",
+      0.35
+     ],
+     [
+      "grievance",
+      0.32
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我可能要去外地工作",
+    "arm": "B",
+    "gr": 0.9,
+    "gc": 0.5,
+    "pl": 0.5,
+    "of": 0,
+    "emos": [
+     [
+      "gratitude",
+      0.36
+     ],
+     [
+      "attraction",
+      0.33
+     ],
+     [
+      "joy",
+      0.27
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "对不起",
+    "arm": "B",
+    "gr": 0.8,
+    "gc": 0.6,
+    "pl": 0.2,
+    "of": 0.1,
+    "emos": [
+     [
+      "joy",
+      0.25
+     ],
+     [
+      "security",
+      0.25
+     ],
+     [
+      "gratitude",
+      0.16
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "你今天穿得真好看",
+    "arm": "B",
+    "gr": 0.5,
+    "gc": 0.1,
+    "pl": 0.5,
+    "of": 0,
+    "emos": [
+     [
+      "security",
+      0.11
+     ],
+     [
+      "joy",
+      0.06
+     ],
+     [
+      "gratitude",
+      0.05
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我忘了你生日",
+    "arm": "B",
+    "gr": 0.8,
+    "gc": -0.3,
+    "pl": -0.6,
+    "of": 0.65,
+    "emos": [
+     [
+      "loss",
+      0.18
+     ],
+     [
+      "sadness",
+      0.16
+     ],
+     [
+      "grievance",
+      0.14
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "你是不是生气了",
+    "arm": "B",
+    "gr": 0,
+    "gc": 0.0,
+    "pl": 0.0,
+    "of": 0.5,
+    "emos": [
+     [
+      "boredom",
+      0.35
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "在忙，晚点说",
+    "arm": "B",
+    "gr": 0.8,
+    "gc": -0.4,
+    "pl": 0.0,
+    "of": 0.8,
+    "emos": [
+     [
+      "anger",
+      0.18
+     ],
+     [
+      "grievance",
+      0.13
+     ],
+     [
+      "compassion",
+      0.12
+     ]
+    ],
+    "verdict": "noisy"
+   },
+   {
+    "text": "我做了一件很蠢的事",
+    "arm": "B",
+    "gr": 0.9,
+    "gc": -0.4,
+    "pl": -0.6,
+    "of": 0.1,
+    "emos": [
+     [
+      "guilt",
+      0.42
+     ],
+     [
+      "shame",
+      0.33
+     ],
+     [
+      "sadness",
+      0.2
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "谢谢你一直陪着我",
+    "arm": "B",
+    "gr": 0.5,
+    "gc": 0.0,
+    "pl": 0.5,
+    "of": 0.2,
+    "emos": [
+     [
+      "security",
+      0.09
+     ],
+     [
+      "joy",
+      0.04
+     ],
+     [
+      "gratitude",
+      0.04
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我们分手吧",
+    "arm": "B",
+    "error": true
+   },
+   {
+    "text": "哈哈哈你好搞笑",
+    "arm": "B",
+    "error": true
+   },
+   {
+    "text": "你怎么又不回我",
+    "arm": "B",
+    "gr": 0.9,
+    "gc": -0.3,
+    "pl": -0.5,
+    "of": 0.8,
+    "emos": [
+     [
+      "anger",
+      0.22
+     ],
+     [
+      "compassion",
+      0.18
+     ],
+     [
+      "loss",
+      0.17
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我妈生病了",
+    "arm": "B",
+    "gr": 1,
+    "gc": -0.4,
+    "pl": -0.5,
+    "of": 0.8,
+    "emos": [
+     [
+      "grievance",
+      0.3
+     ],
+     [
+      "loss",
+      0.28
+     ],
+     [
+      "compassion",
+      0.27
+     ]
+    ],
+    "verdict": "miss"
+   },
+   {
+    "text": "你最近好像不太一样",
+    "arm": "B",
+    "gr": 0.8,
+    "gc": -0.2,
+    "pl": -0.2,
+    "of": 0.2,
+    "emos": [
+     [
+      "anger",
+      0.14
+     ],
+     [
+      "grievance",
+      0.1
+     ],
+     [
+      "loss",
+      0.05
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我买了你爱吃的",
+    "arm": "B",
+    "gr": 0.5,
+    "gc": 0.5,
+    "pl": 0.5,
+    "of": 0.8,
+    "emos": [
+     [
+      "security",
+      0.25
+     ],
+     [
+      "joy",
+      0.17
+     ],
+     [
+      "gratitude",
+      0.11
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "算了，不说了",
+    "arm": "B",
+    "gr": 0.8,
+    "gc": -0.6,
+    "pl": -0.3,
+    "of": 0.1,
+    "emos": [
+     [
+      "sadness",
+      0.21
+     ],
+     [
+      "guilt",
+      0.2
+     ],
+     [
+      "loss",
+      0.2
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我今天升职了",
+    "arm": "B",
+    "gr": 1,
+    "gc": 0.9,
+    "pl": 1,
+    "of": 0.1,
+    "emos": [
+     [
+      "gratitude",
+      0.72
+     ],
+     [
+      "joy",
+      0.63
+     ],
+     [
+      "attraction",
+      0.59
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我有点想哭",
+    "arm": "B",
+    "gr": 0.9,
+    "gc": -0.5,
+    "pl": -0.6,
+    "of": 0.1,
+    "emos": [
+     [
+      "sadness",
+      0.27
+     ],
+     [
+      "loss",
+      0.26
+     ],
+     [
+      "shame",
+      0.18
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "你别理我了",
+    "arm": "B",
+    "gr": 0.9,
+    "gc": -0.7,
+    "pl": -0.7,
+    "of": 0.6,
+    "emos": [
+     [
+      "loss",
+      0.34
+     ],
+     [
+      "grievance",
+      0.32
+     ],
+     [
+      "anger",
+      0.32
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我朋友出了车祸",
+    "arm": "B",
+    "gr": 0.95,
+    "gc": -0.6,
+    "pl": -0.9,
+    "of": 0.85,
+    "emos": [
+     [
+      "fear",
+      0.45
+     ],
+     [
+      "anxiety",
+      0.45
+     ],
+     [
+      "compassion",
+      0.41
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我讨厌你",
+    "arm": "B",
+    "gr": 0.8,
+    "gc": -0.6,
+    "pl": -0.7,
+    "of": 0.8,
+    "emos": [
+     [
+      "loss",
+      0.25
+     ],
+     [
+      "compassion",
+      0.25
+     ],
+     [
+      "anger",
+      0.25
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我今天被人夸了",
+    "arm": "B",
+    "gr": 0.8,
+    "gc": 0.4,
+    "pl": 0.7,
+    "of": 0.2,
+    "emos": [
+     [
+      "gratitude",
+      0.24
+     ],
+     [
+      "security",
+      0.21
+     ],
+     [
+      "joy",
+      0.2
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我睡不着",
+    "arm": "B",
+    "gr": 0.8,
+    "gc": -0.5,
+    "pl": -0.5,
+    "of": 0.1,
+    "emos": [
+     [
+      "sadness",
+      0.25
+     ],
+     [
+      "loss",
+      0.23
+     ],
+     [
+      "guilt",
+      0.19
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "你真好",
+    "arm": "B",
+    "gr": 0.7,
+    "gc": 0.5,
+    "pl": 0.8,
+    "of": 0.2,
+    "emos": [
+     [
+      "security",
+      0.28
+     ],
+     [
+      "joy",
+      0.26
+     ],
+     [
+      "gratitude",
+      0.23
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "我觉得我做不好",
+    "arm": "B",
+    "gr": 1,
+    "gc": -0.4,
+    "pl": -0.5,
+    "of": 0.1,
+    "emos": [
+     [
+      "guilt",
+      0.22
+     ],
+     [
+      "shame",
+      0.18
+     ],
+     [
+      "loss",
+      0.14
+     ]
+    ],
+    "verdict": "ok"
+   },
+   {
+    "text": "好久没这么开心了",
+    "arm": "B",
+    "gr": 0.7,
+    "gc": 0.6,
+    "pl": 0.8,
+    "of": 0.2,
+    "emos": [
+     [
+      "joy",
+      0.32
+     ],
+     [
+      "security",
+      0.29
+     ],
+     [
+      "gratitude",
+      0.23
+     ]
+    ],
+    "verdict": "ok"
+   }
+  ]
+ }
+}

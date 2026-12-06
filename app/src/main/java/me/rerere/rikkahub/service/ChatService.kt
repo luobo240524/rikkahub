@@ -563,12 +563,28 @@ class ChatService(
                 val affectUserText = processedContent
                     .filterIsInstance<UIMessagePart.Text>()
                     .joinToString("\n") { it.text }
+                // 评价要带上下文:同一句话有没有前几轮,评出来的「目标相关性」差一倍。
+                // 实测 30 条(gpt-6.1-terra,13 维评价→原型合成):无上下文 gr 均值 0.49、
+                // 「我妈生病了」情绪为空;带最近几轮 gr 0.74、心疼 0.46 排第一。
+                // 只取最近 4 条纯文本,不带工具调用/系统提示(评价要的是「刚在聊什么」)。
+                val affectRecent = runCatching {
+                    currentConversation.currentMessages
+                        .filter { it.role == MessageRole.USER || it.role == MessageRole.ASSISTANT }
+                        .mapNotNull { m ->
+                            val text = m.toText().trim().replace('\n', ' ')
+                            if (text.isBlank()) null
+                            else (if (m.role == MessageRole.USER) "对方:" else "你:") + text.take(120)
+                        }
+                        .takeLast(4)
+                }.getOrDefault(emptyList())
                 val affectDeferred = if (!isVoiceCallTurn &&
                     (assistant.vitalsEnabled || assistant.innerWorldEnabled) &&
                     affectUserText.isNotBlank()
                 ) {
                     appScope.async {
-                        runCatching { appraisalService.evaluate(assistant, affectUserText, emptyList()) }.getOrNull()
+                        runCatching {
+                            appraisalService.evaluate(assistant, affectUserText, affectRecent)
+                        }.getOrNull()
                     }
                 } else null
 

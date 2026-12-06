@@ -49,6 +49,7 @@ class AppraisalService(
         val handler = providerManager.getProviderByType(provider)
 
         val prompt = buildString {
+            append(Appraisal.FRAME_PROMPT)
             append(Appraisal.SCHEMA_PROMPT)
             if (recent.isNotEmpty()) {
                 append("\n\n【最近几轮】\n")
