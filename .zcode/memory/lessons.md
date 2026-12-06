@@ -44,3 +44,17 @@ status: active
 - [2026-12-06] **Edge headless 小窗口会被钳宽** — `--window-size=412,860` 实际视口约 484×768,截图右侧被裁/错位;手机预览用大窗口 + 注入 `.phone{width:412px;height:860px}` 再 sharp 裁。
 - [2026-12-06] **`::visualize` 只认 ZCODE_GEN_UI_OUTPUT_ROOT** — 放仓库 `.zcode/v2/visualizations` 会报「Gen UI file is outside the host output directory」;必须放 `D:\zcode项目存储文件\.zcode\v2\visualizations`。用户客户端不显示 Markdown 本地图片与 `nodeRepl.emitImage`;传图用 `::visualize` + data URI 内嵌 HTML。
 - [2026-12-06] **Gradle 守护进程绑在临时盘符 = 编译假死(155 分钟,复发第 3 次)** — `gradlew-ascii.ps1` 退出时删掉 subst 盘符,但守护进程家目录记在 `S:\`,下次复用它每分钟报 `Cannot create directory 'S:\daemon\9.6.0'`,构建零进展;`tasklist` 里 java 仍在、内存缓慢涨,但 `app/build/tmp/kotlin-classes/dist` 始终不出现,`daemon-*.out.log` 全是同一句。处置=`taskkill //PID <java> //F` + `subst` 确认无映射 → 加 `--no-daemon` 重跑。**预防已落地**:脚本默认注入 `--no-daemon`;构建输出必须重定向到文件(禁止 `| tail`,管道会缓冲到进程结束),长构建每 1–2 分钟看日志尾部,连续 3 分钟无新 `> Task` 或出现 `S:\daemon` 报错立即 kill 重跑,不许「等它自己好」。
+- [2026-12-06] **推送重试循环禁止 `if git push | tail; then`** — 管道判断的是 tail 的退出码,永远为 0,会把失败误报成成功(本轮实际发生一次);必须 `out=$(git push 2>&1); code=$?` 再判 `$code`。
+- [2026-12-01] **增量编译缓存混根** — 直连 `D:\` 与 ascii `R:\` 跑同一 variant 报 different roots(r406/r413 复发);清 `compileDistKotlin`+configuration-cache+`registry.bin*` 重编。
+- [2026-12-03] **WorkManager 同名 KEEP 自续期会丢次日任务** — worker 运行中自续期被丢弃;唯一名必须带日期。
+- [2026-12-03] **CI runner 的 NDK 28.2 下载偶发坏包** — 报 `Archive is not a ZIP archive`;rerun/预装重试,不是代码问题。
+- [2026-12-02] **SVG 不能进 BitmapFactory** — decode null 后压缩崩;无宽高 SVG 在 ImagePreviewDialog 空白;Backdrop 采样层只能包背景,包到列表会自采样反馈。
+- [2026-12-03] **裸 `<svg>` ≠ ```svg** — GFM 透传 svg 元素,旧分支只取文本致空白;`outerHtml()` 需补 xmlns;WebView 抓帧失败会静默退化为新页淡入。
+- [2026-11-29] **JS 对象没有 forEach** — 数组才有,预览脚本会整页崩;HTML 预览必须 browser-use 实测。
+- [2026-11-29] **JS TDZ 静默炸** — `let` 必须声明在 initPage/onData 回调引用之前(radio 页针不滑根因)。
+- [2026-11-27] **subst 不接受尾反斜杠盘符;PowerShell 读无 BOM UTF-8 `.ps1` 按 GBK 乱码** — 脚本须存 with BOM;CI 不跑测试,改签名要 grep 测试调用点。
+- [2026-11-28] **先确认推送成功并经 API 校验远端 sha 再 dispatch** — 否则跑到旧 sha 废号(#373/#374);github 直连可用 `http.curloptResolve` 固定 IP。
+- [2026-11-30] **异步写回消息用整会话 read-modify-write 会覆盖流式内容** — 生成进行中必须跳过。
+- [2026-12-01] **`isSynthetic` 是 @Transient 不落库** — 活动轮必须在落库路径过滤,不能只打标记。
+- [2026-11-27] **池化 WebView 同 URL 复用不会重载** — 深链须显式强制重载一次;`WorldJsBridge.letterId` 须改可变字段。
+- [2026-11-27] **通知 worker 必须先查通知权限再 `markNotified`** — 否则无权限时信被静默吞掉。

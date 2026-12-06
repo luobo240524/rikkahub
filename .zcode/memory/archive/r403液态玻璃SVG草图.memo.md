@@ -2,7 +2,7 @@
 summary: r403液态玻璃+SVG预览+官方草图
 created: 2026-12-02
 updated: 2026-12-02
-status: absorbed
+status: archived
 ---
 
 > [2026-12-02] 已被「r403玻璃SVG草图与r404整合包」吸收——r403 交付细节与 r404 整合包、
