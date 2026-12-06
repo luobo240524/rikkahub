@@ -641,6 +641,21 @@ class ChatService(
                                             (if (targetText.isBlank()) "" else " · $targetText"),
                                     )
                                 }
+                                // 情绪 → 驱力:让「聊了什么」真的推动那 11 股(不只靠时间和频次);
+                                // depth 用目标相关性给满足量打折——一句「哦」不该和认真聊一小时一样解渴
+                                if (assistant.innerWorldEnabled) {
+                                    innerWorldRecorder.onAffectSignal(
+                                        subject = assistant.id.toString(),
+                                        emotions = result.emotions.map { it.category.name to it.intensity },
+                                        depth = appraisal.goalRelevance,
+                                    )
+                                }
+                            }
+                        } else {
+                            // 评价没回来(超时/失败):退回固定满足,保证这轮「见面」不至于白见
+                            if (assistant.innerWorldEnabled) {
+                                runCatching { innerWorldRecorder.onRound(assistant.id.toString()) }
+                                    .onFailure { android.util.Log.w("ChatService", "innerWorld onRound failed", it) }
                             }
                         }
                     }
@@ -908,11 +923,9 @@ class ChatService(
             runCatching { worldRepository.incrementGranary(assistant.id.toString()) }
                 .onFailure { android.util.Log.w("ChatService", "incrementGranary failed", it) }
         }
-        // 内心世界:每轮真实聊天「见面」事件(时间结算 + 满足扣减一批驱力),fire-and-forget
-        if (!backgroundActivity && hiddenInput == null && assistant.innerWorldEnabled) {
-            runCatching { innerWorldRecorder.onRound(assistant.id.toString()) }
-                .onFailure { android.util.Log.w("ChatService", "innerWorld onRound failed", it) }
-        }
+        // 内心世界:「见面」满足挪到评价结果回来之后做(见下方 affect 块)——
+        // 满足多少要看这轮聊得实不实(评价的目标相关性),顺手把情绪也叠到驱力上。
+        // 评价失败时仍走 onRound 兜底,保证不会因为模型抽风就完全不解渴。
         // 用户称呼:优先助手下设置的用户昵称,空了才用代词(所有注入文案统一用它)
         val userAlias = resolveUserAlias(assistant)
         // 「我的世界」行为告知:用户上一轮之后在世界页做过的事(写碎碎念/留灯/园务/喂宠等),

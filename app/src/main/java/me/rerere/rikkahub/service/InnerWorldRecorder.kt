@@ -66,6 +66,36 @@ class InnerWorldRecorder(
         innerWorldDAO.getDrives(subject)
     }
 
+    /**
+     * 情绪 → 驱力(内容级修正)。评价器每轮算出的情绪事件接到驱力上,
+     * 让「聊了什么」真的推动那 11 股,而不只是时间流逝和聊天频次。
+     * 与 onDriveSignal(小模型事件标签)并行,互不覆盖:先结算,再叠加增量。
+     *
+     * @param depth 这轮聊得多实(0..1),给 applyRound 的满足量打折——敷衍的「哦」不该和深聊一样解渴。
+     */
+    suspend fun onAffectSignal(
+        subject: String,
+        emotions: List<Pair<String, Float>>,
+        depth: Float = 1f,
+    ) = withContext(Dispatchers.IO) {
+        runCatching {
+            val now = System.currentTimeMillis()
+            val rows = innerWorldDAO.getDrives(subject)
+            val current = if (rows.isEmpty()) {
+                ensureRows(subject, now).associate { it.key to it.value }
+            } else {
+                rows.associate { it.key to it.value }
+            }
+            val updatedAt = rows.minOfOrNull { it.updatedAt } ?: now
+            val vitals = vitalsDAO.getState(subject)
+            val settled = DriveEngine.settle(current, now, updatedAt, vitals?.valence ?: 0f, vitals?.updatedAt)
+            // 先按内容深度扣满足,再叠情绪修正
+            val satisfied = DriveEngine.applyRound(settled, vitals?.valence ?: 0f, depth)
+            val after = DriveEngine.applyDeltas(satisfied, DriveEngine.emotionDeltas(emotions))
+            writeBack(subject, settled, after, now)
+        }
+    }
+
     /** 每轮聊天(见面):先结算再按满足扣减,落回 */
     suspend fun onRound(subject: String) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
