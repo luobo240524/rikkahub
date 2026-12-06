@@ -54,7 +54,7 @@ import org.koin.androidx.compose.koinViewModel
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowLeft01
-import me.rerere.rikkahub.data.ai.tools.local.nextOccurrence
+import me.rerere.rikkahub.data.ai.tools.local.anniversaryStatusLabel
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.db.entity.AnniversaryEntity
 import me.rerere.rikkahub.ui.context.LocalNavController
@@ -205,18 +205,13 @@ private fun AnniversaryRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val next = nextOccurrence(entity)
     val dateLabel = buildString {
         append("${entity.month}月${entity.day}日")
         append(" · ")
         append(if (entity.repeatYearly) "每年" else "单次")
         if (!entity.repeatYearly && entity.targetYear != null) append(" · ${entity.targetYear}")
     }
-    val countLabel = when {
-        next != null && next.second == 0L -> "就是今天"
-        next != null -> "还有${next.second}天"
-        else -> "已过去"
-    }
+    val countLabel = anniversaryStatusLabel(entity)
     Row(
         modifier = Modifier
             .fillMaxWidth()
