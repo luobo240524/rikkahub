@@ -14,7 +14,7 @@ status: active
 - [2026-11-21] 本机无 python/py 且 node 不在 PATH:用 `ELECTRON_RUN_AS_NODE=1 "D:/zcode/ZCode.exe"`(node v24.21.0)做脚本/语法检查/静态服务器;2026-12-05 起系统 node 也可用(v26)
 - [2026-11-22] 本地编译链:AS 2026.2.2.9(jbr=JDK25)+SDK D:\AndroidSdk(local.properties)+用户级 gradle.properties `android.overridePathCheck=true`;命令 `JAVA_HOME="C:/Program Files/Android/Android Studio/jbr" ANDROID_HOME="D:/AndroidSdk" ./gradlew :app:compileDistKotlin -x :web:buildWebUi`(热缓存 ~8-10min)
 - [2026-11-27] 单测统一 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/gradlew-ascii.ps1 :app:testDebugUnitTest [--tests ...]`(subst 挂 ASCII 盘符绕过 JDK25 中文路径 @argfile 坑;需危险全权限);单跑 `:app:kspDistKotlin -x :web:buildWebUi` 约 1 分 20 秒,适合二分
-- [2026-12-05] 直跑 `./gradlew` 可能撞 `Cannot create directory 'S:\daemon\…'`(别的窗口 ascii 脚本留下的守护进程家目录);改用 ascii 脚本跑,或先 `gradlew --stop`
+- [2026-12-06] 直跑 `./gradlew` 或复用旧守护进程可能撞 `Cannot create directory 'S:\daemon\9.6.0'`(ascii 脚本退出后留下的守护进程家目录在已删除的临时盘符);症状=构建零进展、daemon 日志每分钟同一句。处置=taskkill java + 确认 subst 无映射 → 用 ascii 脚本(已默认 `--no-daemon`)重跑;构建输出落文件并每 1–2 分钟盯日志,禁止 `| tail`(缓冲到结束)
 - [2026-11-01] Context7 MCP 配在 ~/.zcode/cli/config.json 的 mcp.servers;HugeIcons 是 jitpack 依赖,新图标名只能用代码库已用集合验证
 - [2026-12-06] ZCode `::visualize` 的 HTML 必须放宿主输出根 `D:\zcode项目存储文件\.zcode\v2\visualizations`(env `ZCODE_GEN_UI_OUTPUT_ROOT`);放仓库 `.zcode` 会报「Gen UI file is outside the host output directory」;图片用 data URI 内嵌(本地路径与 Markdown 图片在客户端不显示)。
 - [2026-12-06] Edge headless `--window-size` 小于约 500 会被钳宽(412,860 → 实际约 484×768);手机预览用 `--window-size=800,1000` + 注入 `.phone{width:412px;height:860px}` 再 sharp 裁 824×1720。
@@ -27,7 +27,7 @@ status: active
 - [2026-11-14] gh 轮询用 `gh run view <id> --json status,conclusion`(run watch 会吞退出码/误报);失败日志 `gh run view --job <job_id> --log-failed -R luobo240524/rikkahub`
 - [2026-11-08] 断连兜底:后台重试 `git -c http.version=HTTP/1.1 ... push`(10s 步进);仍不通→`tools/push-via-api.py`(Git Data API 建 blob/tree/commit/ref + dispatch);**API 推前必须 compare 远端**,旧 base 拼 tree 会覆盖别人改动
 - [2026-11-23] 本地直装链:keystore 从 export-keystore.yml 导出落 `keystore/debug.keystore`(与 keystore.properties 一起 gitignored);手机=荣耀 100 Pro MAA-AN10(包名 me.rerere.rikkahub.debug),无线调试 adb pair+mDNS;降级拦截用 `adb install -r -d`
-- [2026-12-06] 交付台账(近期,历史见快照):r415 65,940,563 B sha256 `aa7321ec8ccfec65d18bce8297b7de39e20a35b402f1d61b25e1ebc52b56f613`(commit f71c1b3b,直连 2.0MB/s;仅关液态玻璃色散);r414 65,940,831 B sha256 `f9509bdca5313f6b936d7fc2a7812669075e7a0cdce392dac03cbe24a33036a2`(commit 0a6a154d,run#414 success,direct 456KB/s;交付中途 github.com 整域阻断约 20 分钟,api/objects 正常,git push 靠重试第 4 次通过);r413 66,139,531 B sha256 `5cb9e64d…`(direct 74KB/s);r412 64,659,791 B sha256 `8487d14d…`;r409 64,657,783 B sha256 `487e1f2f…`
+- [2026-12-06] 交付台账(近期,历史见快照):r416 66,092,079 B sha256 `91969a571863f64084834c52c53f32c55aec9c2b564fc8ca2ad68165af79e943`(commit 2f2d18d5,run#416 success;交付时 github.com 断续阻断,恢复后直连采样约 155KB/s);r415 65,940,563 B sha256 `aa7321ec8ccfec65d18bce8297b7de39e20a35b402f1d61b25e1ebc52b56f613`(commit f71c1b3b,直连 2.0MB/s;仅关液态玻璃色散);r414 65,940,831 B sha256 `f9509bdca5313f6b936d7fc2a7812669075e7a0cdce392dac03cbe24a33036a2`(commit 0a6a154d,run#414 success,direct 456KB/s;交付中途 github.com 整域阻断约 20 分钟,api/objects 正常,git push 靠重试第 4 次通过);r413 66,139,531 B sha256 `5cb9e64d…`(direct 74KB/s);r412 64,659,791 B sha256 `8487d14d…`;r409 64,657,783 B sha256 `487e1f2f…`
 
 ## 数据库与结构
 
