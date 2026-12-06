@@ -36,6 +36,18 @@ data class Appraisal(
     val selfInvolvement: Float = 0f,        // si 自我卷入 0..1
     val otherFocus: Float = 0.5f,           // of 事件主体/受影响者 0 我 .. 1 对方
 ) {
+    /**
+     * 这次情绪冲谁。由 `of`(事件主体:0=我 .. 1=对方)推:
+     * 事主要落在对方身上 → 冲着你;落在自己身上 → 冲着自己;居中 → 不标。
+     * 以前事件表的 target 写死 "user",于是「我做了一件蠢事」也被标成「冲着你」。
+     */
+    val targetOf: String
+        get() = when {
+            otherFocus >= 0.6f -> "user"
+            otherFocus <= 0.4f -> "self"
+            else -> ""
+        }
+
     /** 原始分落库用(审计:任何一次情绪变化都能倒查是哪几个维度导致的) */
     fun toJson(): String = buildString {
         append('{')

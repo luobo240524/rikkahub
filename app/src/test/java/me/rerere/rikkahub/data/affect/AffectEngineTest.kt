@@ -344,4 +344,13 @@ class AffectEngineTest {
         assertNull(Appraisal.parse("""{"nv":0.5,"pl":0.3}"""))
         assertNull(Appraisal.parse("这不是 JSON"))
     }
+
+    @Test
+    fun targetFollowsOtherFocus() {
+        // of 高 = 事在对方身上 → 冲着你;of 低 = 事在我身上 → 冲着自己;居中不标。
+        // 事件表里的 target 以前写死 "user",「我做了一件蠢事」也被标成冲着你,这里锁住。
+        assertEquals("user", Appraisal.parse("""{"gr":0.8,"of":0.9}""")!!.targetOf)
+        assertEquals("self", Appraisal.parse("""{"gr":0.8,"of":0.2}""")!!.targetOf)
+        assertEquals("", Appraisal.parse("""{"gr":0.8,"of":0.5}""")!!.targetOf)
+    }
 }

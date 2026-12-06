@@ -616,7 +616,8 @@ class ChatService(
                                     subject = assistant.id.toString(),
                                     appraisal = appraisal,
                                     source = "chat",
-                                    target = "user",
+                                    // 情绪冲谁:由评价的 of(事件主体)推,冲着你/冲着自己/不标
+                                    target = appraisal.targetOf,
                                     trigger = affectUserText.take(60),
                                 )
                                 behaviorPrompt = BehaviorGate.decide(result.state, result.emotions)
