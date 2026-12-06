@@ -623,6 +623,24 @@ class ChatService(
                                 behaviorPrompt = BehaviorGate.decide(result.state, result.emotions)
                                     .takeIf { it.inject }?.instruction
                                 previewDelayMs = AffectTiming.delayFor(result.emotions)
+                                // 情绪事件也进「潮汐」带(潮汐读 vital_pulses):写一条零影响标记行,
+                                // 页面上浮标仍带情绪词,而数值依旧只由 affect_* 提供——
+                                // 旧的自评 report 通道已删,不留这一条潮汐就只剩「收到了新消息」。
+                                result.emotions.firstOrNull()?.let { top ->
+                                    val targetText = when (appraisal.targetOf) {
+                                        "user" -> "冲着你"
+                                        "self" -> "冲着自己"
+                                        else -> ""
+                                    }
+                                    vitalsRecorder.pulse(
+                                        subject = assistant.id.toString(),
+                                        kind = "emotion",
+                                        valenceDelta = 0f,
+                                        arousalDelta = 0f,
+                                        label = top.category.label +
+                                            (if (targetText.isBlank()) "" else " · $targetText"),
+                                    )
+                                }
                             }
                         }
                     }

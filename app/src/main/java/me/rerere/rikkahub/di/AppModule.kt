@@ -106,6 +106,7 @@ val appModule = module {
     single {
         me.rerere.rikkahub.service.VitalsRecorder(
             vitalsDAO = get(),
+            affectDAO = get(), // 「此刻体感」注入优先读情感引擎,与门控同源
             appScope = get(),
         )
     }
@@ -164,7 +165,6 @@ val appModule = module {
         me.rerere.rikkahub.service.VitalsFallbackAnalyzer(
             settingsStore = get(),
             providerManager = get(),
-            vitalsRecorder = get(),
             innerWorldRecorder = get(),
             appScope = get(),
         )
