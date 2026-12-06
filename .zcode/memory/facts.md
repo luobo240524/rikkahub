@@ -16,6 +16,8 @@ status: active
 - [2026-11-27] 单测统一 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/gradlew-ascii.ps1 :app:testDebugUnitTest [--tests ...]`(subst 挂 ASCII 盘符绕过 JDK25 中文路径 @argfile 坑;需危险全权限);单跑 `:app:kspDistKotlin -x :web:buildWebUi` 约 1 分 20 秒,适合二分
 - [2026-12-05] 直跑 `./gradlew` 可能撞 `Cannot create directory 'S:\daemon\…'`(别的窗口 ascii 脚本留下的守护进程家目录);改用 ascii 脚本跑,或先 `gradlew --stop`
 - [2026-11-01] Context7 MCP 配在 ~/.zcode/cli/config.json 的 mcp.servers;HugeIcons 是 jitpack 依赖,新图标名只能用代码库已用集合验证
+- [2026-12-06] ZCode `::visualize` 的 HTML 必须放宿主输出根 `D:\zcode项目存储文件\.zcode\v2\visualizations`(env `ZCODE_GEN_UI_OUTPUT_ROOT`);放仓库 `.zcode` 会报「Gen UI file is outside the host output directory」;图片用 data URI 内嵌(本地路径与 Markdown 图片在客户端不显示)。
+- [2026-12-06] Edge headless `--window-size` 小于约 500 会被钳宽(412,860 → 实际约 484×768);手机预览用 `--window-size=800,1000` + 注入 `.phone{width:412px;height:860px}` 再 sharp 裁 824×1720。
 
 ## 发布与交付
 
@@ -53,3 +55,5 @@ status: active
 - [2026-12-05] 数值:2–6 天(48/60/72/72/84/96/120/144h);施肥 +150、同盆 6h 冷却、1 堆肥;堆肥初始 2、剪花/归土 +1;多年生剪后回 550 再开、最多 3 茬;送礼 ≤3 支
 - [2026-12-05] 结构:data/world/{WorldConstants,WorldPageModels,WorldRepository}+ui/pages/world/WorldJsBridge(失败原因码 not_empty/all_watered/not_thirsty/no_pest/cooldown/no_compost/not_blooming)+WorldTool(fertilize/harvest/tidy/give_flowers);页面 garden.html 用 64 张写实 webp(assets/flowers,8 种×8 格,1.6MB),生成管线 tools/gen_flower_art.mjs(写实水彩,/images/generations 真透明底)
 - [2026-12-05] 花语:向日葵「沉默的爱」/风铃草「远方来的祝福」/薄荷「愿与你再次相逢」/郁金香「爱的告白」/雏菊「深藏在心底的爱」/薰衣草「等待爱情」/玫瑰「我爱你」/多肉「坚韧的心」
+- [2026-12-06] **花图 2.0(r414)**:切图改整图连通域取整株(回收顶出格子的花头,bbox 中心在格内 80% + 格内像素≥最大 25%),生成 prompt 要求每格顶部留 10%;除郁金香外 7 种 bloom 原被切(薄荷 68/雏菊 36/薰衣草 21/风铃草 21/玫瑰 15/向日葵 12/多肉 7px);薄荷=轮伞小穗、多肉=细长花葶+小瓮形粉橙花已重画,头图保留旧版。
+- [2026-12-06] **花卡(r414)**:`world_flowers.gift_note`(v43 已有列,80 字上限)存祝福;user→TA 与 TA→user 都可带;TA `world_read` 快照新增「对方最近送你的花+卡片」;页面花瓶弹层用草书显示 TA 的祝福;押花册点已收集行飘出花卡(`#ovCard`)。

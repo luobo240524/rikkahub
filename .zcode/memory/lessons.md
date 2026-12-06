@@ -40,3 +40,6 @@ status: active
 - [2026-11-22] **git/gh API 细节**:gh api 拉大二进制用 `-H "Accept: application/vnd.github.raw"`(contents base64 对大文件为空);勿用空 GH_TOKEN 覆盖环境变量;REST 推 blob 大 base64 超 Windows 32KB 参数上限(--input 文件),更新 ref 必须 PATCH,孤儿 commit 是 -p parents= 传字符串所致
 - [2026-11-15] **用户发来的导出文件先验归属** — 头像/路径包名(.debug=X)一验便知;「官方版」settings.json 实为 X 备份
 - [2026-12-05] **纯函数测试的断言本身也会错** — stageOf(779) 是抽枝段末尾(门槛 780 进打苞),首轮 20 条就它挂;门槛断言把每段起止摆出来核对
+- [2026-12-06] **4×2 生成图切格硬裁会切平花头** — 模型会把植株/花穗顶出格子上边界,按格 extract 会在边界切平(薄荷 68px、雏菊 36px…);改为整图连通域取整株,并让生成 prompt 每格顶部留 10%,双保险。
+- [2026-12-06] **Edge headless 小窗口会被钳宽** — `--window-size=412,860` 实际视口约 484×768,截图右侧被裁/错位;手机预览用大窗口 + 注入 `.phone{width:412px;height:860px}` 再 sharp 裁。
+- [2026-12-06] **`::visualize` 只认 ZCODE_GEN_UI_OUTPUT_ROOT** — 放仓库 `.zcode/v2/visualizations` 会报「Gen UI file is outside the host output directory」;必须放 `D:\zcode项目存储文件\.zcode\v2\visualizations`。用户客户端不显示 Markdown 本地图片与 `nodeRepl.emitImage`;传图用 `::visualize` + data URI 内嵌 HTML。
