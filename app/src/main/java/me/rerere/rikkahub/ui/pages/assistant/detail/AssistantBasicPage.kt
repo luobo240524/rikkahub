@@ -20,6 +20,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -1107,48 +1108,105 @@ internal fun AssistantBasicContent(
                         Text(stringResource(R.string.assistant_page_quote_highlight_color))
                     },
                     content = {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val colorScheme = MaterialTheme.colorScheme
-                            val options: List<Triple<String, Int, androidx.compose.ui.graphics.Color>> = listOf(
-                                Triple("theme", R.string.quote_color_theme, colorScheme.tertiary),
-                                Triple("red", R.string.quote_color_red, Color(0xFFE57373)),
-                                Triple("yellow", R.string.quote_color_yellow, Color(0xFFFFB74D)),
-                                Triple("blue", R.string.quote_color_blue, Color(0xFF64B5F6)),
-                                Triple("green", R.string.quote_color_green, Color(0xFF81C784)),
-                            )
-                            options.forEach { (key, labelRes, color) ->
-                                val selected = assistant.quoteHighlightColor == key
+                        var showQuoteCustom by remember { mutableStateOf(false) }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val colorScheme = MaterialTheme.colorScheme
+                                val options: List<Triple<String, Int, androidx.compose.ui.graphics.Color>> = listOf(
+                                    Triple("theme", R.string.quote_color_theme, colorScheme.tertiary),
+                                    Triple("red", R.string.quote_color_red, Color(0xFFE57373)),
+                                    Triple("yellow", R.string.quote_color_yellow, Color(0xFFFFB74D)),
+                                    Triple("blue", R.string.quote_color_blue, Color(0xFF64B5F6)),
+                                    Triple("green", R.string.quote_color_green, Color(0xFF81C784)),
+                                )
+                                options.forEach { (key, labelRes, color) ->
+                                    val selected = assistant.quoteHighlightColor == key
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(color)
+                                            .border(
+                                                width = if (selected) 3.dp else 1.dp,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.outlineVariant
+                                                },
+                                                shape = CircleShape,
+                                            )
+                                            .clickable {
+                                                onUpdate(assistant.copy(quoteHighlightColor = key))
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = HugeIcons.Tick01,
+                                                contentDescription = stringResource(labelRes),
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                // 自定义取色:彩虹渐变块,点开下方滑杆(复用气泡边框取色器),存 #RRGGBB
+                                val customActive = assistant.quoteHighlightColor.startsWith("#")
+                                val customColor = if (customActive) {
+                                    runCatching {
+                                        Color(android.graphics.Color.parseColor(assistant.quoteHighlightColor.trim()))
+                                    }.getOrDefault(colorScheme.tertiary)
+                                } else {
+                                    colorScheme.tertiary
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(32.dp)
                                         .clip(CircleShape)
-                                        .background(color)
+                                        .background(
+                                            Brush.sweepGradient(
+                                                listOf(
+                                                    Color(0xFFE57373), Color(0xFFFFB74D), Color(0xFF81C784),
+                                                    Color(0xFF64B5F6), Color(0xFFB39DDB), Color(0xFFE57373),
+                                                )
+                                            )
+                                        )
                                         .border(
-                                            width = if (selected) 3.dp else 1.dp,
-                                            color = if (selected) {
+                                            width = if (customActive) 3.dp else 1.dp,
+                                            color = if (customActive) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.outlineVariant
                                             },
                                             shape = CircleShape,
                                         )
-                                        .clickable {
-                                            onUpdate(assistant.copy(quoteHighlightColor = key))
-                                        },
+                                        .clickable { showQuoteCustom = !showQuoteCustom },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (selected) {
+                                    if (customActive) {
                                         Icon(
                                             imageVector = HugeIcons.Tick01,
-                                            contentDescription = stringResource(labelRes),
+                                            contentDescription = stringResource(R.string.quote_color_custom),
                                             tint = Color.White,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
                                 }
+                            }
+                            if (showQuoteCustom) {
+                                BorderColorEditor(
+                                    color = customColor,
+                                    onColorChange = { c ->
+                                        onUpdate(
+                                            assistant.copy(
+                                                quoteHighlightColor = "#%06X".format(c.toArgb() and 0xFFFFFF)
+                                            )
+                                        )
+                                    },
+                                )
                             }
                         }
                     }

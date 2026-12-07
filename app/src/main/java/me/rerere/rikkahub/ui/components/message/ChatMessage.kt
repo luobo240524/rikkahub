@@ -1160,6 +1160,12 @@ private fun quoteDashColorFor(assistant: Assistant?): androidx.compose.ui.graphi
 @Composable
 private fun quoteColorValue(key: String): androidx.compose.ui.graphics.Color {
     val scheme = MaterialTheme.colorScheme
+    // 自定义取色:#RRGGBB(hex),解析失败回退主题第三色
+    if (key.startsWith("#")) {
+        return runCatching {
+            androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(key.trim()))
+        }.getOrNull() ?: scheme.tertiary
+    }
     return when (key) {
         "red" -> androidx.compose.ui.graphics.Color(0xFFE57373)
         "yellow" -> androidx.compose.ui.graphics.Color(0xFFFFB74D)

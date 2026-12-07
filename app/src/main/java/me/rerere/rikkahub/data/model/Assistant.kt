@@ -44,7 +44,7 @@ data class Assistant(
     val userNickname: String? = null,
     // 引号字体高亮：把回复中引号内的文字染色（按助手独立）
     val quoteHighlight: Boolean = false, // 严格跟随开关：默认关，开了才高亮（每助手独立）
-    val quoteHighlightColor: String = "theme", // theme=跟随主题 tertiary / primary / secondary
+    val quoteHighlightColor: String = "theme", // theme=跟随主题 tertiary / red / yellow / blue / green / primary / secondary / #RRGGBB=自定义取色
     val quoteDashUnderline: Boolean = false, // 引号内文字画虚线：与高亮独立开关，颜色共用 quoteHighlightColor
     val chatFontFamily: ChatFontFamily? = null, // 对话字体覆盖(null = 跟随全局设置)
     val chatCustomFontPath: String? = null, // 自定义字体文件相对路径(chatFontFamily=CUSTOM 时生效)

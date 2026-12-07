@@ -1334,6 +1334,7 @@
   <string name="quote_color_primary">主题色</string>
   <string name="quote_color_secondary">次色</string>
   <string name="quote_color_tertiary">第三色</string>
+  <string name="quote_color_custom">自定义</string>
   <string name="video">Video</string>
   <string name="web_search_disabled">Web search disabled</string>
   <string name="web_search_enabled">Web search enabled</string>
