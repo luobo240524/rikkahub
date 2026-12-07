@@ -319,6 +319,22 @@
   .alb.got { cursor: pointer; }
   .alb.got:active { background: rgba(217,164,65,.08); }
   .alb .go { flex: 0 0 auto; color: #C9B48A; font-size: 15px; line-height: 1; padding-right: 2px; }
+
+  /* ── 送花贺卡册:双方送花留档,TA 送的用原粉色,你送的换蓝色 ── */
+  .gift.fromme { background: rgba(231,238,249,.6); }
+  .gift.fromme .gt { color: #4A5A7E; }
+  .gift.gclick { cursor: pointer; }
+  .gift.gclick:active { transform: scale(.985); }
+
+  /* ── 贺卡卡面:点开贺卡册里的一束,贺卡飘出来 ── */
+  #ovGcard { z-index: 40; background: rgba(18,28,48,.5); }
+  .gcart { width: 116px; height: 145px; margin: 8px auto 0; display: flex; align-items: center;
+    justify-content: center; position: relative; z-index: 2; }
+  .gcnote { text-align: center; font-family: "Segoe Script", "Brush Script MT", cursive;
+    font-size: 14px; color: #5A4632; line-height: 1.75; letter-spacing: .5px; margin: 8px 2px 0;
+    position: relative; z-index: 2; }
+  .gcsign { text-align: center; font-size: 11px; color: #8194B4; letter-spacing: 1px; margin-top: 7px;
+    position: relative; z-index: 2; }
 </style>
 </head>
 <body>
@@ -393,6 +409,7 @@
         <div class="vbtns">
           <button class="vbtn" id="btnVase">花瓶</button>
           <button class="vbtn" id="btnAlbum">押花册</button>
+          <button class="vbtn" id="btnBook">贺卡册</button>
         </div>
       </div>
 
@@ -497,6 +514,30 @@
     </div>
   </div>
 
+  <!-- 送花贺卡册:双方送花+花卡的留档,新的在前 -->
+  <div class="overlay" id="ovBook">
+    <div class="sheet" style="top: 84px;">
+      <button class="sclose" id="bookClose">✕</button>
+      <div class="skw">送花贺卡册</div>
+      <div class="ssub">- bouquet keepsake -</div>
+      <div id="bookList"></div>
+    </div>
+  </div>
+
+  <!-- 贺卡卡面:点开贺卡册里的一束,贺卡飘出来 -->
+  <div class="overlay" id="ovGcard">
+    <div class="cardstage" id="gcardStage">
+      <div class="fcard" id="giftFace">
+        <button class="sclose" id="gcardClose">✕</button>
+        <div class="fclabel">❀ WITH LOVE</div>
+        <div class="gcart" id="gcardArt"></div>
+        <div class="gcnote" id="gcardNote"></div>
+        <div class="fcline"></div>
+        <div class="gcsign" id="gcardSign"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="bottomorn">· ✦ ·</div>
 </div>
 
@@ -569,6 +610,16 @@
       { sp: 'lav', count: 2, best: 2, first: '前天' },
       { sp: 'ros', count: 1, best: 2, first: '昨天' },
       { sp: 'suc', count: 0, best: 0, first: '' },
+    ],
+    gifts: [ // 送花贺卡册:双方送出的花按束分组,新的在前(与原生同构)
+      { time: '昨天 20:41', fromTa: true, note: '今天的花，想和你一起看', items: [
+        { id: 10, sp: 'lav', tier: 2, who: 'TA', me: false, time: '昨天 20:41' },
+        { id: 9, sp: 'lav', tier: 2, who: 'TA', me: false, time: '昨天 20:41' },
+        { id: 8, sp: 'dai', tier: 1, who: 'TA', me: false, time: '昨天 20:41' },
+      ] },
+      { time: '前天 21:10', fromTa: false, note: '第一束自己剪的花', items: [
+        { id: 7, sp: 'tul', tier: 3, who: '你', me: true, time: '前天 21:10' },
+      ] },
     ],
     fail: null,
   };
@@ -902,6 +953,7 @@
     document.getElementById('btnVase').textContent = '花瓶 ' + ST.vase.length;
     const got = ST.album.filter(function (a) { return a.count > 0; }).length;
     document.getElementById('btnAlbum').textContent = '押花册 ' + (ST.album.length ? got + '/' + ST.album.length : '');
+    document.getElementById('btnBook').textContent = '贺卡册' + (ST.gifts.length ? ' ' + ST.gifts.length : '');
   }
 
   /* ── 小园日记 ── */
@@ -956,6 +1008,8 @@
   const ovVase = document.getElementById('ovVase');
   const ovGift = document.getElementById('ovGift');
   const ovCard = document.getElementById('ovCard');
+  const ovBook = document.getElementById('ovBook');
+  const ovGcard = document.getElementById('ovGcard');
   const sflash = document.getElementById('sflash');
   let current = null; // 详情弹层当前那盆
   let flashTimer = null;
@@ -971,8 +1025,10 @@
     ovVase.classList.remove('show');
     ovGift.classList.remove('show');
     ovCard.classList.remove('show');
+    ovBook.classList.remove('show');
+    ovGcard.classList.remove('show');
   }
-  [ovDetail, ovSeed, ovVase].forEach(function (ov) {
+  [ovDetail, ovSeed, ovVase, ovBook].forEach(function (ov) {
     ov.addEventListener('click', function (ev) { if (ev.target === ov) closeAll(); });
   });
   // 花卡点卡片外面收起,回到下面的押花册
@@ -980,11 +1036,16 @@
   document.getElementById('cardStage').addEventListener('click', function (ev) {
     if (ev.target === this) ovCard.classList.remove('show');
   });
+  document.getElementById('gcardStage').addEventListener('click', function (ev) {
+    if (ev.target === this) ovGcard.classList.remove('show');
+  });
   document.getElementById('detailClose').onclick = closeAll;
   document.getElementById('seedClose').onclick = closeAll;
   document.getElementById('vaseClose').onclick = closeAll;
+  document.getElementById('bookClose').onclick = closeAll;
   document.getElementById('giftClose').onclick = function () { ovGift.classList.remove('show'); };
   document.getElementById('cardClose').onclick = function () { ovCard.classList.remove('show'); };
+  document.getElementById('gcardClose').onclick = function () { ovGcard.classList.remove('show'); };
 
   /* 操作后:拉最新状态 → 重渲 → 失败原因给提示 */
   function afterOp(json, okMsg) {
@@ -1278,6 +1339,41 @@
   document.getElementById('btnVase').onclick = openVase;
   document.getElementById('btnAlbum').onclick = openVase;
 
+  /* ── 送花贺卡册:双方送花+花卡留档,新的在前;点一束,贺卡卡面飘出来 ── */
+  function renderBook() {
+    document.getElementById('bookList').innerHTML = ST.gifts.length ? ST.gifts.map(function (g, i) {
+      const label = g.fromTa ? TA_NAME + ' 送你的花' : USER_ALIAS + ' 送给' + TA_NAME + '的花';
+      return '<div class="gift gclick' + (g.fromTa ? '' : ' fromme') + '" data-i="' + i + '">' +
+        '<div class="vasewrap" style="width:52px;height:58px;">' + vaseSvg(g.items) + '</div>' +
+        '<div><div class="gt">' + label + '</div>' +
+        '<div class="gd">' + bouquetText(g.items) + ' · ' + g.time + '</div>' +
+        (g.note ? '<div class="giftnote">「' + g.note + '」</div>' : '') +
+        '<small style="display:block;font-size:9.5px;color:#C9B48A;margin-top:3px;letter-spacing:1px;">点开这张贺卡 ›</small>' +
+        '</div></div>';
+    }).join('') : '<div class="lempty" style="margin-top:14px;">还没有送过花<br>剪下的花扎成束,附一张花卡送出去<br>这里就会留住每一次的心意</div>';
+    document.querySelectorAll('#bookList .gift.gclick').forEach(function (el) {
+      el.onclick = function () { openGiftFace(Number(el.dataset.i)); };
+    });
+  }
+  function openGiftFace(i) {
+    const g = ST.gifts[i];
+    if (!g) return;
+    document.getElementById('gcardArt').innerHTML = vaseSvg(g.items);
+    document.getElementById('gcardNote').textContent = g.note || '这一束没有附卡片';
+    // 落款:日期 + 姓名(谁送的就落谁的名)
+    document.getElementById('gcardSign').textContent = '—— ' + g.time + ' · ' + (g.fromTa ? TA_NAME : USER_ALIAS);
+    const card = document.getElementById('giftFace');
+    card.style.animation = 'none';
+    void card.offsetWidth; // 重新触发飘出动画
+    card.style.animation = '';
+    ovGcard.classList.add('show');
+  }
+  function openBook() {
+    renderBook();
+    ovBook.classList.add('show');
+  }
+  document.getElementById('btnBook').onclick = openBook;
+
   /* ── 园务动作(顶栏) ── */
   document.getElementById('actWater').onclick = function () {
     const live = ST.plants.filter(function (p) { return p.stage >= 0 && p.stage !== 6 && p.thirsty; });
@@ -1339,6 +1435,7 @@
     if (st.vase) ST.vase = st.vase;
     ST.taBouquet = st.taBouquet || null;
     if (st.album) ST.album = st.album;
+    if (st.gifts) ST.gifts = st.gifts;
     ST.fail = st.fail || null;
   }
   /* 拉整页状态。桥没回话/回的是 {"error"} 时进「没回应」态:只留提示卡,不画任何花 */
@@ -1359,7 +1456,7 @@
   // 实机:先清掉演示数据(桥没回话时绝不画假花),直接拉真实状态(先画演示数据再刷会闪);浏览器:壁纸默认第一张 + 演示数据
   if (window.AndroidWorld) {
     ST.plants = [0, 1, 2, 3].map(emptyPot);
-    ST.logs = []; ST.vase = []; ST.album = []; ST.taBouquet = null;
+    ST.logs = []; ST.vase = []; ST.album = []; ST.gifts = []; ST.taBouquet = null;
     pullGarden();
   } else {
     applyWall(WALLS[0]);
@@ -1378,6 +1475,7 @@
       openGiftCard();
     }
     if (h === 'card') { openVase(); openCard('tul'); }
+    if (h === 'book') openBook();
   }
 </script>
 <script>

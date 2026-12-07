@@ -172,6 +172,10 @@ data class PageBouquet(val time: String, val items: List<PageFlower>, val note: 
 @Serializable
 data class PageAlbum(val sp: String, val count: Int, val best: Int, val first: String)
 
+/** 送花贺卡册的一束:同一次送出的几支共用时间戳;fromTa=TA送给你,否则=你送给TA;note=随花的花卡祝福 */
+@Serializable
+data class PageGiftRecord(val items: List<PageFlower>, val note: String? = null, val time: String, val fromTa: Boolean)
+
 @Serializable
 data class GardenState(
     val plants: List<PagePlant>,
@@ -180,6 +184,7 @@ data class GardenState(
     val vase: List<PageFlower> = emptyList(), // 花瓶里还没送出的
     val taBouquet: PageBouquet? = null, // TA 最近送的一束(收起态也常驻展示)
     val album: List<PageAlbum> = emptyList(),
+    val gifts: List<PageGiftRecord> = emptyList(), // 送花贺卡册:双方送出的花按束分组,新的在前
     val fail: String? = null, // 刚才动作的失败原因(not_found/cooldown/no_compost/not_blooming...);成功 null
     val name: String = "",
     val userAlias: String = "",
@@ -356,6 +361,30 @@ fun toGardenExtras(
     }
     return Triple(vase, bouquet, album)
 }
+
+/**
+ * 送花贺卡册:送出去的花(giftedTo 非空)按束分组——同一束共用 gifted_at,gift_note 随束。
+ * fromTa=TA 送给你(gifted_to='user'),否则=你送给 TA(gifted_to='assistant');新的在前。
+ */
+fun toGiftRecords(
+    flowers: List<WorldFlowerEntity>,
+    assistantName: String,
+    userAlias: String,
+): List<PageGiftRecord> =
+    flowers.asSequence()
+        .filter { it.giftedTo != null }
+        .groupBy { it.giftedTo.orEmpty() to (it.giftedAt ?: it.createdAt) }
+        .entries
+        .sortedByDescending { it.key.second }
+        .map { (key, bunch) ->
+            PageGiftRecord(
+                items = bunch.map { toPageFlower(it, assistantName, userAlias) },
+                note = bunch.firstNotNullOfOrNull { it.giftNote?.takeIf { s -> s.isNotBlank() } },
+                time = worldTime(key.second),
+                fromTa = key.first == "user",
+            )
+        }
+        .toList()
 
 /** 花园动作 → 页面日记署名:你 / TA / 花园(开花、凋谢这类不是谁做的) */
 fun toPageLogs(list: List<GardenLogEntity>): List<PageLog> = list.map {

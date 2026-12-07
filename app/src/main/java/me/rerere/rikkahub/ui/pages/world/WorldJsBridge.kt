@@ -34,6 +34,7 @@ import me.rerere.rikkahub.data.world.toPagePet
 import me.rerere.rikkahub.data.world.toPageThought
 import me.rerere.rikkahub.data.world.toPageLights
 import me.rerere.rikkahub.data.world.toGardenExtras
+import me.rerere.rikkahub.data.world.toGiftRecords
 import me.rerere.rikkahub.utils.JsonInstant
 
 /**
@@ -155,9 +156,8 @@ class WorldJsBridge(
                 toPageLights(repository.observeLights(assistantId).first(), assistantName, userAlias)
             )
             "garden" -> {
-                val (vase, bouquet, album) = toGardenExtras(
-                    repository.getFlowersSnapshot(assistantId), assistantName, userAlias,
-                )
+                val flowers = repository.getFlowersSnapshot(assistantId)
+                val (vase, bouquet, album) = toGardenExtras(flowers, assistantName, userAlias)
                 GardenState(
                     plants = toPagePlants(repository.fetchPlantsWithDecay(assistantId)),
                     logs = toPageLogs(repository.observeGardenLog(assistantId).first()),
@@ -165,6 +165,7 @@ class WorldJsBridge(
                     vase = vase,
                     taBouquet = bouquet,
                     album = album,
+                    gifts = toGiftRecords(flowers, assistantName, userAlias),
                     fail = fail,
                     name = assistantName,
                     userAlias = userAlias,
