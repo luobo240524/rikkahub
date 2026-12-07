@@ -76,7 +76,9 @@ private fun DrawScope.drawQuoteDashes(
 
     val strokeWidth = 1.dp.toPx()
     val pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.4.dp.toPx()))
-    val baselineOffset = 1.6.dp.toPx()
+    // 虚线挂在基线下方 4dp(此前 1.6dp 贴着字底);同时不超过本行下沿,防间距紧的字体穿到下一行
+    val dashGapBelowBaseline = 4.dp.toPx()
+    val minGapFromLineBottom = 0.5.dp.toPx()
 
     ranges.forEach { range ->
         val start = range.first.coerceIn(0, textLength - 1)
@@ -89,9 +91,13 @@ private fun DrawScope.drawQuoteDashes(
             val segStart = maxOf(start, lineStart)
             val segEnd = minOf(endExclusive, lineEnd)
             if (segEnd <= segStart) continue
-            val x1 = layout.getHorizontalPosition(segStart, usePrimaryDirection = true)
-            val x2 = layout.getHorizontalPosition(segEnd, usePrimaryDirection = true)
-            val y = layout.getLineBaseline(line) + baselineOffset
+            // 用字形包围盒取 x 范围:精确贴住本行引号内的字符。
+            // 此前用 getHorizontalPosition(segEnd),行尾是换行/空白时会把它们的宽度算进去,虚线溢出到引号文字之外
+            val x1 = runCatching { layout.getBoundingBox(segStart).left }.getOrNull() ?: continue
+            val x2 = runCatching { layout.getBoundingBox(segEnd - 1).right }.getOrNull() ?: continue
+            if (x2 <= x1) continue
+            val y = (layout.getLineBaseline(line) + dashGapBelowBaseline)
+                .coerceAtMost(layout.getLineBottom(line) - minGapFromLineBottom)
             drawLine(
                 color = color,
                 start = Offset(x1, y),
