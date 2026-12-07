@@ -25,3 +25,7 @@ __pycache__/
 docs/references/pet-dragon-ref.jpg
 # agent 协作频道（消息库/PID/日志，不入库）
 .zcode/coord/
+# 本机出包/测速的临时输出（保留脚本，日志不入库）
+push.log
+watch.log
+tools/sim_out.txt
