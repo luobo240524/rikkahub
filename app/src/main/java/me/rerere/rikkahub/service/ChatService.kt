@@ -1040,6 +1040,9 @@ class ChatService(
                     readStatusPrompt,
                     // r394b: 一起听注入含当前歌词行(播放中每秒都变),听歌期间同样打穿缓存
                     musicStatusPrompt,
+                    // r424: 时间感知——「现在几点」放块的最后一行,紧挨结尾的用户消息(注意力最强);
+                    // 本块本就每轮变化,不额外破坏前缀缓存;此行也让唤醒/后台轮拿到时钟
+                    nowTimeLine().takeIf { it.isNotBlank() },
                 ).joinToString("\n\n").takeIf { it.isNotBlank() }?.let {
                     UIMessage.system(it).copy(isSynthetic = true)
                 }
@@ -1860,14 +1863,36 @@ class ChatService(
                 }.getOrNull()
             }.orEmpty()
         }
-        val prompt = if (resolvedNote.isNotBlank()) {
+        val base = if (resolvedNote.isNotBlank()) {
             "$WAKE_TRIGGER_PROMPT\n\n本次唤醒对应的事项：$resolvedNote（这是你当初安排唤醒时写下的 note，按它执行）"
         } else {
             WAKE_TRIGGER_PROMPT
         }
+        // r424: 唤醒轮补一行当前时间——TA 要知道「现在几点」才能判断此刻该不该开口,
+        // 也才能核对循环任务(每天几点那次)离下一次还有多久;此前唤醒提示词里没有任何时间来源
+        val prompt = nowTimeLine().takeIf { it.isNotBlank() }?.let { "$base\n\n$it" } ?: base
         // 唤醒触发改为系统角色注入：提示应由系统发给模型，而不是以用户身份发出
         return UIMessage.system(prompt = prompt).copy(isSynthetic = true)
     }
+
+    /**
+     * r424: 时间感知注入——模型在普通聊天里没有任何「现在几点」的可靠来源
+     * (messageTemplate 默认「{{ message }}」不带时间,唤醒/系统提示词也不含时间),
+     * 用户反馈「模型不知道我发消息的时间」、绝对时间点的唤醒安排也排不准。
+     * 统一用这一行注入本地当前时间:
+     * - 普通聊天:拼进尾部状态块的最后一行,紧挨结尾的用户消息(注意力最强的位置),
+     *   且该块本就每轮变化,不额外破坏 DeepSeek 前缀缓存;
+     * - 唤醒触发轮:拼进 WAKE_TRIGGER_PROMPT 尾部。
+     */
+    private fun nowTimeLine(): String = runCatching {
+        val now = java.time.ZonedDateTime.now()
+        val d = now.toLocalDate()
+        val weekday = d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.CHINESE)
+        val hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(now)
+        "【现在】本地时间：${d.year}年${d.monthValue}月${d.dayOfMonth}日 $weekday $hm。" +
+            "以此为准理解「现在/今天/刚才/今晚/明天」等时间词；" +
+            "对话中每条消息旁若标注了时间，那是该消息的发送时间，最后一条用户消息的发送时间就是「现在」。"
+    }.getOrNull() ?: ""
 
     // ---- 社交通知：用户在发现页的新动态，后台提醒助手 ----
 
