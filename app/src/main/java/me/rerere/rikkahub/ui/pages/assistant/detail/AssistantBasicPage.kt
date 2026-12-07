@@ -1110,11 +1110,20 @@ internal fun AssistantBasicContent(
                     content = {
                         var showQuoteCustom by remember { mutableStateOf(false) }
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            val colorScheme = MaterialTheme.colorScheme
+                            // 自定义取色状态(声明在 Row 外:下方滑杆区也引用)
+                            val customActive = assistant.quoteHighlightColor.startsWith("#")
+                            val customColor = if (customActive) {
+                                runCatching {
+                                    Color(android.graphics.Color.parseColor(assistant.quoteHighlightColor.trim()))
+                                }.getOrDefault(colorScheme.tertiary)
+                            } else {
+                                colorScheme.tertiary
+                            }
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val colorScheme = MaterialTheme.colorScheme
                                 val options: List<Triple<String, Int, androidx.compose.ui.graphics.Color>> = listOf(
                                     Triple("theme", R.string.quote_color_theme, colorScheme.tertiary),
                                     Triple("red", R.string.quote_color_red, Color(0xFFE57373)),
@@ -1154,14 +1163,6 @@ internal fun AssistantBasicContent(
                                     }
                                 }
                                 // 自定义取色:彩虹渐变块,点开下方滑杆(复用气泡边框取色器),存 #RRGGBB
-                                val customActive = assistant.quoteHighlightColor.startsWith("#")
-                                val customColor = if (customActive) {
-                                    runCatching {
-                                        Color(android.graphics.Color.parseColor(assistant.quoteHighlightColor.trim()))
-                                    }.getOrDefault(colorScheme.tertiary)
-                                } else {
-                                    colorScheme.tertiary
-                                }
                                 Box(
                                     modifier = Modifier
                                         .size(32.dp)
