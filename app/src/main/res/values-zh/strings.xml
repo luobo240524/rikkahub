@@ -196,7 +196,7 @@
     <string name="discovery_title">发现</string>
     <string name="discovery_entry_moments">朋友圈</string>
     <string name="discovery_entry_moments_desc">记录和分享日常，你和助手都在这里发帖</string>
-    <string name="discovery_entry_mood">每日心情打卡</string>
+    <string name="discovery_entry_mood">心情打卡</string>
     <string name="discovery_entry_mood_desc">每天记录一次心情，助手也会参与</string>
     <string name="discovery_more_hint">后续新功能都会出现在这里</string>
     <string name="moments_title">朋友圈</string>
@@ -206,7 +206,7 @@
     <string name="moments_author_user">我</string>
     <string name="moments_author_assistant">小助手</string>
     <string name="moments_delete">删除</string>
-    <string name="mood_title">每日心情打卡</string>
+    <string name="mood_title">心情打卡</string>
     <string name="mood_today">今天的打卡</string>
     <string name="mood_checked">今天已打卡，可再次打卡覆盖</string>
     <string name="mood_phrase_hint">一句话记录今天</string>
@@ -262,6 +262,8 @@
     <string name="sticker_panel_cancel">取消</string>
     <string name="sticker_panel_desc_required">请先填写表情包含义描述</string>
     <string name="sticker_panel_paste_hint">每行一条：图片直链 含义描述（可批量粘贴，释义前后均可）</string>
+    <string name="sticker_panel_paste_button">每行一条</string>
+    <string name="sticker_panel_paste_collapse">收起</string>
     <string name="sticker_panel_removed">贴纸已删除</string>
     <string name="sticker_panel_import_gallery">相册导入</string>
     <string name="sticker_panel_button">表情包</string>
@@ -269,8 +271,8 @@
     <string name="assistant_page_wake_daily_limit_desc">超过次数后当天不再自动唤醒，0 表示不限制</string>
     <string name="assistant_page_show_header_info">显示模型名称与用户头像</string>
     <string name="assistant_page_show_header_info_desc">全局显示开关（模型名称/图标、用户名称/头像）的每助手独立开关，两者都开启时才显示</string>
-    <string name="assistant_page_show_footer_model_info">消息下方显示模型与供应商</string>
-    <string name="assistant_page_show_footer_model_info_desc">在助手消息下方显示本次调用的模型名称与所属供应商</string>
+    <string name="assistant_page_show_footer_model_info">消息下方默认展开用量统计</string>
+    <string name="assistant_page_show_footer_model_info_desc">关:只显示一行极简摘要(模型·上下文·缓存%),点一下展开完整明细;开:默认展开完整明细</string>
     <string name="assistant_page_bubble_width_title">自定义气泡宽度</string>
     <string name="assistant_page_bubble_width_desc">关闭时使用默认宽度（长文本铺满），开启后用下方滑块调整</string>
     <string name="assistant_page_bubble_width_value">气泡宽度：%1$d dp</string>

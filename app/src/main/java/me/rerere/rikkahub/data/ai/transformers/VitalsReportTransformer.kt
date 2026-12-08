@@ -56,8 +56,8 @@ object VitalsReportTransformer : OutputMessageTransformer, KoinComponent {
         ctx: TransformerContext,
         messages: List<UIMessage>,
     ): List<UIMessage> {
-        // 自主活动轮/静默后台轮:输出被抑制,不能拿这轮去改驱力或产心声
-        if (ctx.silentRound) return messages
+        // 自主活动轮/静默后台轮:输出被抑制,不能拿这轮去改驱力或产心声;长文模式整组收纳
+        if (ctx.silentRound || ctx.assistant.isLongFormMode) return messages
         // 快速小模型每轮都跑:心声/念头每轮都产(评价器只管数值,不管 TA 此刻在想什么)
         if (ctx.assistant.innerWorldEnabled) {
             runCatching {

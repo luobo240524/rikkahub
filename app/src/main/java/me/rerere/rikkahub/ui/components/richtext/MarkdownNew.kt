@@ -196,7 +196,7 @@ private fun HtmlBodyNode(node: Node, onClickCitation: (String) -> Unit) {
             if (text.isNotEmpty()) {
                 // 引号高亮：含 HTML 的消息走此分支，此前漏接高亮（用户消息生效、助手消息不生效的根因）
                 val color = me.rerere.rikkahub.ui.components.richtext.LocalQuoteHighlightColor.current
-                Text(text = me.rerere.rikkahub.utils.highlightQuotes(
+                QuoteText(text = me.rerere.rikkahub.utils.highlightQuotes(
                     androidx.compose.ui.text.AnnotatedString(text), color
                 ))
             }
@@ -468,7 +468,7 @@ private fun HtmlParagraphContent(
         me.rerere.rikkahub.utils.highlightQuotes(text, quoteColor) to contents
     }
 
-    Text(
+    QuoteText(
         text = annotatedString,
         inlineContent = inlineContents,
         softWrap = true,
@@ -827,7 +827,7 @@ private fun HtmlInlineGroup(nodes: List<Node>, onClickCitation: (String) -> Unit
     }
 
     if (annotatedString.isNotEmpty()) {
-        Text(text = annotatedString, inlineContent = inlineContents)
+        QuoteText(text = annotatedString, inlineContent = inlineContents)
     }
 }
 
@@ -902,7 +902,7 @@ private fun HtmlInlineAsComposable(node: Node, onClickCitation: (String) -> Unit
                         }
                         me.rerere.rikkahub.utils.highlightQuotes(text, quoteColor) to contents
                     }
-                    Text(text = annotated, inlineContent = inlineContents)
+                    QuoteText(text = annotated, inlineContent = inlineContents)
                 }
             }
         }

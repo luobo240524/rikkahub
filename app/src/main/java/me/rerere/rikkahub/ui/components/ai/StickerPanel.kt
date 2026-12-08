@@ -3,7 +3,9 @@ package me.rerere.rikkahub.ui.components.ai
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -25,19 +31,26 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.dokar.sonner.ToastType
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Star
@@ -47,6 +60,13 @@ import me.rerere.rikkahub.data.stickers.StickerStore
 import me.rerere.rikkahub.ui.context.LocalToaster
 
 private val PASTE_URL_TOKEN = Regex("""https?://\S+""")
+
+/** 拖动排序:找指针落点所在的网格项下标(网格里只有贴纸项,visibleItemsInfo.index=全列表下标) */
+private fun hitGridIndex(state: LazyGridState, pos: Offset): Int? =
+    state.layoutInfo.visibleItemsInfo.firstOrNull {
+        pos.x >= it.offset.x && pos.x < it.offset.x + it.size.width &&
+            pos.y >= it.offset.y && pos.y < it.offset.y + it.size.height
+    }?.index
 
 /**
  * 解析批量粘贴文本：每行抓取 http 开头 token 作为直链，
@@ -81,6 +101,8 @@ fun StickerPanel(
     val context = LocalContext.current
     val toaster = LocalToaster.current
     var pasteText by remember { mutableStateOf("") }
+    // 批量粘贴输入框默认收起，点按钮展开（r428）
+    var pasteExpanded by remember { mutableStateOf(false) }
     // 相册选图后待确认的图片，弹出含义描述编辑框
     var pendingUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var pendingDesc by remember { mutableStateOf("") }
@@ -94,6 +116,36 @@ fun StickerPanel(
     // 批量管理模式
     var selectionMode by remember { mutableStateOf(false) }
     val selectedIds = remember { mutableStateOf(setOf<String>()) }
+
+    // ── 拖动排序(r426):排序模式下长按贴纸拖到目标格,松手落位;顺序=助手可见顺序(s1..sN) ──
+    var sortingMode by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+    val dragScope = rememberCoroutineScope()
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var targetIdx by remember { mutableStateOf(-1) }
+    var lastDragPos by remember { mutableStateOf(Offset.Zero) }
+    var dragActive by remember { mutableStateOf(false) }
+
+    // 拖住不动贴在上下边缘时持续自动滚动(滚动后重新计算指针下的目标格)
+    LaunchedEffect(dragActive) {
+        if (!dragActive) return@LaunchedEffect
+        while (true) {
+            val viewportH = gridState.layoutInfo.viewportSize.height.toFloat()
+            val edge = 56f
+            val delta = when {
+                lastDragPos.y < edge -> -72f
+                lastDragPos.y > viewportH - edge -> 72f
+                else -> 0f
+            }
+            if (delta != 0f) {
+                gridState.dispatchRawDelta(delta)
+                hitGridIndex(gridState, lastDragPos)?.let { hit ->
+                    if (dragId != null && hit != -1) targetIdx = hit
+                }
+            }
+            delay(16)
+        }
+    }
 
     val pickMedia = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -345,87 +397,197 @@ fun StickerPanel(
             modifier = Modifier.padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            OutlinedTextField(
-                value = pasteText,
-                onValueChange = { pasteText = it },
-                placeholder = {
-                    Text(
-                        stringResource(R.string.sticker_panel_paste_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                },
-                textStyle = MaterialTheme.typography.labelMedium,
-                minLines = 2,
-                maxLines = 4,
+            // r428：批量粘贴/相册导入/拖动排序三个按钮同一行；粘贴框点开才展开
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
-            TextButton(
-                enabled = pasteText.isNotBlank(),
-                onClick = {
-                    val entries = parseStickerPasteLines(pasteText)
-                    pasteText = ""
-                    if (entries.isEmpty()) {
-                        toaster.show(
-                            message = context.getString(R.string.sticker_panel_no_url_found),
-                            type = ToastType.Error,
-                        )
-                    } else {
-                        onImportUrls(entries)
-                    }
-                },
-                modifier = Modifier.align(Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.sticker_panel_add))
+                TextButton(
+                    onClick = { pasteExpanded = !pasteExpanded },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.Add01,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = stringResource(
+                            if (pasteExpanded) R.string.sticker_panel_paste_collapse
+                            else R.string.sticker_panel_paste_button
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        pickMedia.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.Add01,
+                        contentDescription = stringResource(R.string.sticker_panel_import_gallery),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = stringResource(R.string.sticker_panel_import_gallery),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                // 拖动排序模式开关(r426)，提示改为 toast，不再占一行
+                TextButton(
+                    onClick = {
+                        sortingMode = !sortingMode
+                        dragId = null
+                        targetIdx = -1
+                        dragActive = false
+                        if (sortingMode) {
+                            toaster.show(
+                                message = context.getString(R.string.sticker_panel_sort_hint),
+                                type = ToastType.Info,
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (sortingMode) R.string.sticker_panel_sort_mode_on
+                            else R.string.sticker_panel_sort_mode
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (sortingMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
-            TextButton(
-                onClick = {
-                    pickMedia.launch(
-                        PickVisualMediaRequest(
-                            ActivityResultContracts.PickVisualMedia.ImageOnly
+            if (pasteExpanded) {
+                OutlinedTextField(
+                    value = pasteText,
+                    onValueChange = { pasteText = it },
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.sticker_panel_paste_hint),
+                            style = MaterialTheme.typography.labelSmall,
                         )
-                    )
-                },
-            ) {
-                Icon(
-                    imageVector = HugeIcons.Add01,
-                    contentDescription = stringResource(R.string.sticker_panel_import_gallery),
-                    modifier = Modifier.size(18.dp),
+                    },
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                Text(stringResource(R.string.sticker_panel_import_gallery))
+                TextButton(
+                    enabled = pasteText.isNotBlank(),
+                    onClick = {
+                        val entries = parseStickerPasteLines(pasteText)
+                        pasteText = ""
+                        if (entries.isEmpty()) {
+                            toaster.show(
+                                message = context.getString(R.string.sticker_panel_no_url_found),
+                                type = ToastType.Error,
+                            )
+                        } else {
+                            pasteExpanded = false
+                            onImportUrls(entries)
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text(stringResource(R.string.sticker_panel_add))
+                }
             }
 
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Fixed(5),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp),
+                    .height(200.dp)
+                    .then(
+                        if (sortingMode) Modifier.pointerInput(sortingMode) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { pos ->
+                                    val hit = hitGridIndex(gridState, pos)
+                                    dragId = hit?.let { idx ->
+                                        (gridState.layoutInfo.visibleItemsInfo
+                                            .firstOrNull { it.index == idx })?.key as? String
+                                    }
+                                    targetIdx = hit ?: -1
+                                    lastDragPos = pos
+                                    dragActive = dragId != null
+                                },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    val pos = change.position
+                                    lastDragPos = pos
+                                    val hit = hitGridIndex(gridState, pos)
+                                    if (hit != null && hit >= 0) targetIdx = hit
+                                },
+                                onDragEnd = {
+                                    val id = dragId
+                                    if (id != null && targetIdx >= 0) {
+                                        dragScope.launch { store.moveTo(id, targetIdx) }
+                                    }
+                                    dragId = null
+                                    targetIdx = -1
+                                    dragActive = false
+                                },
+                                onDragCancel = {
+                                    dragId = null
+                                    targetIdx = -1
+                                    dragActive = false
+                                },
+                            )
+                        } else Modifier
+                    ),
             ) {
-                items(stickers, key = { it.id }) { sticker ->
+                itemsIndexed(stickers, key = { _, item -> item.id }) { index, sticker ->
                     val isSelected = sticker.id in selectedIds.value
+                    val isDragging = dragId == sticker.id
+                    val isTarget = sortingMode && dragId != null && dragId != sticker.id && targetIdx == index
                     Box(
                         modifier = Modifier
+                            .animateItem()
                             .size(64.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .combinedClickable(
-                                onClick = {
-                                    if (selectionMode) {
-                                        // 批量模式：点击切换选中
-                                        selectedIds.value = if (sticker.id in selectedIds.value) {
-                                            selectedIds.value - sticker.id
-                                        } else {
-                                            selectedIds.value + sticker.id
-                                        }
-                                    } else {
-                                        store.incrementUse(sticker.id)
-                                        onPick(sticker)
-                                    }
-                                },
-                                onLongClick = {
-                                    menuTarget = sticker
-                                },
+                            .then(
+                                if (isTarget) Modifier.border(
+                                    width = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shape = RoundedCornerShape(8.dp),
+                                ) else Modifier
+                            )
+                            .graphicsLayer { alpha = if (isDragging) 0.4f else 1f }
+                            .then(
+                                if (!sortingMode) Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (selectionMode) {
+                                                // 批量模式：点击切换选中
+                                                selectedIds.value = if (sticker.id in selectedIds.value) {
+                                                    selectedIds.value - sticker.id
+                                                } else {
+                                                    selectedIds.value + sticker.id
+                                                }
+                                            } else {
+                                                store.incrementUse(sticker.id)
+                                                onPick(sticker)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            menuTarget = sticker
+                                        },
+                                    )
+                                else Modifier
                             ),
                         contentAlignment = Alignment.Center,
                     ) {

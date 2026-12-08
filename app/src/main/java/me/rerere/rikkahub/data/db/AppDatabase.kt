@@ -28,6 +28,7 @@ import me.rerere.rikkahub.data.db.dao.WorldLetterDAO
 import me.rerere.rikkahub.data.db.dao.WorldPetDAO
 import me.rerere.rikkahub.data.db.dao.WorldPetEventDAO
 import me.rerere.rikkahub.data.db.dao.WorldPlantDAO
+import me.rerere.rikkahub.data.db.dao.WorldFlowerDAO
 import me.rerere.rikkahub.data.db.dao.WorldStateDAO
 import me.rerere.rikkahub.data.db.dao.WorldThoughtDAO
 import me.rerere.rikkahub.data.db.dao.GardenLogDAO
@@ -57,6 +58,7 @@ import me.rerere.rikkahub.data.db.entity.WorldLetterEntity
 import me.rerere.rikkahub.data.db.entity.WorldPetEntity
 import me.rerere.rikkahub.data.db.entity.WorldPetEventEntity
 import me.rerere.rikkahub.data.db.entity.WorldPlantEntity
+import me.rerere.rikkahub.data.db.entity.WorldFlowerEntity
 import me.rerere.rikkahub.data.db.entity.WorldStateEntity
 import me.rerere.rikkahub.data.db.entity.WorldThoughtEntity
 import me.rerere.rikkahub.data.db.entity.GardenLogEntity
@@ -91,6 +93,7 @@ import me.rerere.rikkahub.utils.JsonInstant
         WorldLightEntity::class,
         WorldLetterEntity::class,
         WorldPlantEntity::class,
+        WorldFlowerEntity::class,
         WorldPetEntity::class,
         WorldPetEventEntity::class,
         GardenLogEntity::class,
@@ -166,6 +169,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun worldLetterDao(): WorldLetterDAO
 
     abstract fun worldPlantDao(): WorldPlantDAO
+
+    abstract fun worldFlowerDao(): WorldFlowerDAO
 
     abstract fun worldPetDao(): WorldPetDAO
 

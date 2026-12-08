@@ -164,6 +164,8 @@ class LocalTools(
         val stickerLimit = assistant.stickerToolLimit
         val assistantId = assistant.id
         val tools = mutableListOf<Tool>()
+        // 长文模式:发现/社交/语音/世界/时间轴/唤醒相关工具整组收纳(字段值保留,切回小手机模式恢复)
+        val longForm = assistant.isLongFormMode
         if (options.contains(LocalToolOption.JavascriptEngine)) {
             tools.add(javascriptTool)
         }
@@ -174,7 +176,7 @@ class LocalTools(
             tools.add(clipboardTool)
         }
         // 语音服务总开关:没开的助手不注入任何会消耗 TTS 的工具(防误触发计费)
-        if (options.contains(LocalToolOption.Tts) && assistant.voiceServiceEnabled) {
+        if (options.contains(LocalToolOption.Tts) && assistant.voiceServiceEnabled && !longForm) {
             tools.add(ttsTool)
         }
         if (options.contains(LocalToolOption.AskUser)) {
@@ -193,13 +195,13 @@ class LocalTools(
         if (options.contains(LocalToolOption.SendSticker)) {
             tools.add(sendStickerTool(stickerLimit))
         }
-        if (options.contains(LocalToolOption.SendVoice) && assistant.voiceServiceEnabled) {
+        if (options.contains(LocalToolOption.SendVoice) && assistant.voiceServiceEnabled && !longForm) {
             tools.add(sendVoiceTool)
         }
-        if (options.contains(LocalToolOption.MusicControl)) {
+        if (options.contains(LocalToolOption.MusicControl) && !longForm) {
             tools.add(musicControlTool)
         }
-        if (options.contains(LocalToolOption.ReadTogether)) {
+        if (options.contains(LocalToolOption.ReadTogether) && !longForm) {
             tools.add(readTogetherTool)
         }
         if (options.contains(LocalToolOption.Anniversary)) {
@@ -212,34 +214,34 @@ class LocalTools(
             tools.add(searchMessagesTool(assistantId))
             tools.add(searchMessageDetailTool(assistantId))
         }
-        if (assistant.autonomousWake && conversationId != null) {
+        if (assistant.autonomousWake && conversationId != null && !longForm) {
             tools.add(wakeRecordsTool(conversationId))
         }
-        if (options.contains(LocalToolOption.MoodCheckin)) {
+        if (options.contains(LocalToolOption.MoodCheckin) && !longForm) {
             tools.add(moodCheckinTool)
             tools.add(moodReadTool)
             tools.add(moodInteractTool)
         }
-        if (options.contains(LocalToolOption.Moments)) {
+        if (options.contains(LocalToolOption.Moments) && !longForm) {
             tools.add(momentsPostTool(conversationId))
             tools.add(momentsReadTool)
             tools.add(momentsInteractTool)
         }
         // 心里话四件套:回归「心里话」开关门控——之前无条件注入,没开发现页工具的助手也能调(工具越权)
         // 曾因开关缺失报过"助手没有发心里话的权限",现在想在某个助手身上用心里话,到 助手详情→本地工具 打开即可
-        if (options.contains(LocalToolOption.Secrets)) {
+        if (options.contains(LocalToolOption.Secrets) && !longForm) {
             tools.add(secretsReadTool)
             tools.add(secretsWriteTool)
             tools.add(secretsInteractTool)
             tools.add(secretsVisibilityTool)
         }
         // 时间轴双工具:每助手开关(timelineEnabled,默认关选开)——开启后 TA 能查看时间轴、记录事件与提醒
-        if (assistant.timelineEnabled) {
+        if (assistant.timelineEnabled && !longForm) {
             tools.add(timelineReadTool)
             tools.add(timelineWriteTool)
         }
         // 「我的世界」双工具:每助手总开关(worldEnabled,默认关,助手页手动开启)——TA 真实参与碎碎念/留灯/花园/宠物
-        if (assistant.worldEnabled) {
+        if (assistant.worldEnabled && !longForm) {
             tools.add(worldReadTool(assistantId.toString()))
             tools.add(worldWriteTool(assistantId.toString()))
             tools.add(readLetterTool(assistantId.toString()))
@@ -248,7 +250,7 @@ class LocalTools(
         }
         // 语音通话开关开启的助手:授予主动来电(响铃通知)
         // 语音服务总开关+语音通话开关都开启的助手:授予主动来电(响铃通知)
-        if (assistant.voiceServiceEnabled && assistant.voiceCallEnabled) {
+        if (assistant.voiceServiceEnabled && assistant.voiceCallEnabled && !longForm) {
             tools.add(voiceCallRingTool)
         }
         // hang_up_call:仅通话轮由 ChatService 注入(用户已授权 TA 主动挂断);普通聊天轮不出现

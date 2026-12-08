@@ -331,7 +331,7 @@ fun ChatMessage(
                     },
                     onTranslate = onTranslate,
                     onClearTranslation = onClearTranslation,
-                    voiceServiceEnabled = assistant?.voiceServiceEnabled ?: true,
+                    voiceServiceEnabled = assistant?.let { !it.isLongFormMode && it.voiceServiceEnabled } ?: true,
                 )
             }
         }
@@ -341,12 +341,14 @@ fun ChatMessage(
             assistant = assistant,
         )
 
+        // 消息下方的用量统计:默认折叠成一行摘要(模型 · 速度 · 耗时),点开看完整明细;
+        // 每助手开关只决定默认展开还是默认收起,不会把信息完全藏掉(用户 2026-12-03 澄清)
         ProvideTextStyle(textStyle) {
             ChatMessageNerdLine(
                 message = message,
                 model = model,
                 modelProviderName = modelProviderName,
-                showModelInfo = assistant?.showFooterModelInfo ?: true,
+                defaultExpanded = assistant?.showFooterModelInfo == true,
             )
         }
 
@@ -519,7 +521,8 @@ private fun MessagePartsBlock(
                         refractionHeight = 12f.dp.toPx(),
                         refractionAmount = 24f.dp.toPx(),
                         depthEffect = true,
-                        chromaticAberration = true,
+                        // 关色散:RGB 分离出的五彩色边缘刺眼(用户 2026-12-06 拍板先去色散),折射立体感保留
+                        chromaticAberration = false,
                     )
                 },
                 highlight = { Highlight.Default },
@@ -794,6 +797,7 @@ private fun MessagePartsBlock(
                                                     ),
                                                     onClickCitation = handleClickCitation,
                                                     quoteHighlightColor = quoteHighlightColorFor(assistant),
+                                                    quoteDashColor = quoteDashColorFor(assistant),
                                                 )
                                             }
                                         }
@@ -833,6 +837,7 @@ private fun MessagePartsBlock(
                                                         ),
                                                         onClickCitation = handleClickCitation,
                                                         quoteHighlightColor = quoteHighlightColorFor(assistant),
+                                                        quoteDashColor = quoteDashColorFor(assistant),
                                                     )
                                                 }
                                             }
@@ -850,6 +855,7 @@ private fun MessagePartsBlock(
                                         ),
                                         onClickCitation = handleClickCitation,
                                         quoteHighlightColor = quoteHighlightColorFor(assistant),
+                                        quoteDashColor = quoteDashColorFor(assistant),
                                         modifier = Modifier
                                             .animateContentSize()
                                             .clickable { onQuotePart?.invoke(part) }
@@ -1135,11 +1141,32 @@ private fun MessagePartsBlock(
  */
 @Composable
 private fun quoteHighlightColorFor(assistant: Assistant?): androidx.compose.ui.graphics.Color? {
-    val settings = LocalSettings.current
-    val effective = assistant ?: settings.getCurrentAssistant()
+    val effective = assistant ?: LocalSettings.current.getCurrentAssistant()
     if (!effective.quoteHighlight) return null
+    return quoteColorValue(effective.quoteHighlightColor)
+}
+
+/**
+ * 引号虚线颜色：与高亮开关独立，只看 quoteDashUnderline；
+ * 颜色复用 quoteHighlightColor（高亮关着也能单独画虚线）。
+ */
+@Composable
+private fun quoteDashColorFor(assistant: Assistant?): androidx.compose.ui.graphics.Color? {
+    val effective = assistant ?: LocalSettings.current.getCurrentAssistant()
+    if (!effective.quoteDashUnderline) return null
+    return quoteColorValue(effective.quoteHighlightColor)
+}
+
+@Composable
+private fun quoteColorValue(key: String): androidx.compose.ui.graphics.Color {
     val scheme = MaterialTheme.colorScheme
-    return when (effective.quoteHighlightColor) {
+    // 自定义取色:#RRGGBB(hex),解析失败回退主题第三色
+    if (key.startsWith("#")) {
+        return runCatching {
+            androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(key.trim()))
+        }.getOrNull() ?: scheme.tertiary
+    }
+    return when (key) {
         "red" -> androidx.compose.ui.graphics.Color(0xFFE57373)
         "yellow" -> androidx.compose.ui.graphics.Color(0xFFFFB74D)
         "blue" -> androidx.compose.ui.graphics.Color(0xFF64B5F6)
@@ -1329,38 +1356,35 @@ private fun androidx.compose.foundation.layout.BoxScope.BubbleSticker(cfg: Bubbl
 }
 
 /**
- * 心声折叠角标(r379+):助手气泡下方一行安静的小字,点开看第一人称心里话。
+ * 心声(r379+):默认展开,标签与内容同一块;点一下整块折叠成「✧ 心声」一行。
+ * 不再单独渲染「收起心声」标识——标签本身就是开关,省掉一行高度。
  * 数据来自消息注解 UIMessageAnnotation.InnerVoice(内心世界开启的助手,分析器异步写回)。
  */
 @Composable
 private fun InnerVoiceChip(text: String) {
-    var expanded by remember { mutableStateOf(false) }
-    Column(
+    var expanded by remember { mutableStateOf(true) }
+    Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 2.dp),
+            .padding(top = 2.dp, bottom = 2.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         // 心声只挂在助手消息上(调用点已过滤 role),与助手内容同向(Start)对齐
-        horizontalAlignment = Alignment.Start,
+        verticalAlignment = Alignment.Top,
     ) {
         Text(
-            text = if (expanded) "✧ 收起心声" else "✧ 心声",
+            text = "✧ 心声",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
         )
         if (expanded) {
             Text(
-                text = "「${text}」",
+                text = "「$text」",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.92f),
                 modifier = Modifier
-                    .padding(top = 4.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .weight(1f, fill = false)
+                    .padding(start = 6.dp),
             )
         }
     }

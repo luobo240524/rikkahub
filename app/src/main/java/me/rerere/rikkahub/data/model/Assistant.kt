@@ -31,21 +31,24 @@ data class Assistant(
     val splitPrompt: String? = null,
     val splitMode: String = "auto", // 分条模式: auto=模型自判, force=强制分条 // 消息分条提示词(null/空 = 使用默认)
     val autonomousWake: Boolean = false, // 自主唤醒：模型可在回复末尾安排定时唤醒(每个助手独立)
+    val assistantMode: AssistantMode = AssistantMode.SMALL_PHONE, // 助手使用模式: 小手机=发现/社交/语音/唤醒全部可用; 长文=整组收纳,只保留纯聊天(字段值保留,切回恢复)
     val idleNotifyEnabled: Boolean = false, // 静默提醒：开启后满1小时无新消息后台提醒；关闭=仅唤醒事项到点才提醒(需先开自主唤醒)
     val wakePrompt: String? = null, // 自主唤醒提示词(null/空 = 使用默认)
     val wakeDailyLimit: Int = 20, // 每日自主唤醒次数上限(0 = 不限制)
     val showHeaderInfo: Boolean = true, // 显示模型名称/图标与用户名称/头像(全局开关开启时, 每个助手可独立关闭)
     val avatarPosition: String = "top", // 头像位置(每助手独立): top=消息上方(现有行为,默认) / side=消息左右两侧(微信/QQ风格: 用户头像在右、助手头像在左,与气泡同一行)
-    val showFooterModelInfo: Boolean = true, // 消息下方显示本次调用的模型名与所属供应商(每个助手独立)
+    val showFooterModelInfo: Boolean = false, // 用量统计默认展开(每助手独立):true=默认展开完整明细;false=只显示一行极简摘要(模型·上下文·缓存%),点击展开
     val showAsrWaveButton: Boolean? = null, // 输入框旁的语音波纹按钮(语音转文字):null=跟随全局偏好,true/false=该助手独立开关
     // 按助手的用户身份：null = 跟随全局 displaySetting；非 null = 该助手独立配置
     val userAvatar: Avatar? = null,
     val userNickname: String? = null,
     // 引号字体高亮：把回复中引号内的文字染色（按助手独立）
     val quoteHighlight: Boolean = false, // 严格跟随开关：默认关，开了才高亮（每助手独立）
-    val quoteHighlightColor: String = "theme", // theme=跟随主题 tertiary / primary / secondary
+    val quoteHighlightColor: String = "theme", // theme=跟随主题 tertiary / red / yellow / blue / green / primary / secondary / #RRGGBB=自定义取色
+    val quoteDashUnderline: Boolean = false, // 引号内文字画虚线：与高亮独立开关，颜色共用 quoteHighlightColor
     val chatFontFamily: ChatFontFamily? = null, // 对话字体覆盖(null = 跟随全局设置)
     val chatCustomFontPath: String? = null, // 自定义字体文件相对路径(chatFontFamily=CUSTOM 时生效)
+    val chatCustomFontName: String? = null, // 导入时的字体显示名(下拉展示;null=旧数据,回退读字体内部家族名)
     val fontSizeRatio: Float? = null, // 对话字体大小覆盖(null = 跟随全局设置)
     val bubbleMaxWidth: Int = 0, // 自定义气泡最大宽度 dp(0 = 默认官方铺满宽度)
     val stickerToolLimit: Int = 50, // 助手可见贴纸数量上限(0 = 全部)
@@ -102,7 +105,19 @@ data class Assistant(
     val timeReminderIntervalMinutes: Int = 60,          // 时间提醒间隔（分钟，至少 1 分钟）
     val allowConversationSystemPrompt: Boolean = false, // 允许对话单独重写 system prompt
     val allowConversationPromptInjection: Boolean = false, // 允许对话单独绑定提示词注入
-)
+) {
+    /** 长文模式:发现页/社交/语音/世界/体征/内心世界/唤醒整组收纳,运行时一律视为关闭 */
+    val isLongFormMode: Boolean get() = assistantMode == AssistantMode.LONG_FORM
+}
+
+@Serializable
+enum class AssistantMode {
+    @SerialName("small_phone")
+    SMALL_PHONE,
+
+    @SerialName("long_form")
+    LONG_FORM,
+}
 
 @Serializable
 data class QuickMessage(

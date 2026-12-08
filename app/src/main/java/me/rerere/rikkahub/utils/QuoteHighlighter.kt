@@ -22,20 +22,15 @@ private val QUOTE_PAIRS = mapOf(
 )
 
 /**
- * 给已构建好的 AnnotatedString 中「已闭合的引号对」叠加颜色。
+ * 找出文本里「已闭合的引号对」区间 [start, end)（含两侧引号）。
+ * 单引号常作撇号（don't），不参与配对；流式输出或孤立引号不会把后面整段算进来。
  *
- * @param annotated 原始 AnnotatedString（含加粗/链接等样式）
- * @param color 高亮颜色；null 表示不高亮
- * @return 叠加颜色后的 AnnotatedString（无引号对时原样返回）
+ * 引号高亮与引号虚线共用这份区间，保证两个开关作用范围完全一致。
  */
-fun highlightQuotes(annotated: AnnotatedString, color: Color?): AnnotatedString {
-    if (color == null) return annotated
-    val text = annotated.text
-    if (text.isEmpty()) return annotated
+fun quoteRanges(text: String): List<IntRange> {
+    if (text.isEmpty()) return emptyList()
 
-    val style = SpanStyle(color = color)
-    // 收集所有需要染色的区间 [start, end)
-    val ranges = mutableListOf<Pair<Int, Int>>()
+    val ranges = mutableListOf<IntRange>()
     var pendingClose: Char? = null
     var pendingStart = 0
 
@@ -47,16 +42,30 @@ fun highlightQuotes(annotated: AnnotatedString, color: Color?): AnnotatedString 
                 pendingStart = index
             }
         } else if (char == close) {
-            ranges.add(pendingStart to index + 1)
+            ranges.add(pendingStart until index + 1)
             pendingClose = null
         }
     }
+    return ranges
+}
+
+/**
+ * 给已构建好的 AnnotatedString 中「已闭合的引号对」叠加颜色。
+ *
+ * @param annotated 原始 AnnotatedString（含加粗/链接等样式）
+ * @param color 高亮颜色；null 表示不高亮
+ * @return 叠加颜色后的 AnnotatedString（无引号对时原样返回）
+ */
+fun highlightQuotes(annotated: AnnotatedString, color: Color?): AnnotatedString {
+    if (color == null) return annotated
+    val ranges = quoteRanges(annotated.text)
     if (ranges.isEmpty()) return annotated
 
+    val style = SpanStyle(color = color)
     // 用构造器直接复制原 AnnotatedString（文本+全部 span），再叠加颜色，避免 append 的复制差异
     val builder = AnnotatedString.Builder(annotated)
-    ranges.forEach { (start, end) ->
-        builder.addStyle(style, start, end)
+    ranges.forEach { range ->
+        builder.addStyle(style, range.first, range.last + 1)
     }
     return builder.toAnnotatedString()
 }

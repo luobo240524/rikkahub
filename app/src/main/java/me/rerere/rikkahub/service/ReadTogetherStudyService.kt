@@ -171,7 +171,7 @@ class ReadTogetherStudyService(
             runCatching {
                 val settings = settingsStore.settingsFlow.first()
                 val assistant = settings.getAssistantById(assistantId) ?: return@runCatching
-                if (!assistant.readTogetherAutoStudy) return@runCatching
+                if (!assistant.readTogetherAutoStudy || assistant.isLongFormMode) return@runCatching
                 if (!assistant.localTools.contains(me.rerere.rikkahub.data.ai.tools.local.LocalToolOption.ReadTogether)) return@runCatching
                 val chapter = readTogether.ensureChapters(bookId).getOrNull(chapterIndex) ?: return@runCatching
                 val hash = readTogether.chapterSourceHash(bookId, chapterIndex)

@@ -3,20 +3,30 @@ package me.rerere.rikkahub.ui.pages.timeline
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.dao.AnniversaryDAO
 import me.rerere.rikkahub.data.db.dao.MomentsPostDAO
 import me.rerere.rikkahub.data.db.dao.MoodCheckinDAO
 import me.rerere.rikkahub.data.db.dao.SecretDAO
 import me.rerere.rikkahub.data.db.dao.TimelineEventDAO
+import me.rerere.rikkahub.data.db.dao.WorldLetterDAO
+import me.rerere.rikkahub.data.db.dao.WorldLightDAO
+import me.rerere.rikkahub.data.db.dao.WorldThoughtDAO
 import me.rerere.rikkahub.data.db.entity.AnniversaryEntity
 import me.rerere.rikkahub.data.db.entity.TimelineEventEntity
 import me.rerere.rikkahub.data.db.entity.dueTickerFlow
 import me.rerere.rikkahub.data.db.entity.isDue
+import me.rerere.rikkahub.data.world.WorldConstants
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -32,11 +42,12 @@ sealed interface TimelineItem {
     }
 
     data class Dynamic(
-        val kind: String, // moment / checkin / secret
+        val kind: String, // moment / checkin / secret / thought / light_on / light_off / letter
         val sourceId: Long,
         val author: String,
         val text: String,
         val masked: Boolean,
+        val tag: String? = null, // 碎碎念心情胶囊等前置小标签
         override val sortMillis: Long,
     ) : TimelineItem
 
@@ -58,6 +69,10 @@ class TimelineVM(
     momentsPostDAO: MomentsPostDAO,
     moodCheckinDAO: MoodCheckinDAO,
     secretDAO: SecretDAO,
+    private val settingsStore: SettingsStore,
+    worldThoughtDAO: WorldThoughtDAO,
+    worldLightDAO: WorldLightDAO,
+    worldLetterDAO: WorldLetterDAO,
 ) : ViewModel() {
 
     init {
@@ -110,21 +125,86 @@ class TimelineVM(
             .sortedByDescending { it.date }
     }
 
-    val days: StateFlow<List<TimelineDay>> = combine(
-        baseDays,
-        anniversaryDAO.flowAll(),
-    ) { days, anniversaries ->
-        if (anniversaries.isEmpty()) {
-            days
-        } else {
-            val annivItems = anniversaries.mapNotNull { a ->
-                anniversaryOccurrenceMillis(a)?.let { TimelineItem.Anniversary(a, it) }
+    /** 「你的世界」三源(碎碎念/留灯/写信):只取当前助手,切助手自动重订阅 */
+    private val worldFeed: Flow<List<TimelineItem.Dynamic>> = settingsStore.settingsFlow
+        .map { it.assistantId.toString() }
+        .distinctUntilChanged()
+        .flatMapLatest { assistantId ->
+            combine(
+                worldThoughtDAO.flowByAssistant(assistantId),
+                worldLightDAO.flowByAssistant(assistantId),
+                worldLetterDAO.flowByAssistant(assistantId),
+            ) { thoughts, lights, letters ->
+                buildList {
+                    thoughts.forEach { t ->
+                        val mood = WorldConstants.MOODS[t.mood]
+                        add(
+                            TimelineItem.Dynamic(
+                                kind = "thought", sourceId = t.id, author = t.author,
+                                text = t.content, masked = false,
+                                tag = mood?.let { "${it.second} ${it.first}" },
+                                sortMillis = t.createdAt,
+                            )
+                        )
+                    }
+                    lights.forEach { l ->
+                        add(
+                            TimelineItem.Dynamic(
+                                kind = "light_on", sourceId = l.id, author = l.author,
+                                text = l.content.ifBlank { "留了一盏灯" }, masked = false,
+                                sortMillis = l.litAt,
+                            )
+                        )
+                        l.outAt?.let { out ->
+                            add(
+                                TimelineItem.Dynamic(
+                                    kind = "light_off", sourceId = l.id, author = l.author,
+                                    text = "这盏灯被看到了", masked = false, sortMillis = out,
+                                )
+                            )
+                        }
+                    }
+                    letters.forEach { letter ->
+                        // 只记「写了一封信」这一行,不展示信件内容
+                        add(
+                            TimelineItem.Dynamic(
+                                kind = "letter", sourceId = letter.id, author = letter.author,
+                                text = "写了一封信", masked = false, sortMillis = letter.createdAt,
+                            )
+                        )
+                    }
+                }
             }
-            (annivItems + days.flatMap { it.items })
-                .groupBy { dayKeyOf(it.sortMillis) }
-                .map { (date, list) -> TimelineDay(date, list.sortedBy { it.sortMillis }) }
-                .sortedByDescending { it.date }
         }
+
+    private val allDays: Flow<List<TimelineDay>> = combine(
+        baseDays,
+        worldFeed,
+        anniversaryDAO.flowAll(),
+    ) { days, world, anniversaries ->
+        val items = buildList {
+            days.forEach { addAll(it.items) }
+            addAll(world)
+            anniversaries.forEach { a ->
+                anniversaryOccurrenceMillis(a)?.let { add(TimelineItem.Anniversary(a, it)) }
+            }
+        }
+        items.groupBy { dayKeyOf(it.sortMillis) }
+            .map { (date, list) -> TimelineDay(date, list.sortedBy { it.sortMillis }) }
+            .sortedByDescending { it.date }
+    }
+
+    private val _selectedDate = MutableStateFlow<String?>(null)
+
+    /** 选中的单日(yyyy-MM-dd);null=全部 */
+    val selectedDate: StateFlow<String?> = _selectedDate.asStateFlow()
+
+    fun selectDate(date: String?) {
+        _selectedDate.value = date
+    }
+
+    val days: StateFlow<List<TimelineDay>> = combine(allDays, _selectedDate) { all, selected ->
+        if (selected == null) all else all.filter { it.date == selected }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** 纪念日的时间轴落点:每年重复=今年那天;单次=目标年那天(无效日期丢弃);当天 09:00 排序 */

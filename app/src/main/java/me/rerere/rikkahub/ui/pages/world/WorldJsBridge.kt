@@ -14,6 +14,7 @@ import me.rerere.rikkahub.data.music.MusicPlayerController
 import me.rerere.rikkahub.data.music.NeteaseClient
 import me.rerere.rikkahub.data.world.CoverState
 import me.rerere.rikkahub.data.world.DrawnState
+import me.rerere.rikkahub.data.world.GardenEngine
 import me.rerere.rikkahub.data.world.GardenState
 import me.rerere.rikkahub.data.world.HomeState
 import me.rerere.rikkahub.data.world.EnvelopeState
@@ -32,6 +33,8 @@ import me.rerere.rikkahub.data.world.toPageLetter
 import me.rerere.rikkahub.data.world.toPagePet
 import me.rerere.rikkahub.data.world.toPageThought
 import me.rerere.rikkahub.data.world.toPageLights
+import me.rerere.rikkahub.data.world.toGardenExtras
+import me.rerere.rikkahub.data.world.toGiftRecords
 import me.rerere.rikkahub.utils.JsonInstant
 
 /**
@@ -130,7 +133,8 @@ class WorldJsBridge(
             )
             "thoughts" -> JsonInstant.encodeToString(
                 ThoughtsState(
-                    thoughts = repository.observeThoughts(assistantId).first().map { toPageThought(it) }
+                    thoughts = repository.observeThoughts(assistantId).first()
+                        .map { toPageThought(it, assistantName, userAlias) }
                 )
             )
             "envelope" -> {
@@ -151,14 +155,22 @@ class WorldJsBridge(
             "lights" -> JsonInstant.encodeToString(
                 toPageLights(repository.observeLights(assistantId).first(), assistantName, userAlias)
             )
-            "garden" -> JsonInstant.encodeToString(
+            "garden" -> {
+                val flowers = repository.getFlowersSnapshot(assistantId)
+                val (vase, bouquet, album) = toGardenExtras(flowers, assistantName, userAlias)
                 GardenState(
                     plants = toPagePlants(repository.fetchPlantsWithDecay(assistantId)),
                     logs = toPageLogs(repository.observeGardenLog(assistantId).first()),
+                    compost = repository.currentCompost(assistantId),
+                    vase = vase,
+                    taBouquet = bouquet,
+                    album = album,
+                    gifts = toGiftRecords(flowers, assistantName, userAlias),
+                    fail = fail,
                     name = assistantName,
                     userAlias = userAlias,
-                )
-            )
+                ).let { JsonInstant.encodeToString(it) }
+            }
             "pet" -> {
                 val pets = repository.observePets(assistantId).first()
                 val eventsByPet = pets.associate { pet ->
@@ -215,7 +227,11 @@ class WorldJsBridge(
     @JavascriptInterface
     fun drawMailbox(): String = runBlocking {
         runCatching {
-            JsonInstant.encodeToString(DrawnState(repository.drawFromMailbox(assistantId)?.let { toPageThought(it) }))
+            JsonInstant.encodeToString(
+                DrawnState(
+                    repository.drawFromMailbox(assistantId)?.let { toPageThought(it, assistantName, userAlias) }
+                )
+            )
         }.getOrElse { err(it) }
     }
 
@@ -299,38 +315,110 @@ class WorldJsBridge(
         JsonInstant.encodeToString(mapOf("ok" to true))
     }.getOrElse { err(it) }
 
-    // ================= 花园 =================
+    // ================= 花园 v3(一茬一茬的循环) =================
 
-    private fun gardenOp(action: suspend () -> Unit): String = runBlocking {
+    /** 动作返回失败原因码则随状态回传给页面提示;成功返回 null 并按需提醒助手 */
+    private fun gardenOp(action: suspend () -> String?): String = runBlocking {
         runCatching {
-            action()
-            buildState("garden")
+            val fail = action()
+            buildState("garden", fail)
         }.getOrElse { err(it) }
+    }
+
+    private fun gardenResult(r: WorldRepository.GardenOp): String? {
+        if (r is WorldRepository.GardenOp.Ok) {
+            notifyUser(r.message)
+            return null
+        }
+        return (r as WorldRepository.GardenOp.Failed).reason
     }
 
     @JavascriptInterface
     fun sow(slot: Int, sp: String): String = gardenOp {
-        if (repository.sow(assistantId, slot, sp, "user")) notifyUser("在花园里种下了${WorldConstants.FLOWERS[sp] ?: sp}")
+        // 盆被 TA 抢先种上/花种不对时 sow 返回 false:别报成功,让页面提示换盆
+        if (repository.sow(assistantId, slot, sp, "user")) {
+            notifyUser("在花园里种下了「${WorldConstants.flowerName(sp)}」")
+            null
+        } else {
+            "not_empty"
+        }
     }
 
     @JavascriptInterface
     fun water(): String = gardenOp {
-        if (repository.water(assistantId, "user") != null) notifyUser("给花园的花浇了水")
+        if (repository.water(assistantId, "user") != null) {
+            notifyUser("给花园的花浇了水")
+            null
+        } else {
+            "all_watered"
+        }
     }
 
     @JavascriptInterface
     fun waterOne(plantId: Long): String = gardenOp {
-        if (repository.waterPlant(assistantId, plantId, "user") != null) notifyUser("给花园的花浇了水")
+        if (repository.waterPlant(assistantId, plantId, "user") != null) {
+            notifyUser("给花园的花浇了水")
+            null
+        } else {
+            "not_thirsty"
+        }
     }
 
     @JavascriptInterface
     fun sweep(): String = gardenOp {
-        if (repository.sweep(assistantId, "user")) notifyUser("在花园里除了虫除了草")
+        if (repository.sweep(assistantId, "user")) {
+            notifyUser("在花园里除了虫除了草")
+            null
+        } else {
+            "no_pest"
+        }
     }
 
+    /** 施肥:详情卡指定盆;顶栏一键不传 id,施给长得最慢的那盆 */
+    @JavascriptInterface
+    fun fertilize(plantId: Long): String = gardenOp {
+        val now = System.currentTimeMillis()
+        val target = if (plantId > 0L) {
+            plantId
+        } else {
+            repository.fetchPlantsWithDecay(assistantId)
+                .filter { GardenEngine.stageOf(it.growth, it.bloomAt, now) in 0..4 }
+                .minByOrNull { it.growth }?.id ?: return@gardenOp "not_growing"
+        }
+        gardenResult(repository.fertilize(assistantId, target, "user"))
+    }
+
+    /** 剪花(收成):切花进花瓶 */
+    @JavascriptInterface
+    fun harvest(plantId: Long): String = gardenOp { gardenResult(repository.harvest(assistantId, plantId, "user")) }
+
+    /** 整理凋谢的花盆:多年生修剪复壮,否则归土 */
+    @JavascriptInterface
+    fun tidy(plantId: Long): String = gardenOp { gardenResult(repository.tidy(assistantId, plantId, "user")) }
+
+    /** 换新种:页面选好花种后传入(不再随机) */
     @JavascriptInterface
     fun replant(plantId: Long, sp: String): String = gardenOp {
-        if (repository.replant(assistantId, plantId, sp, "user")) notifyUser("给一盆花换了新种(${WorldConstants.FLOWERS[sp] ?: sp})")
+        if (repository.replant(assistantId, plantId, sp, "user")) {
+            notifyUser("给一盆花换了新种,种下了「${WorldConstants.flowerName(sp)}」")
+            null
+        } else {
+            "not_found"
+        }
+    }
+
+    /** 扎一束送给 TA:ids = 花瓶里的行 id,逗号分隔(不限支数);note = 随花的花卡祝福(可空) */
+    @JavascriptInterface
+    fun giftToTa(ids: String, note: String?): String = gardenOp {
+        val idList = ids.split(',').mapNotNull { it.trim().toLongOrNull() }
+        val sent = repository.giftToTa(assistantId, idList, note)
+        if (sent.isEmpty()) {
+            "empty_vase"
+        } else {
+            val card = if (!note.isNullOrBlank()) ",还写了一张花卡" else ""
+            notifyUser("把一束${repository.bouquetText(sent)}送给了$assistantName$card")
+            null
+        }
     }
 
     // ================= 宠物 =================

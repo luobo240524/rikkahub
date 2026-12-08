@@ -262,6 +262,8 @@
     <string name="sticker_panel_cancel">Cancel</string>
     <string name="sticker_panel_desc_required">Please enter the sticker description first</string>
     <string name="sticker_panel_paste_hint">One per line: image URL + description (batch paste supported)</string>
+    <string name="sticker_panel_paste_button">Paste URLs</string>
+    <string name="sticker_panel_paste_collapse">Collapse</string>
     <string name="sticker_panel_removed">Sticker removed</string>
     <string name="sticker_panel_import_gallery">Import</string>
     <string name="sticker_panel_button">Stickers</string>
@@ -269,8 +271,8 @@
     <string name="assistant_page_wake_daily_limit_desc">No more auto wake-ups after reaching the limit, 0 means unlimited</string>
     <string name="assistant_page_show_header_info">Show model name &amp; user avatar</string>
     <string name="assistant_page_show_header_info_desc">Per-assistant switch for the global display options (model name/icon, user name/avatar). Takes effect only when both are on</string>
-    <string name="assistant_page_show_footer_model_info">Model &amp; provider below messages</string>
-    <string name="assistant_page_show_footer_model_info_desc">Show the model name and its provider under each assistant message</string>
+    <string name="assistant_page_show_footer_model_info">Expand message stats by default</string>
+    <string name="assistant_page_show_footer_model_info_desc">Off: one-line summary (model, context, cache%), tap to expand; On: full details</string>
     <string name="assistant_page_bubble_width_title">Custom bubble width</string>
     <string name="assistant_page_bubble_width_desc">Off = default full width; on = cap bubble width with the slider below</string>
     <string name="assistant_page_bubble_width_value">Bubble width: %1$d dp</string>
@@ -1323,7 +1325,9 @@
   <string name="assistant_page_user_identity_reset">恢复跟随全局</string>
   <string name="assistant_page_quote_highlight_title">引号字体高亮</string>
   <string name="assistant_page_quote_highlight_desc">把回复中引号（直角引号、中文引号、英文引号）内的文字染成指定颜色，代码块内不生效</string>
-  <string name="assistant_page_quote_highlight_color">高亮颜色</string>
+  <string name="assistant_page_quote_dash_title">引号内文字虚线</string>
+  <string name="assistant_page_quote_dash_desc">在引号内文字下方画虚线；与引号高亮相互独立，可单独开启</string>
+  <string name="assistant_page_quote_highlight_color">引号颜色</string>
   <string name="quote_color_theme">跟随主题</string>
   <string name="quote_color_red">红色</string>
   <string name="quote_color_yellow">黄色</string>
@@ -1332,6 +1336,10 @@
   <string name="quote_color_primary">主题色</string>
   <string name="quote_color_secondary">次色</string>
   <string name="quote_color_tertiary">第三色</string>
+  <string name="quote_color_custom">自定义</string>
+  <string name="sticker_panel_sort_mode">拖动排序</string>
+  <string name="sticker_panel_sort_mode_on">退出排序</string>
+  <string name="sticker_panel_sort_hint">顺序即助手可见顺序(s1..sN)：长按贴纸拖到目标格，松手落位；贴住上下边缘可自动滚动</string>
   <string name="video">Video</string>
   <string name="web_search_disabled">Web search disabled</string>
   <string name="web_search_enabled">Web search enabled</string>

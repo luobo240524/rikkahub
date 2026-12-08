@@ -236,13 +236,20 @@ private fun parseMarkdown(content: String): MarkdownParseResult {
  */
 internal val LocalQuoteHighlightColor = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.graphics.Color?> { null }
 
+/**
+ * 引号内文字虚线颜色：与高亮独立下发，null = 虚线开关关闭。
+ * 颜色值复用助手的引号颜色设置（高亮关了也能单独画虚线）。
+ */
+internal val LocalQuoteDashColor = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.graphics.Color?> { null }
+
 @Composable
 fun MarkdownBlock(
     content: String,
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
     onClickCitation: (String) -> Unit = {},
-    quoteHighlightColor: androidx.compose.ui.graphics.Color? = null
+    quoteHighlightColor: androidx.compose.ui.graphics.Color? = null,
+    quoteDashColor: androidx.compose.ui.graphics.Color? = null
 ) {
     var (data, setData) = remember { mutableStateOf(parseMarkdown(content)) }
 
@@ -259,7 +266,8 @@ fun MarkdownBlock(
     }
 
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalQuoteHighlightColor provides quoteHighlightColor
+        LocalQuoteHighlightColor provides quoteHighlightColor,
+        LocalQuoteDashColor provides quoteDashColor,
     ) {
         if (data.hasHtml) {
             MarkdownNew(
@@ -834,7 +842,7 @@ private fun Paragraph(
             // quoteColor=null（开关关）时严格不高亮，跟随每助手开关
             me.rerere.rikkahub.utils.highlightQuotes(raw, quoteColor)
         }
-        Text(
+        QuoteText(
             text = annotatedString,
             modifier = Modifier,
             inlineContent = inlineContents,

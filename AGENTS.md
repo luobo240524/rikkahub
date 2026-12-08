@@ -22,6 +22,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/gradlew-ascii.ps1 :app
 
 脚本用 `subst` 临时给项目目录与 `GRADLE_USER_HOME` 各挂一个 ASCII 盘符，退出自动清理；路径本来就是 ASCII 时等同于直接调用 `gradlew`。普通编译任务不受该问题影响。
 
+**本地编译必须盯进度（2026-12-06 卡死 155 分钟的教训）**：构建输出重定向到文件，禁止 `| tail` 之类的管道——管道会缓冲到进程结束，中途看不到任何输出。长构建每 1–2 分钟看一次日志尾部：连续 3 分钟没有新的 `> Task`，或日志出现 `Cannot create directory 'S:\daemon\9.6.0'`，说明 Gradle 守护进程的家目录还挂在脚本已删除的临时盘符上，必须 `taskkill` 掉 java 进程、确认 `subst` 无残留映射后用 `--no-daemon` 重跑，不许「再等等」。脚本现已默认注入 `--no-daemon`（显式传 `--daemon` 才保留守护进程），避免脚本退出后留下坏守护进程。
+
 远端构建与 APK 分发：本地无需 JDK。代码推送后运行 `pwsh -File tools/publish-remote-build.ps1`；脚本会重试推送、等待对应提交的 GitHub Actions 构建、从 Release 读取 ARM64 APK，并测速直链和镜像后报告最快可用下载链接及 SHA-256。每次远端构建完成后都应提供测速结果和最快 APK 链接。
 
 ### 双线出包与记忆同步（2026-11-27 起，方案 A）
@@ -47,6 +49,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/gradlew-ascii.ps1 :app
   `subst` 挂 ASCII 盘符，DSH 的 `workspace-write` 沙箱两者都拒（表现为 `找不到可用盘符` 或
   `AccessDeniedException ... .lck`）。跑单测的命令要带 `danger-full-access`（会弹一次审批）；
   只做编译不走 test worker 的任务不受影响。
+- **直跑 `gradlew` 报 `Cannot create directory 'S:\daemon\9.6.0'`**：不是磁盘问题。别的窗口用 `gradlew-ascii.ps1`
+  跑过构建后,留下的 Gradle 守护进程把家目录记在临时盘符 `S:\`,脚本退出删了映射,直跑的客户端复用它就崩。
+  改用同一个脚本跑编译(`… gradlew-ascii.ps1 :app:compileDistKotlin -x :web:buildWebUi`,映射存续期间路径有效),
+  或先 `gradlew --stop`。单跑 `:app:kspDistKotlin -x :web:buildWebUi` 约 1 分 20 秒,适合做二分实验(2026-12-05)。
 - **`github.com:443` 时通时不通**：典型报错 `Recv failure: Connection was reset` / `Empty reply from server` /
   `Failed to connect ... after 21 s`；而 `api.github.com` 一直可用（`curl --http1.1` 2 秒内 200）。
   注意 `gh` 本机**未登录**，别指望 `gh run list` 那类命令。
@@ -120,7 +126,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/gradlew-ascii.ps1 :app
   做法,不"顺手"夹带需求之外的东西,不只修表层不查根因;改完核对"不该变的路径确实没变"。
 - **写完代码立即自查,不是构建前才查**:每完成一个改动批次当场核对——①import 完整性(协程/
   composable 最易漏)②跨文件重命名/签名变更 grep 全部调用点③YAML/XML 用 Edit 工具改并验 UTF-8
-  ④Room 实体列与迁移注册一致⑤新 API 对照踩坑记录⑥括号/代码块平衡重读关键段;CI 只是最后防线。
+  ④Room 实体列与迁移注册一致,且 `@Entity(...)` 保持**单行**——KSP 2.3.10 下多行写法(尤其带 `indices`)会让 Room 误报
+「Entity class must be annotated with @Entity」+ 该实体 DAO 全部 `no such table`,老实体同样写法却没事,触发条件未完全摸清
+(2026-12-05 花园 v3 实测,改成单行立即 0 错误)⑤新 API 对照踩坑记录⑥括号/代码块平衡重读关键段;CI 只是最后防线。
 - **结果复查,严格确认按要求完成**:任务收尾前对照原始需求复核——重读需求 → 重读 diff → 推演受影响
   路径(命中/未命中需求的场景各走一遍,列出行为变化)→ 回复里明确报告"要求是什么/改了什么/各路径
   新行为";编译过 ≠ 完成,与需求对不上就是没做完。

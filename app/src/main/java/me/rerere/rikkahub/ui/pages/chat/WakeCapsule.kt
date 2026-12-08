@@ -203,7 +203,7 @@ fun WakeCapsule(
                 },
             )
             DropdownMenuItem(
-                text = { Text("每日心情打卡") },
+                text = { Text("心情打卡") },
                 leadingIcon = { Icon(HugeIcons.Clock02, null) },
                 trailingIcon = {
                     if (unreadOf("checkin") > 0) {

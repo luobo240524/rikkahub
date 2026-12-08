@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.pages.timeline
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,9 +55,11 @@ import org.koin.androidx.compose.koinViewModel
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowLeft01
+import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.CalendarAdd01
+import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.rikkahub.Screen
-import me.rerere.rikkahub.data.ai.tools.local.nextOccurrence
+import me.rerere.rikkahub.data.ai.tools.local.anniversaryStatusLabel
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.ui.components.social.socialAuthorName
@@ -66,6 +73,9 @@ import me.rerere.rikkahub.ui.pages.discover.discoverForegroundOverlay
 import me.rerere.rikkahub.ui.pages.discover.discoverPageBackground
 import me.rerere.rikkahub.ui.pages.discover.rememberDiscoverTheme
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.Date
 import java.util.Locale
 
@@ -86,7 +96,9 @@ fun TimelinePage(
 ) {
     val navController = LocalNavController.current
     val days by vm.days.collectAsStateWithLifecycle()
+    val selectedDate by vm.selectedDate.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<Long?>(null) } // 长按删除先弹确认(r278验收防误删)
     // 主题复用发现页(朋友圈/打卡同一套),便签式卡片底色/圆角/文字色全部取自 theme
     val theme = rememberDiscoverTheme()
@@ -104,63 +116,61 @@ fun TimelinePage(
             }
         },
     ) { innerPadding ->
-        if (days.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+        Box(modifier = Modifier.fillMaxSize().discoverForegroundOverlay(theme)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = innerPadding,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SocialScrollHeader(
-                    title = "时间轴",
-                    theme = theme,
-                    navigationIcon = {
-                        IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(HugeIcons.ArrowLeft01, contentDescription = "返回")
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = { navController.navigate(Screen.Anniversary) }) {
-                            Icon(HugeIcons.CalendarAdd01, contentDescription = "纪念日管理")
-                        }
-                        DiscoverThemeMenuButton()
-                    },
-                )
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "还没有记录\n对话里被提到的重要日子会自动出现在这里",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // 顶栏头随内容滚走(r278验收):标题/纪念日入口/主题键滑下去就消失,首页聊天页不受影响
+                item(key = "header") {
+                    SocialScrollHeader(
+                        title = "时间轴",
+                        theme = theme,
+                        navigationIcon = {
+                            IconButton(onClick = { navController.popBackStack() }) {
+                                Icon(HugeIcons.ArrowLeft01, contentDescription = "返回")
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { navController.navigate(Screen.Anniversary) }) {
+                                Icon(HugeIcons.CalendarAdd01, contentDescription = "纪念日管理")
+                            }
+                            DiscoverThemeMenuButton()
+                        },
                     )
                 }
-            }
-        } else {
-            Box(modifier = Modifier.fillMaxSize().discoverForegroundOverlay(theme)) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = innerPadding,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    // 顶栏头随内容滚走(r278验收):标题/纪念日入口/主题键滑下去就消失,首页聊天页不受影响
-                    item(key = "header") {
-                        SocialScrollHeader(
-                            title = "时间轴",
-                            theme = theme,
-                            navigationIcon = {
-                                IconButton(onClick = { navController.popBackStack() }) {
-                                    Icon(HugeIcons.ArrowLeft01, contentDescription = "返回")
-                                }
-                            },
-                            actions = {
-                                IconButton(onClick = { navController.navigate(Screen.Anniversary) }) {
-                                    Icon(HugeIcons.CalendarAdd01, contentDescription = "纪念日管理")
-                                }
-                                DiscoverThemeMenuButton()
-                            },
-                        )
+                // 日期筛选条:吸顶常驻,列表滑多远都能换日期
+                stickyHeader(key = "date_filter") {
+                    TimelineDateFilterBar(
+                        theme = theme,
+                        selectedDate = selectedDate,
+                        totalCount = days.sumOf { it.items.size },
+                        onPickDate = { showDatePicker = true },
+                        onClearDate = { vm.selectDate(null) },
+                    )
+                }
+                if (days.isEmpty()) {
+                    item(key = "empty") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillParentMaxHeight(0.72f),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = if (selectedDate == null) {
+                                    "还没有记录\n对话里被提到的重要日子会自动出现在这里"
+                                } else {
+                                    "这一天还没有记录\n点上方「全部」回到完整时间流"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
+                } else {
                     days.forEach { day ->
                         item(key = "day_${day.date}") {
                             Text(
@@ -183,6 +193,32 @@ fun TimelinePage(
                     }
                 }
             }
+        }
+    }
+
+    if (showDatePicker) {
+        val initialMillis = remember(selectedDate) {
+            selectedDate?.let {
+                runCatching { LocalDate.parse(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+            } ?: System.currentTimeMillis()
+        }
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis ->
+                        val date = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                        vm.selectDate(date.toString())
+                    }
+                    showDatePicker = false
+                }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
+            },
+        ) {
+            DatePicker(state = pickerState, showModeToggle = false)
         }
     }
 
@@ -212,6 +248,68 @@ fun TimelinePage(
         )
     }
 }
+
+/** 日期筛选条:吸顶常驻;「全部」与单日二选一,右侧显示当前范围条数 */
+@Composable
+private fun TimelineDateFilterBar(
+    theme: DiscoverTheme,
+    selectedDate: String?,
+    totalCount: Int,
+    onPickDate: () -> Unit,
+    onClearDate: () -> Unit,
+) {
+    Surface(color = theme.scaffoldBg.copy(alpha = 0.97f)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = selectedDate == null,
+                onClick = onClearDate,
+                label = { Text("全部") },
+            )
+            FilterChip(
+                selected = selectedDate != null,
+                onClick = onPickDate,
+                label = { Text(selectedDate?.let(::dateChipLabel) ?: "选择日期") },
+                leadingIcon = {
+                    Icon(
+                        HugeIcons.Calendar03,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                trailingIcon = if (selectedDate != null) {
+                    {
+                        Icon(
+                            HugeIcons.Cancel01,
+                            contentDescription = "清除日期",
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable(onClick = onClearDate),
+                        )
+                    }
+                } else null,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = if (selectedDate == null) "共 $totalCount 条" else "这一天 $totalCount 条",
+                style = MaterialTheme.typography.labelSmall,
+                color = theme.sub,
+            )
+        }
+    }
+}
+
+/** 日期胶囊文案:本年只写月日,跨年带年份 */
+private fun dateChipLabel(date: String): String = runCatching {
+    val d = LocalDate.parse(date)
+    if (d.year == LocalDate.now().year) "${d.monthValue}月${d.dayOfMonth}日"
+    else "${d.year}年${d.monthValue}月${d.dayOfMonth}日"
+}.getOrDefault(date)
 
 @Composable
 private fun TimelineItemRow(
@@ -269,6 +367,14 @@ private fun nodeBrush(item: TimelineItem): Brush = when {
         Brush.linearGradient(listOf(Color(0xFF6F9BFF), Color(0xFFC07BFF)))
     item is TimelineItem.Dynamic && item.kind == "secret" ->
         Brush.linearGradient(listOf(Color(0xFFC07BFF), Color(0xFF9B6BFF)))
+    item is TimelineItem.Dynamic && item.kind == "thought" ->
+        Brush.linearGradient(listOf(Color(0xFF7FC49A), Color(0xFF4E9C76)))
+    item is TimelineItem.Dynamic && item.kind == "light_on" ->
+        Brush.linearGradient(listOf(Color(0xFFF6C976), Color(0xFFE09B32)))
+    item is TimelineItem.Dynamic && item.kind == "light_off" ->
+        Brush.linearGradient(listOf(Color(0xFFEBD3A3), Color(0xFFC9A05C)))
+    item is TimelineItem.Dynamic && item.kind == "letter" ->
+        Brush.linearGradient(listOf(Color(0xFF8FB3FF), Color(0xFF6D7FE0)))
     item is TimelineItem.Anniversary ->
         Brush.linearGradient(listOf(Color(0xFFE88BB0), Color(0xFFB06BD9)))
     else -> Brush.linearGradient(
@@ -372,6 +478,10 @@ private fun DynamicCard(
                     text = when (item.kind) {
                         "moment" -> "朋友圈"
                         "checkin" -> "打卡"
+                        "thought" -> "碎碎念"
+                        "light_on" -> "留灯"
+                        "light_off" -> "熄灯"
+                        "letter" -> "写信"
                         else -> "心里话"
                     },
                     style = MaterialTheme.typography.labelSmall,
@@ -387,15 +497,35 @@ private fun DynamicCard(
         },
         body = {
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = item.text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (item.masked) {
-                    theme.sub.copy(alpha = 0.7f)
-                } else {
-                    theme.text
-                },
-            )
+            val bodyColor = if (item.masked) theme.sub.copy(alpha = 0.7f) else theme.text
+            if (item.tag != null) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                    ) {
+                        Text(
+                            text = item.tag,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = item.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = bodyColor,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                Text(
+                    text = item.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = bodyColor,
+                )
+            }
         },
     )
 }
@@ -406,12 +536,7 @@ private fun AnniversaryCard(
     entity: me.rerere.rikkahub.data.db.entity.AnniversaryEntity,
     theme: DiscoverTheme,
 ) {
-    val next = nextOccurrence(entity)
-    val countLabel = when {
-        next != null && next.second == 0L -> "就是今天"
-        next != null -> "还有${next.second}天"
-        else -> "已过去"
-    }
+    val countLabel = anniversaryStatusLabel(entity)
     TimelineStickyCard(
         seed = entity.id,
         theme = theme,

@@ -112,25 +112,57 @@ object WorldConstants {
         if (stage < PET_STAGE_NAMES.size) PET_STAGE_NAMES[stage]
         else PET_STAGE_NAMES.last() + "·" + (stage - PET_STAGE_NAMES.size + 2)
 
-    // ---------- 花园 ----------
-    val FLOWERS = linkedMapOf(
-        "sun" to "小葵",
-        "bell" to "风铃",
-        "mint" to "薄荷",
-        "tul" to "郁金香",
-        "dai" to "雏菊",
-        "lav" to "薰衣草",
-        "ros" to "玫瑰",
-        "suc" to "多肉",
+    // ---------- 花园 v3(一茬一茬的循环;用户 2026-12-05 拍板:按时间成长 / 2–6 天一茬 / 剪花·花瓶·押花册·互送) ----------
+    /** 花种表的一行:key = DB 存储的花种;页面显示名/花语/生长时长/习性都在这 */
+    data class FlowerSpec(
+        val name: String, // 页面显示名
+        val en: String, // 英文名(详情卡副标题)
+        val growHours: Int, // 播种到盛放的小时数(水分充足、无虫草)
+        val perennial: Boolean, // 多年生:剪花后回到抽枝再开,最多 PERENNIAL_MAX_CYCLES 茬;一年生剪完空盆
+        val meaning: String, // 花语(花下那行小字)
     )
-    val STAGES = listOf("种子", "新芽", "打苞", "盛放")
-    val STAGE_THRESHOLDS = listOf(0, 6, 14, 26) // growth → stage 档位(>=阈值进位)
-    const val GROWTH_PER_CARE = 1 // 每次园务(浇水/除虫/除草)涨的生长点
+
+    val FLOWERS = linkedMapOf(
+        "sun" to FlowerSpec("向日葵", "sunflower", 96, false, "沉默的爱"),
+        "bell" to FlowerSpec("风铃草", "bellflower", 72, false, "远方来的祝福"),
+        "mint" to FlowerSpec("薄荷", "mint", 60, true, "愿与你再次相逢"),
+        "tul" to FlowerSpec("郁金香", "tulip", 72, false, "爱的告白"),
+        "dai" to FlowerSpec("雏菊", "daisy", 48, false, "深藏在心底的爱"),
+        "lav" to FlowerSpec("薰衣草", "lavender", 84, true, "等待爱情"),
+        "ros" to FlowerSpec("玫瑰", "rose", 144, true, "我爱你"),
+        "suc" to FlowerSpec("多肉", "succulent", 120, true, "坚韧的心"),
+    )
+
+    fun flowerName(species: String?): String = FLOWERS[species]?.name ?: ""
     const val THIRST_MAX = 100
-    const val THIRST_PER_HOUR = 4 // decay-on-read:每小时口渴度增量
+    const val THIRST_PER_HOUR = 4 // decay-on-read:每小时口渴度增量(干透后暂停生长)
     const val THIRSTY_THRESHOLD = 55 // 页面「渴了」判定线
     const val PEST_AFTER_HOURS = 20L // 距上次照料超过此时长才可能生虫长草
     const val PEST_CHANCE = 0.30 // 生虫概率(每次读取判定,落在整点种子上防抖)
+    const val QUALITY_MAX = 100 // 品质满值:干透/带虫会掉,盛放时折算星级
+    const val QUALITY_TIER3 = 85 // ★★★ 上品
+    const val QUALITY_TIER2 = 60 // ★★
+    const val BLOOM_KEEP_HOURS = 48L // 盛放这么久没剪就凋谢
+    const val FERTILIZE_GAIN = 150 // 一次施肥催长的进度(=15%)
+    const val FERTILIZE_COOLDOWN_MS = 6L * 3600_000L // 同一盆施肥冷却
+    const val COMPOST_INITIAL = 2 // 堆肥起始袋数(world_state.compost 列默认值也是这个数)
+    const val REGROWTH_GROWTH = 550 // 多年生剪花/修剪后回到抽枝
+    const val PERENNIAL_MAX_CYCLES = 3 // 多年生最多开几茬
+    const val VASE_GIFT_MAX = 3 // TA 自主送花时一束最多几支(用户手选送花不限)
+    const val GIFT_NOTE_MAX = 80 // 花卡祝福语上限(页面与 TA 工具同口径)
+
+    // 花园动作名(garden_log.action;冷却查询与 TA 活动判定按它比对)
+    const val ACT_SOW = "sow"
+    const val ACT_WATER = "water"
+    const val ACT_WEEP = "weeding"
+    const val ACT_FERTILIZE = "fertilize"
+    const val ACT_HARVEST = "harvest"
+    const val ACT_TIDY = "tidy"
+    const val ACT_REPLANT = "replant"
+    const val ACT_BLOOM = "bloom"
+    const val ACT_WILT = "wilt"
+    const val ACT_GIFT = "gift"
+    const val ACTOR_GARDEN = "garden" // 花园自己的事件(开花/凋谢),不是谁做的
 
     // ---------- 碎碎念 ----------
     // 11 心情词表(七问拍板):key = DB 存储,词/emoji 给页面渲染

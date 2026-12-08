@@ -553,6 +553,7 @@ fun ChatInput(
                             // 微信式按住说话:按下即开录(按钮全程可见,修掉录音中按钮被 asrState 隐藏、没法松手发送的 bug),
                             // 松手发送,上滑取消;快速点按不发送,提示「按住说话」
                             if (onSendVoiceMessage != null &&
+                                !assistant.isLongFormMode &&
                                 assistant.localTools.any { it is LocalToolOption.SendVoice } &&
                                 !voiceState.isActive
                             ) {
@@ -631,11 +632,12 @@ fun ChatInput(
 
                             // 自带"语音转文字"输入按钮:每助手独立开关(showAsrWaveButton),null=跟随全局偏好
                             // 按住说话录音中不显示(转写按钮会挤占麦克风位置,且此 ASR 实例正被录音条占用)
-                            if (!voiceState.isActive &&
+                            if (!assistant.isLongFormMode &&
+                                !voiceState.isActive &&
                                 !recordingVoice &&
                                 (asrState.isAvailable || asrState.isRecording) &&
                                 (assistant.showAsrWaveButton ?: settings.displaySetting.showAsrInputButton)
-                        ) {
+                            ) {
                             AsrButton(
                                 state = asrState,
                                 onClick = {

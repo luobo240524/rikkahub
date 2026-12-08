@@ -20,6 +20,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -77,6 +78,7 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.ChatFontFamily
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.AssistantMode
 import me.rerere.rikkahub.data.model.BubbleBeautify
 import me.rerere.rikkahub.ui.components.ai.ModelSelector
 import me.rerere.rikkahub.ui.components.ai.ReasoningButton
@@ -275,177 +277,219 @@ internal fun AssistantBasicContent(
             HorizontalDivider()
         }
 
-        // 社交与通话:三个每助手开关集中一卡(原来「语音通话」藏在上一张卡最底部,验收⑥反馈找不到)
+        // 社交与通话:发现体系开关集中一卡;长文模式整组收纳,只保留模式选择
         Card(
             colors = CustomColors.cardColorsOnSurfaceContainer
         ) {
             FormItem(
                 modifier = Modifier.padding(8.dp),
                 label = { Text("社交与通话") },
-                description = { Text("以下开关均为每助手独立,控制 TA 在发现体系与语音通话中的能力") },
+                description = {
+                    Text(
+                        if (assistant.isLongFormMode) {
+                            "长文模式：发现体系已收纳；切回小手机模式恢复下方开关"
+                        } else {
+                            "以下开关均为每助手独立，控制 TA 在发现体系与语音通话中的能力"
+                        }
+                    )
+                },
             )
 
             HorizontalDivider()
 
             FormItem(
                 modifier = Modifier.padding(8.dp),
-                label = { Text("发现页入口") },
+                label = { Text("使用模式") },
                 description = {
-                    Text("开启后聊天页顶栏显示地球下拉(发现/朋友圈/心里话/打卡/时间轴/语音通话);关闭 = 顶栏不显示地球")
+                    Text("小手机模式：发现页与社交/语音功能按下方开关完整可用；长文模式：下方全部开关与自主唤醒一并收纳，聊天页只保留纯聊天")
                 },
-                tail = {
-                    Switch(
-                        checked = assistant.discoverEnabled,
-                        onCheckedChange = { onUpdate(assistant.copy(discoverEnabled = it)) }
-                    )
-                }
-            )
-
-            HorizontalDivider()
-
-            FormItem(
-                modifier = Modifier.padding(8.dp),
-                label = { Text("时间轴读写") },
-                description = {
-                    Text("开启后 TA 能查看时间轴、记录事件与设定提醒(默认关,选开)")
-                },
-                tail = {
-                    Switch(
-                        checked = assistant.timelineEnabled,
-                        onCheckedChange = { onUpdate(assistant.copy(timelineEnabled = it)) }
-                    )
-                }
-            )
-
-            HorizontalDivider()
-
-            FormItem(
-                modifier = Modifier.padding(8.dp),
-                label = { Text("我的世界") },
-                description = {
-                    Text("碎碎念/留灯/花园/宠物:TA 获得 world_read/world_write 工具真实参与,发现页与顶栏下拉出现入口,每聊一轮粮仓+1(默认开)")
-                },
-                tail = {
-                    Switch(
-                        checked = assistant.worldEnabled,
-                        onCheckedChange = { onUpdate(assistant.copy(worldEnabled = it)) }
-                    )
-                }
-            )
-
-            HorizontalDivider()
-
-            FormItem(
-                modifier = Modifier.padding(8.dp),
-                label = { Text("生命体征") },
-                description = {
-                    Text("开启后记录 TA 的情绪与心跳,聊天页顶栏出现小角标,发现页新增生命体征页(默认关,选开)")
-                },
-                tail = {
-                    Switch(
-                        checked = assistant.vitalsEnabled,
-                        onCheckedChange = { onUpdate(assistant.copy(vitalsEnabled = it)) }
-                    )
-                }
-            )
-
-            // 状态注入:独立开关随开随关;开=每轮把「此刻」状态注入给 TA,关=TA 照常聊天不受影响
-            if (assistant.vitalsEnabled) {
-                HorizontalDivider()
-                FormItem(
-                    modifier = Modifier.padding(8.dp),
-                    label = { Text("状态注入") },
-                    description = {
-                        Text("开启后每轮对话把 TA 当下的心跳/情绪以「此刻」注入给 TA,TA 能自然感知自己的状态;关闭则完全不注入。需生命体征开着才有真实数据(默认关)")
+            ) {
+                Select(
+                    options = AssistantMode.entries,
+                    selectedOption = assistant.assistantMode,
+                    onOptionSelected = { onUpdate(assistant.copy(assistantMode = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    optionToString = {
+                        if (it == AssistantMode.LONG_FORM) "长文模式" else "小手机模式"
                     },
-                    tail = {
-                        Switch(
-                            checked = assistant.vitalsInjectEnabled,
-                            onCheckedChange = { onUpdate(assistant.copy(vitalsInjectEnabled = it)) }
-                        )
-                    }
                 )
             }
 
             HorizontalDivider()
 
-            FormItem(
-                modifier = Modifier.padding(8.dp),
-                label = { Text("内心世界") },
-                description = {
-                    Text("心潮:11 股驱力随时间与聊天真实涨落,心声/念头/梦落库,TA 每轮感知自己的心事;驱力冲顶时 TA 可能主动来找你(一天最多一次)。发现页与顶栏下拉出现入口(默认开)")
-                },
-                tail = {
-                    Switch(
-                        checked = assistant.innerWorldEnabled,
-                        onCheckedChange = { onUpdate(assistant.copy(innerWorldEnabled = it)) }
-                    )
-                }
-            )
-
-            HorizontalDivider()
-
-            FormItem(
-                modifier = Modifier.padding(8.dp),
-                label = { Text("语音服务") },
-                description = {
-                    Text("该助手的语音总开关(默认关):消息上的小喇叭朗读、语音条、语音通话都以它为准。关闭时喇叭图标直接隐藏,防止误点产生 TTS 花费")
-                },
-                tail = {
-                    Switch(
-                        checked = assistant.voiceServiceEnabled,
-                        onCheckedChange = { onUpdate(assistant.copy(voiceServiceEnabled = it)) }
-                    )
-                }
-            )
-
-            FormItem(
-                modifier = Modifier.padding(8.dp),
-                label = { Text("语音通话与主动来电") },
-                description = {
-                    Text("开启后可在发现页 / 侧边栏与 TA 像打电话一样实时对话;TA 也可能主动来电(一天至多一两次)。需先打开上面的「语音服务」")
-                },
-                tail = {
-                    Switch(
-                        checked = assistant.voiceCallEnabled,
-                        onCheckedChange = { onUpdate(assistant.copy(voiceCallEnabled = it)) }
-                    )
-                }
-            )
-            // 通话专用模型:选了就通话轮走这个模型(快/便宜),文字聊天照旧;未选跟随上方聊天模型
-            if (assistant.voiceCallEnabled) {
-                HorizontalDivider()
+            // 长文模式:下方发现/社交/语音开关整组收纳,数值保留
+            if (!assistant.isLongFormMode) {
                 FormItem(
                     modifier = Modifier.padding(8.dp),
-                    label = { Text("通话专用模型") },
+                    label = { Text("发现页入口") },
                     description = {
-                        Text("语音通话时改用这个模型回复(建议选响应快的),不选则跟随聊天模型;通话轮还会自动只带最近16条历史并屏蔽语音条/表情包工具")
-                    },
-                    content = {
-                        ModelSelector(
-                            modelId = assistant.voiceCallModelId,
-                            providers = providers,
-                            type = ModelType.CHAT,
-                            onSelect = {
-                                onUpdate(assistant.copy(voiceCallModelId = it.id))
-                            },
-                        )
-                    }
-                )
-                HorizontalDivider()
-                // 通话跳过思考:通话轮强制关闭模型思考(思考型模型是通话 30s 延迟的大头)
-                FormItem(
-                    modifier = Modifier.padding(8.dp),
-                    label = { Text("通话跳过思考") },
-                    description = {
-                        Text("通话轮强制关闭模型思考,开口更快(默认开);关闭后通话回复质量略高但等待更久")
+                        Text("开启后聊天页顶栏显示地球下拉(发现/朋友圈/心里话/打卡/时间轴/语音通话);关闭 = 顶栏不显示地球")
                     },
                     tail = {
                         Switch(
-                            checked = assistant.voiceCallSkipThinking,
-                            onCheckedChange = { onUpdate(assistant.copy(voiceCallSkipThinking = it)) }
+                            checked = assistant.discoverEnabled,
+                            onCheckedChange = { onUpdate(assistant.copy(discoverEnabled = it)) }
                         )
                     }
+                )
+
+                HorizontalDivider()
+
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = { Text("时间轴读写") },
+                    description = {
+                        Text("开启后 TA 能查看时间轴、记录事件与设定提醒(默认关,选开)")
+                    },
+                    tail = {
+                        Switch(
+                            checked = assistant.timelineEnabled,
+                            onCheckedChange = { onUpdate(assistant.copy(timelineEnabled = it)) }
+                        )
+                    }
+                )
+
+                HorizontalDivider()
+
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = { Text("我的世界") },
+                    description = {
+                        Text("碎碎念/留灯/花园/宠物:TA 获得 world_read/world_write 工具真实参与,发现页与顶栏下拉出现入口,每聊一轮粮仓+1(默认开)")
+                    },
+                    tail = {
+                        Switch(
+                            checked = assistant.worldEnabled,
+                            onCheckedChange = { onUpdate(assistant.copy(worldEnabled = it)) }
+                        )
+                    }
+                )
+
+                HorizontalDivider()
+
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = { Text("生命体征") },
+                    description = {
+                        Text("开启后记录 TA 的情绪与心跳,聊天页顶栏出现小角标,发现页新增生命体征页(默认关,选开)")
+                    },
+                    tail = {
+                        Switch(
+                            checked = assistant.vitalsEnabled,
+                            onCheckedChange = { onUpdate(assistant.copy(vitalsEnabled = it)) }
+                        )
+                    }
+                )
+
+                // 状态注入:独立开关随开随关;开=每轮把「此刻」状态注入给 TA,关=TA 照常聊天不受影响
+                if (assistant.vitalsEnabled) {
+                    HorizontalDivider()
+                    FormItem(
+                        modifier = Modifier.padding(8.dp),
+                        label = { Text("状态注入") },
+                        description = {
+                            Text("开启后每轮对话把 TA 当下的心跳/情绪以「此刻」注入给 TA,TA 能自然感知自己的状态;关闭则完全不注入。需生命体征开着才有真实数据(默认关)")
+                        },
+                        tail = {
+                            Switch(
+                                checked = assistant.vitalsInjectEnabled,
+                                onCheckedChange = { onUpdate(assistant.copy(vitalsInjectEnabled = it)) }
+                            )
+                        }
+                    )
+                }
+
+                HorizontalDivider()
+
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = { Text("内心世界") },
+                    description = {
+                        Text("心潮:11 股驱力随时间与聊天真实涨落,心声/念头/梦落库,TA 每轮感知自己的心事;驱力冲顶时 TA 可能主动来找你(一天最多一次)。发现页与顶栏下拉出现入口(默认开)")
+                    },
+                    tail = {
+                        Switch(
+                            checked = assistant.innerWorldEnabled,
+                            onCheckedChange = { onUpdate(assistant.copy(innerWorldEnabled = it)) }
+                        )
+                    }
+                )
+
+                HorizontalDivider()
+
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = { Text("语音服务") },
+                    description = {
+                        Text("该助手的语音总开关(默认关):消息上的小喇叭朗读、语音条、语音通话都以它为准。关闭时喇叭图标直接隐藏,防止误点产生 TTS 花费")
+                    },
+                    tail = {
+                        Switch(
+                            checked = assistant.voiceServiceEnabled,
+                            onCheckedChange = { onUpdate(assistant.copy(voiceServiceEnabled = it)) }
+                        )
+                    }
+                )
+
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = { Text("语音通话与主动来电") },
+                    description = {
+                        Text("开启后可在发现页 / 侧边栏与 TA 像打电话一样实时对话;TA 也可能主动来电(一天至多一两次)。需先打开上面的「语音服务」")
+                    },
+                    tail = {
+                        Switch(
+                            checked = assistant.voiceCallEnabled,
+                            onCheckedChange = { onUpdate(assistant.copy(voiceCallEnabled = it)) }
+                        )
+                    }
+                )
+                // 通话专用模型:选了就通话轮走这个模型(快/便宜),文字聊天照旧;未选跟随上方聊天模型
+                if (assistant.voiceCallEnabled) {
+                    HorizontalDivider()
+                    FormItem(
+                        modifier = Modifier.padding(8.dp),
+                        label = { Text("通话专用模型") },
+                        description = {
+                            Text("语音通话时改用这个模型回复(建议选响应快的),不选则跟随聊天模型;通话轮还会自动只带最近16条历史并屏蔽语音条/表情包工具")
+                        },
+                        content = {
+                            ModelSelector(
+                                modelId = assistant.voiceCallModelId,
+                                providers = providers,
+                                type = ModelType.CHAT,
+                                onSelect = {
+                                    onUpdate(assistant.copy(voiceCallModelId = it.id))
+                                },
+                            )
+                        }
+                    )
+                    HorizontalDivider()
+                    // 通话跳过思考:通话轮强制关闭模型思考(思考型模型是通话 30s 延迟的大头)
+                    FormItem(
+                        modifier = Modifier.padding(8.dp),
+                        label = { Text("通话跳过思考") },
+                        description = {
+                            Text("通话轮强制关闭模型思考,开口更快(默认开);关闭后通话回复质量略高但等待更久")
+                        },
+                        tail = {
+                            Switch(
+                                checked = assistant.voiceCallSkipThinking,
+                                onCheckedChange = { onUpdate(assistant.copy(voiceCallSkipThinking = it)) }
+                            )
+                        }
+                    )
+                }
+            }
+            // 长文模式收纳结束
+
+            if (assistant.isLongFormMode) {
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = { Text("已收纳") },
+                    description = {
+                        Text("发现页入口、时间轴、我的世界、生命体征、内心世界、语音服务、语音通话、自主唤醒（含顶栏时钟）。数值保留，切回小手机模式恢复。")
+                    },
                 )
             }
         }
@@ -766,100 +810,104 @@ internal fun AssistantBasicContent(
                 HorizontalDivider()
             }
             HorizontalDivider()
-            FormItem(
-                modifier = Modifier.padding(8.dp),
-                label = {
-                    Text(stringResource(R.string.assistant_page_autonomous_wake))
-                },
-                description = {
-                    Text(stringResource(R.string.assistant_page_autonomous_wake_desc))
-                },
-                tail = {
-                    Switch(
-                        checked = assistant.autonomousWake,
-                        onCheckedChange = {
-                            onUpdate(
-                                assistant.copy(
-                                    autonomousWake = it
-                                )
-                            )
-                        }
-                    )
-                }
-            )
-            if (assistant.autonomousWake) {
-                // 静默提醒开关：开启后满1小时无新消息后台提醒；关闭=仅唤醒事项到点才提醒
+            // 长文模式:自主唤醒整组收纳
+            if (!assistant.isLongFormMode) {
                 FormItem(
                     modifier = Modifier.padding(8.dp),
                     label = {
-                        Text("静默提醒")
+                        Text(stringResource(R.string.assistant_page_autonomous_wake))
                     },
                     description = {
-                        Text("满1小时无新消息时后台主动关心一句（夜间23点-9点不生效）；关闭 = 仅唤醒事项到点才提醒")
+                        Text(stringResource(R.string.assistant_page_autonomous_wake_desc))
                     },
                     tail = {
                         Switch(
-                            checked = assistant.idleNotifyEnabled,
+                            checked = assistant.autonomousWake,
                             onCheckedChange = {
                                 onUpdate(
                                     assistant.copy(
-                                        idleNotifyEnabled = it
+                                        autonomousWake = it
                                     )
                                 )
                             }
                         )
                     }
                 )
-                FormItem(
-                    modifier = Modifier.padding(8.dp),
-                    label = {
-                        Text(stringResource(R.string.assistant_page_autonomous_wake_prompt))
-                    },
-                    description = {
-                        Text(stringResource(R.string.assistant_page_custom_prompt_hint))
-                    },
-                ) {
-                    OutlinedTextField(
-                        value = assistant.wakePrompt ?: "",
-                        onValueChange = { text ->
-                            onUpdate(assistant.copy(wakePrompt = text))
+                if (assistant.autonomousWake) {
+                    // 静默提醒开关：开启后满1小时无新消息后台提醒；关闭=仅唤醒事项到点才提醒
+                    FormItem(
+                        modifier = Modifier.padding(8.dp),
+                        label = {
+                            Text("静默提醒")
                         },
-                        placeholder = {
-                            Text(stringResource(R.string.assistant_page_autonomous_wake_prompt_hint))
+                        description = {
+                            Text("满1小时无新消息时后台主动关心一句（夜间23点-9点不生效）；关闭 = 仅唤醒事项到点才提醒")
                         },
-                        minLines = 4,
-                        maxLines = 12,
-                        modifier = Modifier.fillMaxWidth(),
+                        tail = {
+                            Switch(
+                                checked = assistant.idleNotifyEnabled,
+                                onCheckedChange = {
+                                    onUpdate(
+                                        assistant.copy(
+                                            idleNotifyEnabled = it
+                                        )
+                                    )
+                                }
+                            )
+                        }
                     )
-                    TextButton(onClick = {
-                        onUpdate(assistant.copy(wakePrompt = me.rerere.rikkahub.service.AUTONOMOUS_WAKE_PROMPT))
-                    }) {
-                        Text(stringResource(R.string.assistant_page_prompt_reset))
+                    FormItem(
+                        modifier = Modifier.padding(8.dp),
+                        label = {
+                            Text(stringResource(R.string.assistant_page_autonomous_wake_prompt))
+                        },
+                        description = {
+                            Text(stringResource(R.string.assistant_page_custom_prompt_hint))
+                        },
+                    ) {
+                        OutlinedTextField(
+                            value = assistant.wakePrompt ?: "",
+                            onValueChange = { text ->
+                                onUpdate(assistant.copy(wakePrompt = text))
+                            },
+                            placeholder = {
+                                Text(stringResource(R.string.assistant_page_autonomous_wake_prompt_hint))
+                            },
+                            minLines = 4,
+                            maxLines = 12,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextButton(onClick = {
+                            onUpdate(assistant.copy(wakePrompt = me.rerere.rikkahub.service.AUTONOMOUS_WAKE_PROMPT))
+                        }) {
+                            Text(stringResource(R.string.assistant_page_prompt_reset))
+                        }
                     }
-                }
-                FormItem(
-                    modifier = Modifier.padding(8.dp),
-                    label = {
-                        Text(stringResource(R.string.assistant_page_wake_daily_limit_title))
-                    },
-                    description = {
-                        Text(stringResource(R.string.assistant_page_wake_daily_limit_desc))
-                    },
-                ) {
-                    OutlinedTextField(
-                        value = if (assistant.wakeDailyLimit == 0) "" else assistant.wakeDailyLimit.toString(),
-                        onValueChange = { text ->
-                            val limit = text.filter { it.isDigit() }.toIntOrNull() ?: 0
-                            onUpdate(assistant.copy(wakeDailyLimit = limit.coerceIn(0, 500)))
+                    FormItem(
+                        modifier = Modifier.padding(8.dp),
+                        label = {
+                            Text(stringResource(R.string.assistant_page_wake_daily_limit_title))
                         },
-                        placeholder = { Text("20") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                        description = {
+                            Text(stringResource(R.string.assistant_page_wake_daily_limit_desc))
+                        },
+                    ) {
+                        OutlinedTextField(
+                            value = if (assistant.wakeDailyLimit == 0) "" else assistant.wakeDailyLimit.toString(),
+                            onValueChange = { text ->
+                                val limit = text.filter { it.isDigit() }.toIntOrNull() ?: 0
+                                onUpdate(assistant.copy(wakeDailyLimit = limit.coerceIn(0, 500)))
+                            },
+                            placeholder = { Text("20") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    HorizontalDivider()
                 }
-                HorizontalDivider()
             }
+            // 长文唤醒收纳结束
             HorizontalDivider()
             FormItem(
                 modifier = Modifier.padding(8.dp),
@@ -1035,55 +1083,131 @@ internal fun AssistantBasicContent(
                     )
                 }
             )
-            if (assistant.quoteHighlight) {
+            // 引号内文字虚线（独立开关，颜色与高亮共用）
+            FormItem(
+                modifier = Modifier.padding(8.dp),
+                label = {
+                    Text(stringResource(R.string.assistant_page_quote_dash_title))
+                },
+                description = {
+                    Text(stringResource(R.string.assistant_page_quote_dash_desc))
+                },
+                tail = {
+                    Switch(
+                        checked = assistant.quoteDashUnderline,
+                        onCheckedChange = {
+                            onUpdate(assistant.copy(quoteDashUnderline = it))
+                        }
+                    )
+                }
+            )
+            if (assistant.quoteHighlight || assistant.quoteDashUnderline) {
                 FormItem(
                     modifier = Modifier.padding(8.dp),
                     label = {
                         Text(stringResource(R.string.assistant_page_quote_highlight_color))
                     },
                     content = {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        var showQuoteCustom by remember { mutableStateOf(false) }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             val colorScheme = MaterialTheme.colorScheme
-                            val options: List<Triple<String, Int, androidx.compose.ui.graphics.Color>> = listOf(
-                                Triple("theme", R.string.quote_color_theme, colorScheme.tertiary),
-                                Triple("red", R.string.quote_color_red, Color(0xFFE57373)),
-                                Triple("yellow", R.string.quote_color_yellow, Color(0xFFFFB74D)),
-                                Triple("blue", R.string.quote_color_blue, Color(0xFF64B5F6)),
-                                Triple("green", R.string.quote_color_green, Color(0xFF81C784)),
-                            )
-                            options.forEach { (key, labelRes, color) ->
-                                val selected = assistant.quoteHighlightColor == key
+                            // 自定义取色状态(声明在 Row 外:下方滑杆区也引用)
+                            val customActive = assistant.quoteHighlightColor.startsWith("#")
+                            val customColor = if (customActive) {
+                                runCatching {
+                                    Color(android.graphics.Color.parseColor(assistant.quoteHighlightColor.trim()))
+                                }.getOrDefault(colorScheme.tertiary)
+                            } else {
+                                colorScheme.tertiary
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val options: List<Triple<String, Int, androidx.compose.ui.graphics.Color>> = listOf(
+                                    Triple("theme", R.string.quote_color_theme, colorScheme.tertiary),
+                                    Triple("red", R.string.quote_color_red, Color(0xFFE57373)),
+                                    Triple("yellow", R.string.quote_color_yellow, Color(0xFFFFB74D)),
+                                    Triple("blue", R.string.quote_color_blue, Color(0xFF64B5F6)),
+                                    Triple("green", R.string.quote_color_green, Color(0xFF81C784)),
+                                )
+                                options.forEach { (key, labelRes, color) ->
+                                    val selected = assistant.quoteHighlightColor == key
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(color)
+                                            .border(
+                                                width = if (selected) 3.dp else 1.dp,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.outlineVariant
+                                                },
+                                                shape = CircleShape,
+                                            )
+                                            .clickable {
+                                                onUpdate(assistant.copy(quoteHighlightColor = key))
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = HugeIcons.Tick01,
+                                                contentDescription = stringResource(labelRes),
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                // 自定义取色:彩虹渐变块,点开下方滑杆(复用气泡边框取色器),存 #RRGGBB
                                 Box(
                                     modifier = Modifier
                                         .size(32.dp)
                                         .clip(CircleShape)
-                                        .background(color)
+                                        .background(
+                                            Brush.sweepGradient(
+                                                listOf(
+                                                    Color(0xFFE57373), Color(0xFFFFB74D), Color(0xFF81C784),
+                                                    Color(0xFF64B5F6), Color(0xFFB39DDB), Color(0xFFE57373),
+                                                )
+                                            )
+                                        )
                                         .border(
-                                            width = if (selected) 3.dp else 1.dp,
-                                            color = if (selected) {
+                                            width = if (customActive) 3.dp else 1.dp,
+                                            color = if (customActive) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.outlineVariant
                                             },
                                             shape = CircleShape,
                                         )
-                                        .clickable {
-                                            onUpdate(assistant.copy(quoteHighlightColor = key))
-                                        },
+                                        .clickable { showQuoteCustom = !showQuoteCustom },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (selected) {
+                                    if (customActive) {
                                         Icon(
                                             imageVector = HugeIcons.Tick01,
-                                            contentDescription = stringResource(labelRes),
+                                            contentDescription = stringResource(R.string.quote_color_custom),
                                             tint = Color.White,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
                                 }
+                            }
+                            if (showQuoteCustom) {
+                                BorderColorEditor(
+                                    color = customColor,
+                                    onColorChange = { c ->
+                                        onUpdate(
+                                            assistant.copy(
+                                                quoteHighlightColor = "#%06X".format(c.toArgb() and 0xFFFFFF)
+                                            )
+                                        )
+                                    },
+                                )
                             }
                         }
                     }
@@ -1153,6 +1277,7 @@ internal fun AssistantBasicContent(
                             assistant.copy(
                                 chatFontFamily = ChatFontFamily.CUSTOM,
                                 chatCustomFontPath = path,
+                                chatCustomFontName = name,
                             )
                         )
                         android.widget.Toast.makeText(context, "字体已导入：$name", android.widget.Toast.LENGTH_SHORT).show()
@@ -1169,16 +1294,30 @@ internal fun AssistantBasicContent(
                     ChatFontFamily.CUSTOM to "自定义",
                 )
                 // 每个选项用对应字体渲染，方便预览
-                val customPreviewFont = assistant.chatCustomFontPath?.let { path ->
-                    remember(path) {
+                val customFontFile = remember(assistant.chatCustomFontPath) {
+                    assistant.chatCustomFontPath?.let { path ->
+                        java.io.File(context.filesDir, path).takeIf { it.isFile }
+                    }
+                }
+                val customPreviewFont = remember(customFontFile) {
+                    customFontFile?.let { file ->
                         runCatching {
                             androidx.compose.ui.text.font.FontFamily(
-                                android.graphics.Typeface.createFromFile(
-                                    java.io.File(context.filesDir, path)
-                                )
+                                android.graphics.Typeface.createFromFile(file)
                             )
                         }.getOrNull()
                     }
+                }
+                // 下拉显示导入时的字体名；旧数据没存名字时读字体内部家族名，兜底「自定义字体」
+                val customFontName = remember(customFontFile, assistant.chatCustomFontName) {
+                    assistant.chatCustomFontName
+                        ?.substringAfterLast('/')
+                        ?.substringBeforeLast('.')
+                        ?.takeIf { it.isNotBlank() }
+                        ?: customFontFile?.let {
+                            me.rerere.rikkahub.utils.FontNameReader.readFamilyName(it)
+                        }
+                        ?: "自定义字体"
                 }
                 fun previewFontFamily(family: ChatFontFamily?): androidx.compose.ui.text.font.FontFamily? =
                     when (family) {
@@ -1190,6 +1329,13 @@ internal fun AssistantBasicContent(
                     }
                 val currentFontLabel = fontOptions.firstOrNull { it.first == assistant.chatFontFamily }?.second
                     ?: "跟随全局"
+                val currentFontDisplay = if (assistant.chatFontFamily == ChatFontFamily.CUSTOM &&
+                    assistant.chatCustomFontPath != null
+                ) {
+                    "$currentFontLabel · $customFontName"
+                } else {
+                    currentFontLabel
+                }
                 val currentPreviewStyle = previewFontFamily(assistant.chatFontFamily)?.let {
                     androidx.compose.ui.text.TextStyle(fontFamily = it)
                 }
@@ -1199,7 +1345,7 @@ internal fun AssistantBasicContent(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            currentFontLabel + "  ▾",
+                            currentFontDisplay + "  ▾",
                             style = currentPreviewStyle
                                 ?: androidx.compose.ui.text.TextStyle.Default,
                         )
@@ -1217,8 +1363,7 @@ internal fun AssistantBasicContent(
                                     val suffix = if (family == ChatFontFamily.CUSTOM &&
                                         assistant.chatCustomFontPath != null
                                     ) {
-                                        "（" + assistant.chatCustomFontPath!!.substringAfterLast('/')
-                                            .substringBeforeLast('.') + "）"
+                                        "（" + customFontName + "）"
                                     } else ""
                                     Text(
                                         label + suffix,
@@ -1238,7 +1383,7 @@ internal fun AssistantBasicContent(
                                     if (family == ChatFontFamily.CUSTOM) {
                                         fontPickerLauncher.launch(AssistantFontMimeTypes)
                                     } else {
-                                        onUpdate(assistant.copy(chatFontFamily = family, chatCustomFontPath = null))
+                                        onUpdate(assistant.copy(chatFontFamily = family, chatCustomFontPath = null, chatCustomFontName = null))
                                     }
                                 },
                             )

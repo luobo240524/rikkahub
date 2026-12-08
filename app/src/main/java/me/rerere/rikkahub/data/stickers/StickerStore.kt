@@ -179,6 +179,26 @@ class StickerStore(private val context: Context) {
         saveIndex(result)
     }
 
+    /**
+     * 拖动排序(r426):把 id 移到「工具注入视图」的第 toIndex 位(0 起)。
+     * 视图 = 置顶优先 + 列表顺序(sortedForTool);重排后把视图顺序写回底层列表——
+     * sortedForTool 是稳定排序且置顶段恒在前,写回后再排序结果不变(自洽)。
+     * 约束:非置顶项不能拖进置顶段、置顶项不能拖出置顶段(目标位自动钳制)。
+     * 顺序变化会让 send_sticker 系统提示重建一次(前缀缓存一次性失效,与改含义同机制)。
+     */
+    fun moveTo(id: String, toIndex: Int) {
+        val view = sortedForTool()
+        val from = view.indexOfFirst { it.id == id }
+        if (from < 0) return
+        val pinnedCount = view.count { it.pinned }
+        var to = toIndex.coerceIn(0, view.lastIndex)
+        to = if (view[from].pinned) to.coerceAtMost(pinnedCount - 1) else to.coerceAtLeast(pinnedCount)
+        if (to == from) return
+        saveIndex(view.toMutableList().apply {
+            add(to, removeAt(from))
+        })
+    }
+
     /** 修改表情包含义（同步索引；注意会改变工具提示词内容，缓存会重建一次） */
     fun updateDescription(id: String, description: String) {
         val cur = _stickers.value

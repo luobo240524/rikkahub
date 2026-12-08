@@ -310,7 +310,9 @@ private fun ChatPageContent(
     val workspaceRepository: WorkspaceRepository = koinInject()
     var previewMode by rememberSaveable { mutableStateOf(false) }
     val stickerStore: StickerStore = koinInject()
-    val stickers by stickerStore.stickers.collectAsStateWithLifecycle()
+    // r426: 面板按「工具注入视图」顺序展示(置顶优先+手动拖动序),与 send_sticker 的 s1..sN 编号一致;
+    // sortedByDescending 是稳定排序,等价于 StickerStore.sortedForTool()
+    val stickers = stickerStore.stickers.collectAsStateWithLifecycle().value.sortedByDescending { it.pinned }
     val assistant = setting.getCurrentAssistant()
     var showFilesSheet by remember { mutableStateOf(false) }
     val attachmentPickerActions = rememberChatAttachmentPickerActions(
@@ -722,6 +724,7 @@ private fun ChatFilesPickerSheet(
             onUpdateSearchMode = onUpdateSearchMode,
             onUpdateSearchService = onUpdateSearchService,
             onStartVoiceMode = if (
+                !setting.getCurrentAssistant().isLongFormMode &&
                 setting.getSelectedASRProvider()?.supportsServerVadVoiceMode == true &&
                 voiceState.phase == VoicePhase.Off
             ) {
@@ -799,7 +802,7 @@ private fun TopBar(
                         )
                         // 生命体征迷你角标:♥ bpm,点按进生命体征页(每助手开关);
                         // 定宽 wrap-content,不套 weight Box——weight 配额会二次压缩(r326)
-                        if (assistant.vitalsEnabled) {
+                        if (!assistant.isLongFormMode && assistant.vitalsEnabled) {
                             me.rerere.rikkahub.ui.pages.vitals.VitalsMiniBadge()
                         }
                     }
@@ -820,8 +823,11 @@ private fun TopBar(
         actions = {
             // 顶部功能收纳(showFeatureHub,全局) × 发现页开关(discoverEnabled,每助手):
             // 全局关 = 所有助手顶栏隐藏社交下拉(地球);发现页关 = 该助手隐藏地球。
-            // 自主唤醒开启的助手不受影响 → 图标退化为时钟(仅唤醒任务入口),不会彻底消失
-            if (settings.getCurrentAssistant().discoverEnabled || settings.getCurrentAssistant().autonomousWake) {
+            // 自主唤醒开启的助手不受影响 → 图标退化为时钟(仅唤醒任务入口),不会彻底消失。
+            // 长文模式:发现体系与唤醒整组收纳,顶栏不出现地球/时钟。
+            if (!settings.getCurrentAssistant().isLongFormMode &&
+                (settings.getCurrentAssistant().discoverEnabled || settings.getCurrentAssistant().autonomousWake)
+            ) {
                 WakeCapsule(
                     conversationId = conversation.id,
                     assistant = settings.getCurrentAssistant(),

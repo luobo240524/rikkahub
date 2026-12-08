@@ -103,6 +103,7 @@ import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.repository.memoryId
 import me.rerere.rikkahub.data.music.MusicPlayerController
 import me.rerere.rikkahub.data.innerworld.DriveEngine
+import me.rerere.rikkahub.data.world.GardenEngine
 import me.rerere.rikkahub.data.world.WorldRepository
 import me.rerere.rikkahub.data.world.WorldConstants
 import me.rerere.rikkahub.web.BadRequestException
@@ -312,7 +313,7 @@ class ChatService(
         runCatching {
             val conv = session.state.value
             val assistant = settingsStore.settingsFlow.value.getAssistantById(conv.assistantId)
-            if (assistant?.vitalsEnabled == true) {
+            if (assistant?.let { !it.isLongFormMode && it.vitalsEnabled } == true) {
                 vitalsRecorder.pulse(
                     subject = assistant.id.toString(),
                     kind = "msg_out",
@@ -522,7 +523,7 @@ class ChatService(
                 val assistant = settings.getAssistantById(currentConversation.assistantId)
                     ?: settings.getCurrentAssistant()
                 // 生命体征:用户消息进入打点(仅开启 vitalsEnabled 的助手;fire-and-forget 不影响主链路)
-                if (assistant.vitalsEnabled) {
+                if (assistant.vitalsEnabled && !assistant.isLongFormMode) {
                     vitalsRecorder.pulse(
                         subject = assistant.id.toString(),
                         kind = "msg_in",
@@ -919,7 +920,7 @@ class ChatService(
             ?: settings.getCurrentAssistant()
         // 「我的世界」粮仓:每聊一轮 +1(每助手总开关门控;失败不影响消息流)
         // 后台通知/唤醒/活动轮不是聊天轮(hiddenInput != null):不加粮仓,也不做「见面」满足扣减
-        if (!backgroundActivity && hiddenInput == null && assistant.worldEnabled) {
+        if (!backgroundActivity && hiddenInput == null && assistant.worldEnabled && !assistant.isLongFormMode) {
             runCatching { worldRepository.incrementGranary(assistant.id.toString()) }
                 .onFailure { android.util.Log.w("ChatService", "incrementGranary failed", it) }
         }
@@ -930,7 +931,7 @@ class ChatService(
         val userAlias = resolveUserAlias(assistant)
         // 「我的世界」行为告知:用户上一轮之后在世界页做过的事(写碎碎念/留灯/园务/喂宠等),
         // 下一轮注入让助手知晓(r341:措辞改为硬性要求,模型此前理解为可提可不提,用户感知"不知晓")
-        val worldNoticePrompt = if (!backgroundActivity && assistant.worldEnabled) {
+        val worldNoticePrompt = if (!backgroundActivity && assistant.worldEnabled && !assistant.isLongFormMode) {
             runCatching {
                 val (actions, newest) = worldRepository.collectUserActionsSince(assistant.id.toString())
                 if (actions.isEmpty()) null else {
@@ -948,6 +949,7 @@ class ChatService(
         // 一起听上下文注入:助手开了 music_control 且正在播放时,让助手每轮知道当前歌与歌词(边听边聊)
         val musicStatusPrompt = if (
             !backgroundActivity &&
+            !assistant.isLongFormMode &&
             assistant.localTools.contains(LocalToolOption.MusicControl) &&
             musicPlayer.state.value.isActive
         ) {
@@ -957,7 +959,7 @@ class ChatService(
         // r394b: 加 24h 活跃门控——currentBook 永远返回最近读过的书(哪怕一个月没碰),
         // 之前导致「没在读书 TA 也突然提共读进度」;只有最近 24h 内真的翻过页才注入,
         // 且明确要求不主动提。currentBook 兜底分支(从未打开取最新导入)返回的书 lastReadAt=0,天然被拦。
-        val readStatusPrompt = if (!backgroundActivity && assistant.localTools.contains(LocalToolOption.ReadTogether)) {
+        val readStatusPrompt = if (!backgroundActivity && !assistant.isLongFormMode && assistant.localTools.contains(LocalToolOption.ReadTogether)) {
             readTogether.currentBook()?.takeIf {
                 it.lastReadAt > 0 && System.currentTimeMillis() - it.lastReadAt < 24L * 3_600_000L
             }?.let { book ->
@@ -993,7 +995,7 @@ class ChatService(
         } else null
         // 生命体征「此刻」状态注入:每助手独立开关(vitalsInjectEnabled,随开随关),开=TA 知道自己当下的身体与情绪,关=完全不注入。
         // 需 vitalsEnabled 也在开(有真实打点数据才注入,避免永远静息的假状态)
-        val vitalsNowPrompt = if (!backgroundActivity && assistant.vitalsEnabled && assistant.vitalsInjectEnabled) {
+        val vitalsNowPrompt = if (!backgroundActivity && assistant.vitalsEnabled && assistant.vitalsInjectEnabled && !assistant.isLongFormMode) {
             vitalsRecorder.nowPrompt(assistant.id.toString(), userAlias)
         } else null
         // 关系账本注入(r411):信任/亲密/亏欠只影响「愿不愿意主动、说多近」,不碰语气台词,
@@ -1003,12 +1005,12 @@ class ChatService(
         } else null
         // 懒生成兜底:每天 05:00 后第一次真实聊天时,若今天还没有梦,后台补一条
         // (不阻塞本轮回复;DreamGenerator 内部按天/按助手去重,已梦过或失败过不会重复调模型)
-        if (!backgroundActivity && hiddenInput == null && assistant.innerWorldEnabled) {
+        if (!backgroundActivity && hiddenInput == null && assistant.innerWorldEnabled && !assistant.isLongFormMode) {
             dreamGenerator.request(assistant.id, "chat")
         }
         // 昨夜的梦:内心世界开启时把最近 24h 的梦带进上下文,TA 被问起时能答;
         // 不主动复述,也不暴露「数据库/记录」这类来源。没梦/超时则不注入。
-        val dreamPrompt = if (!backgroundActivity && assistant.innerWorldEnabled) {
+        val dreamPrompt = if (!backgroundActivity && assistant.innerWorldEnabled && !assistant.isLongFormMode) {
             runCatching { innerWorldRecorder.latestDream(assistant.id.toString()) }.getOrNull()
                 ?.takeIf { System.currentTimeMillis() - it.createdAt < 24L * 3_600_000L }
                 ?.let { dream ->
@@ -1131,7 +1133,9 @@ class ChatService(
                 }
                 val memoryFilesList = memoryRepository.getFiles(assistant.memoryId)
                 listOfNotNull(
-                    me.rerere.rikkahub.data.ai.buildInnerVoiceBlock(tailBase),
+                    if (assistant.innerWorldEnabled && !assistant.isLongFormMode) {
+                        me.rerere.rikkahub.data.ai.buildInnerVoiceBlock(tailBase)
+                    } else null,
                     // r394b: 记忆行级召回块——按最近3条用户消息实时变化,搬出 system 才保得住前缀缓存
                     me.rerere.rikkahub.data.ai.prompts.buildMemoryRecallBlock(
                         files = memoryFilesList,
@@ -1147,6 +1151,9 @@ class ChatService(
                     readStatusPrompt,
                     // r394b: 一起听注入含当前歌词行(播放中每秒都变),听歌期间同样打穿缓存
                     musicStatusPrompt,
+                    // r424: 时间感知——「现在几点」放块的最后一行,紧挨结尾的用户消息(注意力最强);
+                    // 本块本就每轮变化,不额外破坏前缀缓存;此行也让唤醒/后台轮拿到时钟
+                    nowTimeLine().takeIf { it.isNotBlank() },
                 ).joinToString("\n\n").takeIf { it.isNotBlank() }?.let {
                     UIMessage.system(it).copy(isSynthetic = true)
                 }
@@ -1390,6 +1397,16 @@ class ChatService(
 
     private fun wakeConvTag(conversationId: Uuid) = "wake_conv_$conversationId"
 
+    /** 时间戳是否落在今天（本地时区 0 点起），用于每日唤醒上限计数 */
+    private fun isSameLocalDay(ts: Long): Boolean {
+        val cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        return ts >= cal.timeInMillis
+    }
+
     /** 任务唯一键：会话+事项（同一事项重新安排=替换，不同事项并行共存） */
     private fun wakeTaskKey(conversationId: Uuid, note: String, spec: String): String {
         val digest = java.security.MessageDigest.getInstance("MD5")
@@ -1415,13 +1432,13 @@ class ChatService(
         val userAlias = resolveUserAlias(assistant)
         val workManager = WorkManager.getInstance(context)
 
-        // 唤醒开关关闭 = 明确取消该会话全部任务
-        if (!assistant.autonomousWake) {
+        // 唤醒开关关闭(或长文模式收纳唤醒) = 明确取消该会话全部任务
+        if (!assistant.autonomousWake || assistant.isLongFormMode) {
             workManager.cancelAllWorkByTag(wakeConvTag(conversationId))
             wakeRegistry.markAllCancelled(conversationId.toString())
             // 反馈回路：模型输出了标记但开关关闭 → 回写隐藏备注，防止模型谎报已设置
             if (WAKE_TAG.containsMatchIn(trailingAssistantWakeText(conversationId))) {
-                postWakeRejectionNote(conversationId, "自主唤醒开关已关闭，标记不会被处理")
+                postWakeRejectionNote(conversationId, "自主唤醒开关已关闭或处于长文模式，标记不会被处理")
             }
             return WakeOutcome.CANCELLED
         }
@@ -1460,7 +1477,7 @@ class ChatService(
             // 无标记：保留已安排的任务（一次性与循环都不被中间对话取消）
             Logging.log(TAG, "handleWakeSchedule: no wake marker, keep existing schedules")
             // 防谎言：模型声称已设置提醒/唤醒，却没输出任何 <wake> 标记 → 系统实际什么都没安排，可见提示
-            if (assistant.autonomousWake &&
+            if (assistant.autonomousWake && !assistant.isLongFormMode &&
                 trailingAssistantText.contains(Regex("已设置|已经设置|已安排|已经安排|已定好|已为您设置")) &&
                 trailingAssistantText.contains(Regex("提醒|唤醒"))
             ) {
@@ -1759,6 +1776,52 @@ class ChatService(
                     wakeRegistry.markAllCancelled(conversationId.toString())
                     return@launch
                 }
+                // 长文模式:唤醒整组收纳;已排程的残留任务直接取消,不再生成
+                val wakeSettings = settingsStore.settingsFlow.first()
+                val wakeAssistant = wakeSettings.getAssistantById(exists.assistantId)
+                if (wakeAssistant == null || wakeAssistant.isLongFormMode) {
+                    WorkManager.getInstance(context)
+                        .cancelAllWorkByTag(wakeConvTag(conversationId))
+                    wakeRegistry.markAllCancelled(conversationId.toString())
+                    Logging.log(TAG, "triggerAutonomousWake: long-form mode, cancel wake tasks")
+                    return@launch
+                }
+                // 每日唤醒上限（r429 接通设置，此前只有 UI 字段没有执行逻辑）：0=不限制。
+                // 超限时本轮不生成：一次性任务标记放弃；循环任务续期到下一周期（任务不死，明天照常）
+                if (wakeAssistant.wakeDailyLimit > 0) {
+                    val firedToday = wakeRegistry
+                        .list(assistantId = wakeAssistant.id.toString())
+                        .count { it.status == "FIRED" && isSameLocalDay(it.updatedAt) }
+                    if (firedToday >= wakeAssistant.wakeDailyLimit) {
+                        Logging.log(TAG, "triggerAutonomousWake: daily wake limit reached ($firedToday/${wakeAssistant.wakeDailyLimit}), skip")
+                        if (cycleSpec != null) {
+                            val cycle = parseCycleSpec(cycleSpec)
+                            if (cycle != null) {
+                                val delay = nextCycleDelayMillis(cycle)
+                                WorkManager.getInstance(context).enqueueUniqueWork(
+                                    "autonomous_wake_${conversationId}_${taskKey}",
+                                    ExistingWorkPolicy.REPLACE,
+                                    OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
+                                        .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                                        .addTag(wakeConvTag(conversationId))
+                                        .addTag(noteTag)
+                                        .setInputData(workDataOf(
+                                            AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
+                                            AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
+                                            AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
+                                            AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
+                                            AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(cycle),
+                                        ))
+                                        .build()
+                                )
+                                wakeRegistry.markPending(taskKey, System.currentTimeMillis() + delay)
+                            }
+                        } else if (taskKey.isNotBlank()) {
+                            wakeRegistry.markFailed(taskKey)
+                        }
+                        return@launch
+                    }
+                }
                 // 官方串行模式：唤醒生成注册为会话生成任务（join 接力在位生成，不并发覆盖）
                 // 修复：之前裸调 handleMessageComplete 未注册生成任务，唤醒生成期间 isGenerating=false，
                 // 用户消息并发生成与唤醒生成互相用旧快照覆盖（唤醒后消息全丢、界面回滚的根因）
@@ -1960,14 +2023,36 @@ class ChatService(
                 }.getOrNull()
             }.orEmpty()
         }
-        val prompt = if (resolvedNote.isNotBlank()) {
+        val base = if (resolvedNote.isNotBlank()) {
             "$WAKE_TRIGGER_PROMPT\n\n本次唤醒对应的事项：$resolvedNote（这是你当初安排唤醒时写下的 note，按它执行）"
         } else {
             WAKE_TRIGGER_PROMPT
         }
+        // r424: 唤醒轮补一行当前时间——TA 要知道「现在几点」才能判断此刻该不该开口,
+        // 也才能核对循环任务(每天几点那次)离下一次还有多久;此前唤醒提示词里没有任何时间来源
+        val prompt = nowTimeLine().takeIf { it.isNotBlank() }?.let { "$base\n\n$it" } ?: base
         // 唤醒触发改为系统角色注入：提示应由系统发给模型，而不是以用户身份发出
         return UIMessage.system(prompt = prompt).copy(isSynthetic = true)
     }
+
+    /**
+     * r424: 时间感知注入——模型在普通聊天里没有任何「现在几点」的可靠来源
+     * (messageTemplate 默认「{{ message }}」不带时间,唤醒/系统提示词也不含时间),
+     * 用户反馈「模型不知道我发消息的时间」、绝对时间点的唤醒安排也排不准。
+     * 统一用这一行注入本地当前时间:
+     * - 普通聊天:拼进尾部状态块的最后一行,紧挨结尾的用户消息(注意力最强的位置),
+     *   且该块本就每轮变化,不额外破坏 DeepSeek 前缀缓存;
+     * - 唤醒触发轮:拼进 WAKE_TRIGGER_PROMPT 尾部。
+     */
+    private fun nowTimeLine(): String = runCatching {
+        val now = java.time.ZonedDateTime.now()
+        val d = now.toLocalDate()
+        val weekday = d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.CHINESE)
+        val hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(now)
+        "【现在】本地时间：${d.year}年${d.monthValue}月${d.dayOfMonth}日 $weekday $hm。" +
+            "以此为准理解「现在/今天/刚才/今晚/明天」等时间词；" +
+            "对话中每条消息旁若标注了时间，那是该消息的发送时间，最后一条用户消息的发送时间就是「现在」。"
+    }.getOrNull() ?: ""
 
     // ---- 社交通知：用户在发现页的新动态，后台提醒助手 ----
 
@@ -2298,7 +2383,7 @@ class ChatService(
         if (now.hour >= 23 || now.hour < 9) return
         for (assistant in settings.assistants) {
             // 静默提醒开关(idleNotifyEnabled):关闭 = 仅唤醒事项到点才提醒,不做无新消息轮询
-            if (!assistant.autonomousWake || !assistant.idleNotifyEnabled) continue
+            if (!assistant.autonomousWake || !assistant.idleNotifyEnabled || assistant.isLongFormMode) continue
             runCatching {
                 val convId = pickConversationForAssistant(assistant.id) ?: return@runCatching
                 val conversation = conversationRepo.getConversationById(convId) ?: return@runCatching
@@ -2358,7 +2443,7 @@ class ChatService(
         val now = java.time.LocalDateTime.now()
         if (now.hour >= 23 || now.hour < 9) return
         for (assistant in settings.assistants) {
-            if (!assistant.innerWorldEnabled) continue
+            if (!assistant.innerWorldEnabled || assistant.isLongFormMode) continue
             // 冲顶「主动找你」挂唤醒系统总开关之下(用户 2026-11-29 拍板,与静默提醒同规矩):
             // 唤醒关的助手永不因驱力冲顶醒来,不管内心世界开没开
             if (!assistant.autonomousWake) continue
@@ -2417,7 +2502,7 @@ class ChatService(
         val nowMs = System.currentTimeMillis()
         val today = now.toLocalDate().toString()
         for (assistant in settings.assistants) {
-            if (!assistant.innerWorldEnabled || !assistant.autonomousWake) continue
+            if (!assistant.innerWorldEnabled || !assistant.autonomousWake || assistant.isLongFormMode) continue
             if (!assistant.worldEnabled && !assistant.localTools.contains(LocalToolOption.ReadTogether)) continue
             runCatching {
                 val subject = assistant.id.toString()
@@ -2492,9 +2577,16 @@ class ChatService(
                 "garden" -> {
                     if (!assistant.worldEnabled) continue
                     val plants = runCatching { worldRepository.fetchPlantsWithDecay(subject) }.getOrDefault(emptyList())
+                    val now = System.currentTimeMillis()
+                    // 优先级:渴了 → 有虫草 → 开花了可剪 → 谢了要整理 → 空盆补种
                     val action = when {
-                        plants.any { it.thirst > WorldConstants.THIRSTY_THRESHOLD } -> "water"
+                        plants.any {
+                            GardenEngine.stageOf(it.growth, it.bloomAt, now) != GardenEngine.STAGE_WILTED &&
+                                it.thirst > WorldConstants.THIRSTY_THRESHOLD
+                        } -> "water"
                         plants.any { it.hasPest || it.hasWeed } -> "sweep"
+                        plants.any { GardenEngine.stageOf(it.growth, it.bloomAt, now) == 5 } -> "harvest"
+                        plants.any { GardenEngine.stageOf(it.growth, it.bloomAt, now) == GardenEngine.STAGE_WILTED } -> "tidy"
                         plants.size < 4 -> "sow"
                         else -> null
                     } ?: continue
@@ -2598,6 +2690,9 @@ class ChatService(
         val failed = listOf(
             "不能为空", "都喝饱着", "干干净净", "没有空盆", "还没有宠物", "粮仓空了",
             "刚照顾过", "没成功", "失败", "未知 action", "没有在跟你说话",
+            // 花园 v3 新动作的失败话术(WorldTool.gardenMessage / world_write)
+            "刚施过肥", "堆肥用完了", "不用施肥", "施肥也没用", "等它开了再剪", "不用整理",
+            "没有正在长的花", "花瓶里还没有花",
         ).any { output.contains(it) }
         if (failed) {
             Logging.log(TAG, "finishAutonomousActivity: tool output looks failed, skip relief: ${output.take(80)}")
@@ -2613,6 +2708,8 @@ class ChatService(
         "water" -> "去给最渴的那盆花浇水(用 world_write,action=water)"
         "sweep" -> "去把花盆里的虫子和杂草清掉(用 world_write,action=sweep)"
         "sow" -> "在一个空盆里种下新的花种(用 world_write,action=sow)"
+        "harvest" -> "去把开了的花剪下来,插进花瓶(用 world_write,action=harvest)"
+        "tidy" -> "去整理谢掉的那盆花(用 world_write,action=tidy)"
         "feed" -> "去给饿了的宠物喂食(用 world_write,action=feed)"
         "play" -> "去陪宠物玩一会儿(用 world_write,action=play)"
         "groom" -> "去给宠物梳梳毛(用 world_write,action=groom)"
@@ -2636,6 +2733,8 @@ class ChatService(
         "water" -> "去看了看花,给最渴的那盆浇了水。"
         "sweep" -> "把花盆里的虫草清掉了,看着清爽多了。"
         "sow" -> "在空盆里种下了新的花种,等它发芽。"
+        "harvest" -> "把开了的花剪下来插进了花瓶,屋里像多了点颜色。"
+        "tidy" -> "把谢掉的那盆花收拾了收拾。"
         "feed" -> "给小家伙添了饭,看它吃得挺香。"
         "play" -> "陪小家伙玩了一会儿,心情松快了点。"
         "groom" -> "给小家伙梳了梳毛,它很乖。"

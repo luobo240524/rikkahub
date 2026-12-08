@@ -35,6 +35,12 @@ internal fun applyTimeReminder(
     val tz = TimeZone.currentSystemDefault()
 
     var firstUserFound = false
+    // r425: 间隔只按「真实消息」计算,跳过合成注入块(尾部状态/唤醒触发等 isSynthetic)。
+    // r394 起尾部状态块插在结尾用户消息之前,且其 createdAt=注入时刻(≈现在)——
+    // 原实现拿 messages[i-1] 当「上一条消息」,正好拿到这个合成块,间隔被算成约 0 秒,
+    // 时间提醒从此几乎不再出现(哪怕用户把间隔设成最小 1 分钟),
+    // 模型也就不知道发消息的时间了;这里恢复按上一条真实消息算间隔的原行为。
+    var lastRealInstant: Instant? = null
     for (i in messages.indices) {
         val current = messages[i]
         if (current.role == MessageRole.USER) {
@@ -43,14 +49,14 @@ internal fun applyTimeReminder(
                 firstUserFound = true
                 result.add(buildTimeReminderMessage(null, currInstant))
             } else {
-                val previous = messages[i - 1]
-                val prevInstant = previous.createdAt.toInstant(tz)
-                val gapSeconds = (currInstant - prevInstant).inWholeSeconds
-
-                if (gapSeconds > thresholdSeconds) {
+                val gapSeconds = lastRealInstant?.let { (currInstant - it).inWholeSeconds }
+                if (gapSeconds != null && gapSeconds > thresholdSeconds) {
                     result.add(buildTimeReminderMessage(gapSeconds, currInstant))
                 }
             }
+        }
+        if (!current.isSynthetic) {
+            lastRealInstant = current.createdAt.toInstant(tz)
         }
         result.add(current)
     }

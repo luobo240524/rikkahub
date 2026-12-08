@@ -87,6 +87,7 @@ import me.rerere.hugeicons.stroke.Voice
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.Folder
@@ -467,15 +468,18 @@ fun ChatDrawerContent(
                                 scope.launch { closeDrawerThenNavigate(Screen.ImageGen) }
                             }
                         )
-                        // 语音通话拨打面板:跨助手拨打(仅列已开启通话的助手);发现页/下拉的入口拨打的是当前助手
-                        DropdownMenuItem(
-                            text = { Text("语音通话") },
-                            leadingIcon = { Icon(HugeIcons.Voice, null) },
-                            onClick = {
-                                showMenuPopup = false
-                                showCallPicker = true
-                            }
-                        )
+                        // 语音通话拨打面板:跨助手拨打(仅列已开启通话的助手);发现页/下拉的入口拨打的是当前助手。
+                        // 长文模式:发现/语音整组收纳,不显示语音通话入口。
+                        if (!settings.getCurrentAssistant().isLongFormMode) {
+                            DropdownMenuItem(
+                                text = { Text("语音通话") },
+                                leadingIcon = { Icon(HugeIcons.Voice, null) },
+                                onClick = {
+                                    showMenuPopup = false
+                                    showCallPicker = true
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -491,29 +495,32 @@ fun ChatDrawerContent(
                     },
                 )
 
-                DrawerAction(
-                    icon = {
-                        // 发现入口带红点:助手点赞/评论后未读
-                        Box {
-                            Icon(HugeIcons.Earth, stringResource(R.string.discovery_title))
-                            if (socialUnread.isNotEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.error)
-                                )
+                // 长文模式:发现页入口整组收纳,侧栏不显示「发现」
+                if (!settings.getCurrentAssistant().isLongFormMode) {
+                    DrawerAction(
+                        icon = {
+                            // 发现入口带红点:助手点赞/评论后未读
+                            Box {
+                                Icon(HugeIcons.Earth, stringResource(R.string.discovery_title))
+                                if (socialUnread.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.error)
+                                    )
+                                }
                             }
-                        }
-                    },
-                    label = {
-                        Text(stringResource(R.string.discovery_title))
-                    },
-                    onClick = {
-                        scope.launch { closeDrawerThenNavigate(Screen.Discover) }
-                    },
-                )
+                        },
+                        label = {
+                            Text(stringResource(R.string.discovery_title))
+                        },
+                        onClick = {
+                            scope.launch { closeDrawerThenNavigate(Screen.Discover) }
+                        },
+                    )
+                }
 
                 DrawerAction(
                     icon = {
@@ -583,7 +590,9 @@ fun ChatDrawerContent(
 
     // 语音通话拨打面板:列出已开启语音服务+语音通话的助手,点击直接拨打该助手(路由带 assistantId)
     if (showCallPicker) {
-        val callCandidates = settings.assistants.filter { it.voiceServiceEnabled && it.voiceCallEnabled }
+        val callCandidates = settings.assistants.filter {
+            it.voiceServiceEnabled && it.voiceCallEnabled && !it.isLongFormMode
+        }
         ModalBottomSheet(onDismissRequest = { showCallPicker = false }) {
             Column(
                 modifier = Modifier

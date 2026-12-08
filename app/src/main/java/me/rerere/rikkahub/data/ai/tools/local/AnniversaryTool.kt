@@ -24,21 +24,43 @@ import java.time.temporal.ChronoUnit
  * 触达:当天会话注入提示词 + 时间轴当日展示(展示由时间轴聚合层处理)。
  */
 
+/** 某一年里的发生日(2/29 落到非闰年时截到月末) */
+private fun dateInYear(a: AnniversaryEntity, year: Int): LocalDate? = runCatching {
+    val last = YearMonth.of(year, a.month).lengthOfMonth()
+    LocalDate.of(year, a.month, a.day.coerceAtMost(last))
+}.getOrNull()
+
 /** 下次发生日期与倒计时天数(单次日期过期后返回 null) */
 internal fun nextOccurrence(a: AnniversaryEntity, today: LocalDate = LocalDate.now()): Pair<LocalDate, Long>? {
-    fun dateIn(year: Int): LocalDate? = runCatching {
-        val last = YearMonth.of(year, a.month).lengthOfMonth()
-        LocalDate.of(year, a.month, a.day.coerceAtMost(last))
-    }.getOrNull()
     return if (a.repeatYearly) {
-        val d = dateIn(today.year)?.takeIf { !it.isBefore(today) } ?: dateIn(today.year + 1)
+        val d = dateInYear(a, today.year)?.takeIf { !it.isBefore(today) } ?: dateInYear(a, today.year + 1)
         d?.let { it to ChronoUnit.DAYS.between(today, it) }
     } else {
         // 单次:目标年精确命中,过期即不再返回
         val y = a.targetYear ?: return null
-        val d = dateIn(y)
+        val d = dateInYear(a, y)
         d?.takeIf { !it.isBefore(today) }?.let { it to ChronoUnit.DAYS.between(today, it) }
     }
+}
+
+/** 最近一次已经发生的日期与已过去天数(年度重复=今年或去年那次;单次未到返回 null) */
+internal fun daysSinceLastOccurrence(a: AnniversaryEntity, today: LocalDate = LocalDate.now()): Pair<LocalDate, Long>? {
+    return if (a.repeatYearly) {
+        val d = dateInYear(a, today.year)?.takeIf { !it.isAfter(today) } ?: dateInYear(a, today.year - 1)
+        d?.let { it to ChronoUnit.DAYS.between(it, today) }
+    } else {
+        val y = a.targetYear ?: return null
+        dateInYear(a, y)?.takeIf { !it.isAfter(today) }?.let { it to ChronoUnit.DAYS.between(it, today) }
+    }
+}
+
+/** 列表徽标文案:今天 / 还有N天 · 已经M天;单次过期只显示已经,未到只显示还有 */
+internal fun anniversaryStatusLabel(a: AnniversaryEntity, today: LocalDate = LocalDate.now()): String {
+    val next = nextOccurrence(a, today)
+    if (next != null && next.second == 0L) return "就是今天"
+    val nextLabel = next?.let { "还有${it.second}天" }
+    val sinceLabel = daysSinceLastOccurrence(a, today)?.let { "已经${it.second}天" }
+    return listOfNotNull(nextLabel, sinceLabel).joinToString(" · ").ifEmpty { "已过去" }
 }
 
 /**
@@ -50,14 +72,14 @@ internal fun buildAnniversaryReadTool(
 ): Tool = Tool(
     name = "anniversary_read",
     description = "List all remembered anniversaries (birthdays, anniversary dates, one-off milestones) " +
-        "with the next occurrence date and days remaining. Use it before mentioning dates, planning " +
-        "surprises, or checking what is coming up.",
+        "with the next occurrence date, days remaining, and days since the last occurrence. Use it before " +
+        "mentioning dates, planning surprises, or checking what is coming up.",
     parameters = {
         InputSchema.Obj(properties = buildJsonObject {}, required = listOf())
     },
     systemPrompt = { _, _ ->
-        "anniversary_read 列出你记着的重要日期(生日/纪念日/单次日期),每条带下次日期和倒计时天数。" +
-            "回答「还有多久」「快到什么日子了吗」或打算给${userName}准备惊喜前先读一下,别凭空猜。" +
+        "anniversary_read 列出你记着的重要日期(生日/纪念日/单次日期),每条带下次日期、倒计时天数和已经过去的天数。" +
+            "回答「还有多久」「已经多久了」「快到什么日子了吗」或打算给${userName}准备惊喜前先读一下,别凭空猜。" +
             me.rerere.rikkahub.service.NAMING_GUIDE
     },
     execute = { _ ->
@@ -80,6 +102,11 @@ internal fun buildAnniversaryReadTool(
                             put("daysUntil", next.second)
                         } else {
                             put("passed", true)
+                        }
+                        val since = daysSinceLastOccurrence(a)
+                        if (since != null) {
+                            put("lastDate", since.first.toString())
+                            put("daysSince", since.second)
                         }
                     })
                 }

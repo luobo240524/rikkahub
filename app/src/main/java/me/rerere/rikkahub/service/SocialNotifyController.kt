@@ -36,7 +36,7 @@ class SocialNotifyController(
 
         val settings = settingsStore.settingsFlow.first()
         val assistant = settings.getCurrentAssistant()
-        if (!assistant.hasSocialTools()) return
+        if (assistant.isLongFormMode || !assistant.hasSocialTools()) return
         val conversationId = pickConversation(assistant) ?: return
         chatService.triggerSocialNotify(conversationId, summary)
     }
@@ -54,7 +54,7 @@ class SocialNotifyController(
 
         val settings = settingsStore.settingsFlow.first()
         val assistant = settings.getCurrentAssistant()
-        if (!assistant.worldEnabled) return
+        if (assistant.isLongFormMode || !assistant.worldEnabled) return
         val conversationId = pickConversation(assistant) ?: return
         chatService.triggerWorldNotify(conversationId, summary)
     }
@@ -69,6 +69,8 @@ class SocialNotifyController(
         val settings = settingsStore.settingsFlow.first()
         val id = runCatching { kotlin.uuid.Uuid.parse(assistantId) }.getOrNull() ?: return true
         val assistant = settings.getAssistantById(id) ?: return true
+        // 长文模式:世界整组收纳,信件保持未送达状态,等切回小手机模式再唤醒读信
+        if (assistant.isLongFormMode) return false
         if (!assistant.worldEnabled) return true
         val conversationId = pickConversation(assistant) ?: return false
         chatService.triggerLetterNotify(conversationId, letterId)

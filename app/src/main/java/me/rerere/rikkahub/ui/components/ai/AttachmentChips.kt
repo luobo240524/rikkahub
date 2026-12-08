@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.core.net.toUri
 import coil3.compose.AsyncImage
+import kotlinx.serialization.json.contentOrNull
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Cancel01
@@ -73,13 +74,15 @@ internal fun MediaFileInputRow(
         state.messageContent.fastForEach { part ->
             when (part) {
                 is UIMessagePart.Image -> {
+                    // 贴纸附件显示含义描述，不显示 uuid 文件名（r429）
                     AttachmentChip(
-                        title = attachmentNameFromUrl(
-                            url = part.url,
-                            fallback = "image",
-                            displayNameByRelativePath = displayNameByRelativePath,
-                            displayNameByFileName = displayNameByFileName
-                        ),
+                        title = stickerDescOf(part)
+                            ?: attachmentNameFromUrl(
+                                url = part.url,
+                                fallback = "image",
+                                displayNameByRelativePath = displayNameByRelativePath,
+                                displayNameByFileName = displayNameByFileName
+                            ),
                         leading = {
                             Surface(
                                 modifier = Modifier.size(34.dp),
@@ -210,6 +213,10 @@ private fun AttachmentLeadingIcon(
         }
     }
 }
+
+private fun stickerDescOf(part: UIMessagePart.Image): String? =
+    (part.metadata?.get("stickerDesc") as? kotlinx.serialization.json.JsonPrimitive)
+        ?.contentOrNull?.takeIf { it.isNotBlank() }
 
 private fun attachmentNameFromUrl(
     url: String,
