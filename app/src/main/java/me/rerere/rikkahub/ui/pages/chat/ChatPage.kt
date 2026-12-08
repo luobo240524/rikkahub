@@ -310,7 +310,9 @@ private fun ChatPageContent(
     val workspaceRepository: WorkspaceRepository = koinInject()
     var previewMode by rememberSaveable { mutableStateOf(false) }
     val stickerStore: StickerStore = koinInject()
-    val stickers by stickerStore.stickers.collectAsStateWithLifecycle()
+    // r426: 面板按「工具注入视图」顺序展示(置顶优先+手动拖动序),与 send_sticker 的 s1..sN 编号一致;
+    // sortedByDescending 是稳定排序,等价于 StickerStore.sortedForTool()
+    val stickers = stickerStore.stickers.collectAsStateWithLifecycle().value.sortedByDescending { it.pinned }
     val assistant = setting.getCurrentAssistant()
     var showFilesSheet by remember { mutableStateOf(false) }
     val attachmentPickerActions = rememberChatAttachmentPickerActions(

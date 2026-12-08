@@ -1335,6 +1335,9 @@
   <string name="quote_color_secondary">次色</string>
   <string name="quote_color_tertiary">第三色</string>
   <string name="quote_color_custom">自定义</string>
+  <string name="sticker_panel_sort_mode">拖动排序</string>
+  <string name="sticker_panel_sort_mode_on">退出排序</string>
+  <string name="sticker_panel_sort_hint">顺序即助手可见顺序(s1..sN)：长按贴纸拖到目标格，松手落位；贴住上下边缘可自动滚动</string>
   <string name="video">Video</string>
   <string name="web_search_disabled">Web search disabled</string>
   <string name="web_search_enabled">Web search enabled</string>
