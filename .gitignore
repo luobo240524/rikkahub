@@ -31,3 +31,5 @@ watch.log
 tools/sim_out.txt
 # 花园花图的原始生成图与日志(约 28MB;切片成品在 assets/flowers)
 .zcode/v2/visualizations/your-world/gen/
+# 本地构建日志（gradlew-ascii 重定向产物）
+build-*.log
