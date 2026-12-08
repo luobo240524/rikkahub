@@ -24,14 +24,11 @@ import kotlin.uuid.Uuid
 class VitalsFallbackAnalyzer(
     private val settingsStore: SettingsStore,
     private val providerManager: ProviderManager,
-    private val vitalsRecorder: VitalsRecorder,
     private val innerWorldRecorder: InnerWorldRecorder,
     private val appScope: AppScope,
 ) {
     companion object {
         private const val TAG = "VitalsFallback"
-        private val lastFallbackAt = ConcurrentHashMap<String, Long>()
-        private const val THROTTLE_MS = 15_000L
         private const val USER_MAX = 150
         private const val REPLY_MAX = 700
 
@@ -61,7 +58,6 @@ class VitalsFallbackAnalyzer(
         innerWorldEnabled: Boolean = false,
         conversationId: Uuid? = null, // 心声注解写回用;null=旧调用方/无法定位消息,只落念头池
         replyId: Uuid? = null,
-        reportVitals: Boolean = true, // r386:主模型已报数时传 false,本次兜底只补心声不重复打点
     ) {
         appScope.launch {
             // r392: 心声写回统一出口——任何失败路径都要补一句兜底,保证气泡角标不缺。
@@ -84,12 +80,6 @@ class VitalsFallbackAnalyzer(
                     writeVoice(fallbackVoice(), "empty-reply")
                     return@launch
                 }
-                val now = System.currentTimeMillis()
-                val last = lastFallbackAt[subject] ?: 0L
-                // r386: 15s 节流只拦 vitals 报数,不再拦心声/念头——每轮都要产心声
-                val throttled = now - last < THROTTLE_MS
-                if (!throttled) lastFallbackAt[subject] = now
-
                 val settings = settingsStore.settingsFlow.first()
                 // r392: 快速模型缺配置时也补兜底心声,不再静默吞
                 val model = settings.findModelById(settings.fastModelId)
@@ -141,18 +131,9 @@ class VitalsFallbackAnalyzer(
                     writeVoice(fallbackVoice(), "parse-failed")
                     return@launch
                 }
-                // vitals 报数仍按 15s 节流,且主模型已报数时跳过;心声/念头每轮都走
-                if (reportVitals && !throttled) {
-                    vitalsRecorder.report(
-                        subject = subject,
-                        valenceTarget = parsed.v,
-                        arousalTarget = parsed.a,
-                        emo = parsed.emo,
-                        cause = parsed.cause,
-                        intensity = parsed.w,
-                        negated = parsed.neg,
-                    )
-                }
+                // 数值不再从这里写:情绪/心情的唯一数值源是评价器(AppraisalService → affect_*),
+                // 这里只产「文字」(心声/念头)和驱力信号。原先它还会拿小模型猜的 v/a/emo 写
+                // vitals_state,和主模型评价器并行,同一件事两个数——那才是「两套打架」的根源。
                 // 内心世界:心声/念头落念头池 + 事件/关键词融合改驱力(iv/th/ev 都是同一次请求的副产物,零额外开销)
                 if (innerWorldEnabled) {
                     innerWorldRecorder.onInnerVoice(subject, parsed.iv, parsed.th)

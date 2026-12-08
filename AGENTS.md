@@ -129,6 +129,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/gradlew-ascii.ps1 :app
   ④Room 实体列与迁移注册一致,且 `@Entity(...)` 保持**单行**——KSP 2.3.10 下多行写法(尤其带 `indices`)会让 Room 误报
 「Entity class must be annotated with @Entity」+ 该实体 DAO 全部 `no such table`,老实体同样写法却没事,触发条件未完全摸清
 (2026-12-05 花园 v3 实测,改成单行立即 0 错误)⑤新 API 对照踩坑记录⑥括号/代码块平衡重读关键段;CI 只是最后防线。
+- **两条线并行时必须先对齐 Room 迁移号**:侧分支和主线各自都在 bump `AppDatabase.version`。动手加迁移或
+  出包前先 `git fetch`,核对远端 `AppDatabase.version` 与 `data/db/migrations/` 目录;同一段号两边内容不同
+  (r425 实测:一边 42→43=花园 v3,一边 42→43=情绪三表)合流后编译/升级必炸,r418 装机闪退就是这么来的。
+  撞号时**后加的一方整套改号**(迁移类 + 类内版本号 + version + schema 导出),不要删或改写远端那条;
+  合流后按 43→44→45 顺序验证一遍旧库升级链。历史 schema 允许有洞(仓库里 26–35 本来就缺),不必补造。
 - **结果复查,严格确认按要求完成**:任务收尾前对照原始需求复核——重读需求 → 重读 diff → 推演受影响
   路径(命中/未命中需求的场景各走一遍,列出行为变化)→ 回复里明确报告"要求是什么/改了什么/各路径
   新行为";编译过 ≠ 完成,与需求对不上就是没做完。

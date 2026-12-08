@@ -106,7 +106,24 @@ val appModule = module {
     single {
         me.rerere.rikkahub.service.VitalsRecorder(
             vitalsDAO = get(),
+            affectDAO = get(), // 「此刻体感」注入优先读情感引擎,与门控同源
             appScope = get(),
+        )
+    }
+
+    // 情感状态读写:所有「事件 → 情绪」统一走这里(聊天/朋友圈/信/宠物/打卡/秘密/梦)
+    single {
+        me.rerere.rikkahub.service.AffectRecorder(
+            affectDAO = get(),
+        )
+    }
+
+    // 评价器:让主模型判断「这件事对 TA 意味着什么」(12 维结构化),失败静默返回 null
+    single {
+        me.rerere.rikkahub.service.AppraisalService(
+            settingsStore = get(),
+            providerManager = get(),
+            affectRecorder = get(), // 关系账本:评价器要知道「我们多近」才能判断目标相关性
         )
     }
 
@@ -115,6 +132,7 @@ val appModule = module {
         me.rerere.rikkahub.service.InnerWorldRecorder(
             innerWorldDAO = get(),
             vitalsDAO = get(),
+            affectDAO = get(), // 展示层合并:内心世界页优先读情感引擎(与生命体征页同源)
             appScope = get(),
         )
     }
@@ -147,7 +165,6 @@ val appModule = module {
         me.rerere.rikkahub.service.VitalsFallbackAnalyzer(
             settingsStore = get(),
             providerManager = get(),
-            vitalsRecorder = get(),
             innerWorldRecorder = get(),
             appScope = get(),
         )
@@ -177,7 +194,9 @@ val appModule = module {
             vitalsRecorder = get(),
             innerWorldRecorder = get(),
             dreamGenerator = get(),
-            worldRepository = get()
+            worldRepository = get(),
+            affectRecorder = get(),
+            appraisalService = get(),
         )
     }
 

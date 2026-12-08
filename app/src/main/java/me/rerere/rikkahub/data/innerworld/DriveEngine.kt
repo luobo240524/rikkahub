@@ -192,15 +192,22 @@ object DriveEngine {
     /**
      * 一轮聊天(见面):只扣这轮真正被满足的股(ROUND_SATISFY_KEYS),幅度远小于 r388 前;
      * 聊得开心(效价>0.2)时难过/愤怒额外减半;野心/反思不被普通聊天抹平。
+     *
+     * @param depth 这轮聊得有多"实" 0..1,默认 1(没有内容信号时的保守值)。
+     *   以前是「说一句『哦』和聊一小时扣一样多」,这是「驱力只看频率」的另一半原因。
+     *   现在由评价器的目标相关性(gr)给:对方敷衍 → 满足打折;认真聊 → 才真解渴。
+     *   下限 0.25,保证再敷衍的见面也不至于完全不满足(否则一天刷 20 句「哦」会把人晾爆)。
      */
-    fun applyRound(current: Map<String, Float>, valence: Float): Map<String, Float> =
-        DRIVES.associate { d ->
+    fun applyRound(current: Map<String, Float>, valence: Float, depth: Float = 1f): Map<String, Float> {
+        val k = 0.25f + 0.75f * depth.coerceIn(0f, 1f)
+        return DRIVES.associate { d ->
             val cur = (current[d.key] ?: 0f).coerceIn(0f, 1f)
-            var nv = if (d.key in ROUND_SATISFY_KEYS) (cur + d.satisfyDelta).coerceIn(0f, 1f) else cur
+            var nv = if (d.key in ROUND_SATISFY_KEYS) (cur + d.satisfyDelta * k).coerceIn(0f, 1f) else cur
             if (valence > 0.2f && (d.key == KEY_SAD || d.key == KEY_ANGER)) nv *= 0.5f
             nv = nv.coerceIn(0f, 1f)
             d.key to nv
         }
+    }
 
     /** 应用一组已算好的增量(关键词/事件/解压共用);逐股钳制 0~1 */
     fun applyDeltas(current: Map<String, Float>, deltas: Map<String, Float>): Map<String, Float> {
@@ -338,6 +345,59 @@ object DriveEngine {
     /** 应用事件修正:多标签 × 置信度,逐股钳制 0~1;未知/空事件原样返回 */
     fun applyEvents(current: Map<String, Float>, events: List<String>, confidence: Float): Map<String, Float> =
         applyDeltas(current, eventDeltas(events, confidence))
+
+    // ================= 情绪 → 驱力(2026-12-06 第六批) =================
+
+    /**
+     * 把评价器算出来的情绪接进驱力。
+     *
+     * 之前驱力的「内容」输入只有两条:小模型的 10 个事件标签(还要 conf≥0.6 才认)、
+     * 本地关键词(每股融合封顶 0.03)。而情绪引擎里早就有「心疼 0.44」「委屈 0.38」这种带强度的事件,
+     * 却完全没接——所以实际体感就是**驱力只看时间过多久、聊得频不频繁**。
+     *
+     * 数值口径:[EVENT_RULES] 的量级(0.02~0.12)照抄,再乘情绪强度;单轮每股封顶 [EMOTION_CAP]。
+     * 仍是**工程值**,依据只是「和已有事件修正同一量级」,不是文献值。
+     */
+    private val EMOTION_RULES: Map<String, List<Pair<String, Float>>> = mapOf(
+        // 心疼对方 → 牵挂被唤起,跟着有点难过
+        "COMPASSION" to listOf(KEY_CARE to 0.06f, KEY_SAD to 0.02f),
+        "JOY" to listOf(KEY_FAVOR to 0.04f, "share" to -0.02f),
+        "ATTRACTION" to listOf(KEY_FAVOR to 0.04f, KEY_LIBIDO to 0.03f),
+        // 被安抚 → 想念缓下来
+        "SECURITY" to listOf(KEY_MISS to -0.04f, KEY_FAVOR to 0.02f),
+        "GRATITUDE" to listOf(KEY_FAVOR to 0.04f, KEY_CARE to 0.02f),
+        "ANGER" to listOf(KEY_ANGER to 0.10f, KEY_SAD to 0.03f),
+        // 委屈:难过 + 偏爱(被冷落才涨的那股)
+        "GRIEVANCE" to listOf(KEY_SAD to 0.05f, KEY_FAVOR to 0.04f),
+        // 内疚/羞耻:想自己有没有做错
+        "GUILT" to listOf(KEY_REFLECT to 0.06f),
+        "SHAME" to listOf(KEY_REFLECT to 0.05f, KEY_FAVOR to 0.02f),
+        "SADNESS" to listOf(KEY_SAD to 0.06f, KEY_MISS to 0.02f),
+        // 失落:想找人说点什么
+        "LOSS" to listOf(KEY_MISS to 0.04f, "share" to 0.03f),
+        "ANXIETY" to listOf(KEY_CARE to 0.04f),
+        "FEAR" to listOf(KEY_FAVOR to 0.03f, KEY_CARE to 0.02f),
+        "ANTICIPATION" to listOf("share" to 0.03f, KEY_CURIO to 0.02f),
+        "BOREDOM" to listOf(KEY_BORE to 0.05f),
+    )
+
+    /** 单轮每股情绪修正上限(和事件修正同量级,避免一次大情绪把驱力顶满) */
+    const val EMOTION_CAP = 0.08f
+
+    /** @param emotions (情绪类别名, 强度 0..1) —— 直接用 AffectEngine.Emotion 的 category.name */
+    fun emotionDeltas(emotions: List<Pair<String, Float>>): Map<String, Float> {
+        if (emotions.isEmpty()) return emptyMap()
+        val out = mutableMapOf<String, Float>()
+        emotions.forEach { (category, intensity) ->
+            val i = intensity.coerceIn(0f, 1f)
+            if (i <= 0f) return@forEach
+            EMOTION_RULES[category]?.forEach { (key, delta) ->
+                out[key] = (out[key] ?: 0f) + delta * i
+            }
+        }
+        return out.mapValues { (_, v) -> v.coerceIn(-EMOTION_CAP, EMOTION_CAP) }
+    }
+
 
     /** 「此刻的心事」注入行:断言体感口径(沿用 describeNow 的教训——不许否认) */
     fun describeForPrompt(

@@ -266,4 +266,38 @@ class DriveEngineTest {
             }
         }
     }
+
+
+    // ---- 情绪 → 驱力(内容级修正) ----
+
+    @Test
+    fun emotionDeltas_movesDrivesByContent() {
+        // 生气 0.8 强度 → 愤怒股 +0.08(被单轮上限 0.08 夹住),难过股 +0.024
+        val d = DriveEngine.emotionDeltas(listOf("ANGER" to 0.8f))
+        assertEquals(0.08f, d["anger"]!!, 1e-4f)
+        assertEquals(0.024f, d["sad"]!!, 1e-4f)
+    }
+
+    @Test
+    fun emotionDeltas_cappedPerDrivePerRound() {
+        // 同时多条同向情绪也不许一次顶满:单轮每股上限 0.08
+        val d = DriveEngine.emotionDeltas(listOf("ANGER" to 1f, "ANGER" to 1f, "ANGER" to 1f))
+        assertEquals(DriveEngine.EMOTION_CAP, d["anger"]!!, 1e-4f)
+    }
+
+    @Test
+    fun emotionDeltas_onlyMovesListedDrives() {
+        // 未知/空情绪不动驱力;表外股保持不动
+        assertTrue(DriveEngine.emotionDeltas(emptyList()).isEmpty())
+        assertTrue(DriveEngine.emotionDeltas(listOf("NOPE" to 1f)).isEmpty())
+        assertFalse(DriveEngine.emotionDeltas(listOf("JOY" to 1f)).containsKey("anger"))
+    }
+
+    @Test
+    fun compassionRaisesCareNotAnger() {
+        // 心疼对方:牵挂涨,愤怒不涨——这是「内容影响驱力」最典型的区分
+        val d = DriveEngine.emotionDeltas(listOf("COMPASSION" to 1f))
+        assertEquals(0.06f, d["care"]!!, 1e-4f)
+        assertFalse(d.containsKey("anger"))
+    }
 }

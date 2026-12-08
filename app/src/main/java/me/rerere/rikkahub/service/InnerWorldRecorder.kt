@@ -4,6 +4,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.AppScope
+import me.rerere.rikkahub.data.affect.AffectEngine
+import me.rerere.rikkahub.data.db.dao.AffectDAO
 import me.rerere.rikkahub.data.db.dao.InnerWorldDAO
 import me.rerere.rikkahub.data.db.dao.VitalsDAO
 import me.rerere.rikkahub.data.db.entity.InnerDriveEntity
@@ -28,6 +30,7 @@ import kotlin.math.roundToInt
 class InnerWorldRecorder(
     private val innerWorldDAO: InnerWorldDAO,
     private val vitalsDAO: VitalsDAO,
+    private val affectDAO: AffectDAO,
     private val appScope: AppScope,
 ) {
     companion object {
@@ -61,6 +64,36 @@ class InnerWorldRecorder(
     /** 原始驱力行(桥取 trend 用,未结算) */
     suspend fun driveRows(subject: String): List<InnerDriveEntity> = withContext(Dispatchers.IO) {
         innerWorldDAO.getDrives(subject)
+    }
+
+    /**
+     * 情绪 → 驱力(内容级修正)。评价器每轮算出的情绪事件接到驱力上,
+     * 让「聊了什么」真的推动那 11 股,而不只是时间流逝和聊天频次。
+     * 与 onDriveSignal(小模型事件标签)并行,互不覆盖:先结算,再叠加增量。
+     *
+     * @param depth 这轮聊得多实(0..1),给 applyRound 的满足量打折——敷衍的「哦」不该和深聊一样解渴。
+     */
+    suspend fun onAffectSignal(
+        subject: String,
+        emotions: List<Pair<String, Float>>,
+        depth: Float = 1f,
+    ) = withContext(Dispatchers.IO) {
+        runCatching {
+            val now = System.currentTimeMillis()
+            val rows = innerWorldDAO.getDrives(subject)
+            val current = if (rows.isEmpty()) {
+                ensureRows(subject, now).associate { it.key to it.value }
+            } else {
+                rows.associate { it.key to it.value }
+            }
+            val updatedAt = rows.minOfOrNull { it.updatedAt } ?: now
+            val vitals = vitalsDAO.getState(subject)
+            val settled = DriveEngine.settle(current, now, updatedAt, vitals?.valence ?: 0f, vitals?.updatedAt)
+            // 先按内容深度扣满足,再叠情绪修正
+            val satisfied = DriveEngine.applyRound(settled, vitals?.valence ?: 0f, depth)
+            val after = DriveEngine.applyDeltas(satisfied, DriveEngine.emotionDeltas(emotions))
+            writeBack(subject, settled, after, now)
+        }
     }
 
     /** 每轮聊天(见面):先结算再按满足扣减,落回 */
@@ -313,24 +346,51 @@ class InnerWorldRecorder(
         val values = settleOnRead(subject)
         val vitalsState = vitalsDAO.getState(subject)
         val now = System.currentTimeMillis()
-        val (a, v) = if (vitalsState == null) {
+        // 两条数据源合并(r411):旧 vitals_state 是模型自评的 pulse/report 协议,新 affect_state 是
+        // 评价器+原型匹配算出来的。在此之前内心世界页看不到评价器的结果,同一个助手在
+        // 生命体征页和内心世界页会显示两种情绪(「两个她」)。规则与 VitalsVM 一致:
+        // 有 affect 数据就以 affect 为准,没有才退回旧的两轴近似。
+        val affectState = affectDAO.getState(subject)?.let { row ->
+            AffectEngine.decay(
+                AffectEngine.State(
+                    valence = row.valence,
+                    arousal = row.arousal,
+                    dominance = row.dominance,
+                    mood = row.mood,
+                    baseline = row.baseline,
+                    updatedAtMs = row.updatedAt,
+                ),
+                now,
+            )
+        }
+        val (a, v) = if (affectState != null) {
+            affectState.arousal to affectState.valence
+        } else if (vitalsState == null) {
             0f to 0f
         } else {
             VitalsEngine.decay(vitalsState.arousal, vitalsState.valence, vitalsState.moodBase, now, vitalsState.updatedAt)
         }
         val snap = VitalsEngine.computePulse(a, v, now)
+        // 情绪词/强度:优先用活着的情绪事件;无聊只是「没事发生」的兜底,不当情绪词显示(与 VitalsVM 同口径)
+        val live = affectDAO.liveEvents(subject, now, 3)
+            .firstOrNull { it.category != AffectEngine.Category.BOREDOM.name }
+        val liveLabel = live?.let { e ->
+            AffectEngine.Category.entries.firstOrNull { it.name == e.category }?.label
+        }
         InnerSnapshot(
             values = values,
             top = DriveEngine.topDrive(values),
             mixed = DriveEngine.mixedOf(values),
-            emotionWord = DriveEngine.emotionWord(values, v, a, snap.asleep),
-            intensity = DriveEngine.intensity(values),
+            emotionWord = liveLabel ?: DriveEngine.emotionWord(values, v, a, snap.asleep),
+            intensity = live?.intensity ?: DriveEngine.intensity(values),
             vitals = snap,
             valence = v,
             arousal = a,
-            safety = vitalsState?.safety ?: 0.7f,
-            confidence = vitalsState?.confidence ?: 0.5f,
-            moodBase = vitalsState?.moodBase ?: 0f,
+            safety = if (affectState != null) VitalsEngine.safetyOf(affectState.dominance, v)
+            else vitalsState?.safety ?: 0.7f,
+            confidence = if (affectState != null) VitalsEngine.confidenceOf(affectState.dominance, v)
+            else vitalsState?.confidence ?: 0.5f,
+            moodBase = affectState?.mood ?: vitalsState?.moodBase ?: 0f,
             thoughts = innerWorldDAO.latestThoughts(subject, THOUGHT_KEEP), // 全量给页面(墙自己分页)
             thoughtTotal = innerWorldDAO.countThoughts(subject),
             unread = innerWorldDAO.unreadThoughtCount(subject),
