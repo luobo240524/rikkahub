@@ -3,7 +3,10 @@ package me.rerere.ai.util
 import android.media.ExifInterface
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Movie
 import android.util.Base64
 import android.util.Base64OutputStream
 import androidx.core.net.toUri
@@ -120,8 +123,10 @@ private fun File.compressAndEncode(
     maxPixels: Long = 16_000_000L,
     quality: Int = 85
 ): Pair<String, String> {
-    // GIF 保持原样（可能是动图）
+    // GIF：主流对话接口不支持动图（往往只解码第一帧），抽帧拼成「胶片条」JPEG，
+    // 模型看到的就是动作序列（r431）。解帧失败退回原始 gif base64（旧行为）。
     if (mimeType == "image/gif") {
+        encodeGifFilmstrip(quality)?.let { return Pair(it, "image/jpeg") }
         return Pair(encodeToBase64Streaming(), mimeType)
     }
 
@@ -157,6 +162,48 @@ private fun File.compressAndEncode(
         bitmap.recycle()
     }
 }
+
+/**
+ * GIF 抽帧胶片条：按播放时长均匀抽帧，横向拼成一张 JPEG（白底、左→右=播放顺序）。
+ * 时长不明(<=0)视为静态图返回 null（走原 gif 回退）。
+ */
+private fun File.encodeGifFilmstrip(
+    quality: Int = 85,
+    frameHeight: Int = 240,
+): String? = runCatching {
+    val bytes = inputStream().readBytes()
+    val movie = android.graphics.Movie.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    val duration = movie.duration()
+    if (duration <= 0) return null
+    val w = movie.width()
+    val h = movie.height()
+    if (w <= 0 || h <= 0) return null
+
+    // 短动图 4 帧，长动图最多 6 帧，避免宽图过度吃 token
+    val frameCount = if (duration >= 2000) 6 else 4
+    val scale = frameHeight.toFloat() / h
+    val frameWidth = (w * scale).toInt().coerceAtLeast(1)
+    val gap = 8
+    val stripWidth = frameWidth * frameCount + gap * (frameCount - 1)
+
+    val strip = Bitmap.createBitmap(stripWidth, frameHeight, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(strip)
+    canvas.drawColor(Color.WHITE)
+    for (i in 0 until frameCount) {
+        movie.setTime(duration * i / frameCount)
+        canvas.save()
+        canvas.translate((i * (frameWidth + gap)).toFloat(), 0f)
+        canvas.scale(scale, scale)
+        movie.draw(canvas, 0f, 0f)
+        canvas.restore()
+    }
+    val bos = ByteArrayOutputStream()
+    Base64OutputStream(bos, Base64.NO_WRAP).use { out ->
+        strip.compress(Bitmap.CompressFormat.JPEG, quality, out)
+    }
+    strip.recycle()
+    bos.toString(Charsets.ISO_8859_1.name())
+}.getOrNull()
 
 private fun File.normalizeByExif(bitmap: Bitmap): Bitmap {
     val orientation = runCatching {
