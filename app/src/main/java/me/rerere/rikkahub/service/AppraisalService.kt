@@ -49,10 +49,30 @@ class AppraisalService(
         userText: String,
         recent: List<String>,
         userAlias: String = "TA",
+        // 会话级模型覆盖(Conversation.chatModelIdOverride):评价必须和主链路用同一个模型
+        modelIdOverride: Uuid? = null,
     ): Appraisal? = runCatching {
         val settings = settingsStore.settingsFlow.first()
-        val model = settings.findModelById(assistant.chatModelId) ?: return@runCatching null
-        val provider = model.findProvider(settings.providers) ?: return@runCatching null
+        // 模型解析要和主链路同优先级:会话覆盖 → 助手指定 → 全局默认。
+        // 这里原先只取 assistant.chatModelId,而它默认是 null(=「用全局默认模型」),
+        // findModelById(null) 直接返回 null → 评价器每次都静默 return null,
+        // 页面上永远看不到情绪事件(r432 真机验证时发现,2026-12-08 修)。
+        val model = settings.findModelById(
+            uuid = modelIdOverride ?: assistant.chatModelId,
+            fallback = settings.chatModelId,
+        )
+        if (model == null) {
+            Logging.log(
+                TAG,
+                "skip: 没有可用模型(override=$modelIdOverride, assistant=${assistant.chatModelId}, " +
+                    "global=${settings.chatModelId})",
+            )
+            return@runCatching null
+        }
+        val provider = model.findProvider(settings.providers) ?: run {
+            Logging.log(TAG, "skip: 模型 ${model.id} 找不到 provider")
+            return@runCatching null
+        }
         val handler = providerManager.getProviderByType(provider)
 
         val prompt = buildString {

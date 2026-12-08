@@ -84,6 +84,7 @@ import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.datastore.getCurrentChatModel
 import me.rerere.rikkahub.data.affect.AffectTiming
+import me.rerere.rikkahub.data.affect.Appraisal
 import me.rerere.rikkahub.data.affect.BehaviorGate
 import me.rerere.rikkahub.data.db.dao.AnniversaryDAO
 import me.rerere.rikkahub.data.db.dao.TimelineEventDAO
@@ -249,6 +250,16 @@ class ChatService(
     private val affectRecorder: AffectRecorder,
     private val appraisalService: AppraisalService,
 ) {
+    /**
+     * 上一轮没赶上用掉的评价结果(按会话)。
+     *
+     * 评价器用主模型跑一次完整生成,通常 1.5s 内回不来;以前直接丢掉,于是情绪层在真机上
+     * 几乎全程静默(2026-12-08 真机验证)。现在改为:本轮等 1.2s,来不及就先把结果存着,
+     * 下一轮开头直接用——体感是「TA 慢一拍反应过来」,比整层没反应好,也不加首字延迟。
+     * 只保留 5 分钟内的结果;每轮用完即删。
+     */
+    private val pendingAppraisals = java.util.concurrent.ConcurrentHashMap<Uuid, Pair<Appraisal, Long>>()
+
     // workspace 系统提示注入 (依赖 workspaceRepository, 故在类内构造)
     private val workspaceReminderTransformer = WorkspaceReminderTransformer(workspaceRepository)
 
@@ -589,6 +600,8 @@ class ChatService(
                                 userText = affectUserText,
                                 recent = affectRecent,
                                 userAlias = resolveUserAlias(assistant),
+                                // 与主链路同优先级:会话覆盖 → 助手 → 全局默认
+                                modelIdOverride = currentConversation.chatModelIdOverride,
                             )
                         }.getOrNull()
                     }
@@ -606,11 +619,27 @@ class ChatService(
 
                 // 开始补全
                 if (answer) {
-                    // 情感层:最多等 1.5s(此时主请求还在建上下文/工具 schema),过时这轮就不体现情绪
+                    // 情感层:先看有没有上一轮遗留的评价(0 延迟),再给本轮 1.2s;
+                    // 本轮来不及回来的不清掉,留给下一轮用。
                     var behaviorPrompt: String? = null
                     var previewDelayMs = 0L
                     if (affectDeferred != null) {
-                        val appraisal = withTimeoutOrNull(1500) { affectDeferred.await() }
+                        val previous = pendingAppraisals.remove(conversationId)
+                            ?.takeIf { (_, at) -> System.currentTimeMillis() - at < 5 * 60_000L }
+                            ?.first
+                        val fresh = withTimeoutOrNull(1200) { affectDeferred.await() }
+                        if (fresh == null) {
+                            appScope.launch {
+                                affectDeferred.await()?.let { late ->
+                                    pendingAppraisals[conversationId] = late to System.currentTimeMillis()
+                                }
+                            }
+                            Logging.log(
+                                "Appraisal",
+                                "未拿到(>1200ms 或失败) → " + (if (previous != null) "用上一轮结果" else "本轮无情绪"),
+                            )
+                        }
+                        val appraisal = fresh ?: previous
                         if (appraisal != null) {
                             runCatching {
                                 val result = affectRecorder.apply(
@@ -642,6 +671,18 @@ class ChatService(
                                             (if (targetText.isBlank()) "" else " · $targetText"),
                                     )
                                 }
+                                // 日志页可见(r432 真机验证用):这轮评出了什么、过没过门控、延迟多少。
+                                // 只写一行,不落库;情绪数值仍只由 affect_* 提供。
+                                Logging.log(
+                                    "Appraisal",
+                                    "ok gr=" + String.format("%.2f", appraisal.goalRelevance) +
+                                        " emo=" + result.emotions.take(3).joinToString { e ->
+                                            e.category.label + ":" + String.format("%.2f", e.intensity)
+                                        } +
+                                        " gate=" + (if (behaviorPrompt != null) "inject" else "skip") +
+                                        " delay=" + previewDelayMs + "ms" +
+                                        (if (fresh == null) " [上一轮]" else ""),
+                                )
                                 // 情绪 → 驱力:让「聊了什么」真的推动那 11 股(不只靠时间和频次);
                                 // depth 用目标相关性给满足量打折——一句「哦」不该和认真聊一小时一样解渴
                                 if (assistant.innerWorldEnabled) {
