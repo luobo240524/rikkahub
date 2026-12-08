@@ -1,7 +1,7 @@
 ---
 summary: 环境约束、关键路径与可复用命令
 created: 2026-11-01 22:09
-updated: 2026-12-05
+updated: 2026-12-08
 status: active
 ---
 
@@ -26,8 +26,9 @@ status: active
 - [2026-11-01] 交付=测速(直连 + gh-proxy/ghproxy/ghfast/gitclone 镜像,4MB range)后给纯文本完整 URL 按速度排序;手机装 arm64 `app-arm64-v8a-dist-rN.apk`(custom-build prerelease)
 - [2026-11-14] gh 轮询用 `gh run view <id> --json status,conclusion`(run watch 会吞退出码/误报);失败日志 `gh run view --job <job_id> --log-failed -R luobo240524/rikkahub`
 - [2026-11-08] 断连兜底:后台重试 `git -c http.version=HTTP/1.1 ... push`(10s 步进);仍不通→`tools/push-via-api.py`(Git Data API 建 blob/tree/commit/ref + dispatch);**API 推前必须 compare 远端**,旧 base 拼 tree 会覆盖别人改动
+- [2026-12-06] **无 Python 的 API 推送**:本机 `python` 是 Store 占位(exit 49),改用 PowerShell 5.1 + `gh.exe api` 建 blob→tree→commit→PATCH ref;大 base64/中文 commit message 写 UTF-8 JSON 文件喂 `--input`;脚本样例 `.zcode/v2/visualizations/r418-fixes/push-api.ps1`(未跟踪);`gh api` 与 `api.github.com` 可用时比 git push 稳
 - [2026-11-23] 本地直装链:keystore 从 export-keystore.yml 导出落 `keystore/debug.keystore`(与 keystore.properties 一起 gitignored);手机=荣耀 100 Pro MAA-AN10(包名 me.rerere.rikkahub.debug),无线调试 adb pair+mDNS;降级拦截用 `adb install -r -d`
-- [2026-12-06] 交付台账(近期,历史见快照):r416 66,092,079 B sha256 `91969a571863f64084834c52c53f32c55aec9c2b564fc8ca2ad68165af79e943`(commit 2f2d18d5,run#416 success;交付时 github.com 断续阻断,恢复后直连采样约 155KB/s);r415 65,940,563 B sha256 `aa7321ec8ccfec65d18bce8297b7de39e20a35b402f1d61b25e1ebc52b56f613`(commit f71c1b3b,直连 2.0MB/s;仅关液态玻璃色散);r414 65,940,831 B sha256 `f9509bdca5313f6b936d7fc2a7812669075e7a0cdce392dac03cbe24a33036a2`(commit 0a6a154d,run#414 success,direct 456KB/s;交付中途 github.com 整域阻断约 20 分钟,api/objects 正常,git push 靠重试第 4 次通过);r413 66,139,531 B sha256 `5cb9e64d…`(direct 74KB/s);r412 64,659,791 B sha256 `8487d14d…`;r409 64,657,783 B sha256 `487e1f2f…`
+- [2026-12-06] 交付台账(近期,历史见快照):r418 64,679,015 B sha256 `77083896351c9eabc9ae6a7fe6bcd088d08d7de32b2652624fa92f97912741ed`(远端 API commit ead3f96f,run#418 success;本机直连/镜像测速 000 或很慢);r417 66,095,099 B sha256 `e501a5e7dc62bc84573ff1b63624d7ded91b712a764c9679acf440963ef20cf7`(commit 2d5f77f7,run#417 success;交付时 direct/ghfast 000,gh-proxy 约 116–260KB/s);r416 66,092,079 B sha256 `91969a571863f64084834c52c53f32c55aec9c2b564fc8ca2ad68165af79e943`(commit 2f2d18d5,run#416 success;交付时 github.com 断续阻断,恢复后直连采样约 155KB/s);r415 65,940,563 B sha256 `aa7321ec8ccfec65d18bce8297b7de39e20a35b402f1d61b25e1ebc52b56f613`(commit f71c1b3b,直连 2.0MB/s;仅关液态玻璃色散);r414 65,940,831 B sha256 `f9509bdca5313f6b936d7fc2a7812669075e7a0cdce392dac03cbe24a33036a2`(commit 0a6a154d,run#414 success,direct 456KB/s;交付中途 github.com 整域阻断约 20 分钟,api/objects 正常,git push 靠重试第 4 次通过);r413 66,139,531 B sha256 `5cb9e64d…`(direct 74KB/s);r412 64,659,791 B sha256 `8487d14d…`;r409 64,657,783 B sha256 `487e1f2f…`
 
 ## 数据库与结构
 
@@ -39,6 +40,7 @@ status: active
 ## 功能模块(关键路径)
 
 - [2026-11-08] 发现体系:WakeCapsule.kt 顶栏地球下拉(发现/朋友圈/心里话/打卡)+抽屉 ChatDrawer Earth 行;DiscoverTheme.kt 七套主题+装饰 drawBehind;心里话 SecretsLayout 三样式;时间轴 ui/pages/timeline/,通话 ui/pages/call/(VoiceCallPage/VM)
+- [2026-12-06] **助手模式**:`Assistant.assistantMode`(AssistantMode.SMALL_PHONE/LONG_FORM,默认 SMALL_PHONE)+ `isLongFormMode`;长文模式在 LocalTools/ChatService/GenerationLoop/VitalsReportTransformer/SocialNotifyController/WorldLetterDeliveryWorker/DreamGenerator/MorningDreamWorker/ReadTogetherStudyService 与 ChatPage/ChatDrawer/ChatInput/ChatMessage/TTSAutoPlay 整组门控;设置页「社交与通话」只留模式+已收纳,对话行为里自主唤醒整组隐藏;字段值全部保留,切回恢复。
 - [2026-11-10] 语音:SilenceGuard.kt(归一化 RMS<0.012 持续 3.5s)+SendVoiceTool(send_voice)+VoiceMessageBubble;VoiceCallSessionManager(Koin 单例,后台保活)+VoiceCallForegroundService(microphone)+通话专用模型/工具清理(voiceCallMode 运行时)
 - [2026-11-15] 三功能:WebDAV 自动备份(AutoBackupController,每天一次设置+DB)/纪念日(anniversaries 表+anniversary_read/write+当天注入)/通话摘要进时间轴(call_id 元数据去重);社交页顶栏=SocialScrollHeader 随内容滚走
 - [2026-11-21] vitals 生命体征:VitalsEngine computePulse/decay+VitalsTagParser+VAD 词典 assets/vitals_vad.json 302 词+VitalsFallbackAnalyzer 兜底+VitalsReportTransformer 流式自评;DB v34→36 vitals_state/vital_pulse
@@ -57,6 +59,11 @@ status: active
 - [2026-12-05] 花语:向日葵「沉默的爱」/风铃草「远方来的祝福」/薄荷「愿与你再次相逢」/郁金香「爱的告白」/雏菊「深藏在心底的爱」/薰衣草「等待爱情」/玫瑰「我爱你」/多肉「坚韧的心」
 - [2026-12-06] **花图 2.0(r414)**:切图改整图连通域取整株(回收顶出格子的花头,bbox 中心在格内 80% + 格内像素≥最大 25%),生成 prompt 要求每格顶部留 10%;除郁金香外 7 种 bloom 原被切(薄荷 68/雏菊 36/薰衣草 21/风铃草 21/玫瑰 15/向日葵 12/多肉 7px);薄荷=轮伞小穗、多肉=细长花葶+小瓮形粉橙花已重画,头图保留旧版。
 - [2026-12-06] **花卡(r414)**:`world_flowers.gift_note`(v43 已有列,80 字上限)存祝福;user→TA 与 TA→user 都可带;TA `world_read` 快照新增「对方最近送你的花+卡片」;页面花瓶弹层用草书显示 TA 的祝福;押花册点已收集行飘出花卡(`#ovCard`)。
+- [2026-12-06] **花束 3.0/r418**:`garden.html` 的 `vaseSvg` 改为手扎花束——花茎从扎带点 (36,48) 发散到花朵、扎带下收成一束,细缎带 + 双耳镂空蝴蝶结 + 窄垂带;枝数=花朵数(删除 `slice(0,3)`),`SPECIES` 的 bell/suc `hang:true` 按茎角 `180+a` 翻转,其他花 `a*0.42` 微倾;叶子在外侧花茎 t=0.28/0.38 取点(靠近缎带),不再固定坐标;熏衣草叶下移、薄荷用 `mint-head-clean.png`(去底叶)且 `baseY=0.20size`。
+- [2026-12-06] **送花上限(r418)**:页面勾选去掉 3 支上限,`WorldRepository.gift()` 去掉 `.take(VASE_GIFT_MAX)`;TA 自主 `giveFromVase` 仍 `coerceIn(1,3)`。
+- [2026-12-06] **引号虚线/字体名(r418)**:`Assistant.quoteDashUnderline` 独立开关,`QuoteHighlighter.quoteRanges()` 抽区间,`QuoteText.kt` 用 `TextLayoutResult` 逐行 `drawLine` + `PathEffect.dashPathEffect` 画虚线;`Assistant.chatCustomFontName` 存导入名,`FontNameReader` 解析 TTF/OTF/TTC name 表兜底旧数据。
+- [2026-12-06] **分支状态(r418)**:远端 `custom-2.5.6` 在交接时已前进到 `de153477`(r431,另一窗口 r420–r431);本地=`00db8331`(r418 提交 + r417/r418 记忆提交,基于 `b0f446cf`);代码内容与远端不同代,下次先 fetch/rebase 对齐,共享分支禁 force push。
+- [2026-12-08] **远端后续 r420–r431(另一窗口,记忆库未同步)**:r420 送花贺卡册(`PageGiftRecord`+`gifts`+`#book`);r421 引号颜色自定义取色(`BorderColorEditor`,hex 存 `quoteHighlightColor`);r423 引号虚线美化(基线+4dp、`getBoundingBox` 防溢出);r424 时间感知注入 `nowTimeLine()`;r425 `TimeReminderTransformer` 跳过合成注入块;r426 贴纸拖动排序 `moveTo`;r428 贴纸面板批量粘贴框收成一行;r429 `WakeRegistry` 裁剪方向修复+原子改名;r430 每日唤醒上限接通;r431 GIF 抽帧胶片条。远端 head `de153477`。
 - [2026-11-28] 记忆行级召回:中文≥3 字/英文≥4 字符、最多 8 条/1200 字,跳过 profile/preferences,以 `<memory_recall>` 注入并提示勿重复 memory_read。
 - [2026-12-02] 召回标题兜底别名仅限 `/people`、`/areas`;两字实体走 18 分降档通道 + NOISE_MATCHES 滤口语词(回归 25/25)。
 - [2026-12-01] 驱力:ev 取 1–2 标签、conf<0.6 忽略;聊天只精准满足 7 股;静默 1h/3h/8h/24h 分档;活动阈值 0.5、主动找你 0.9。
