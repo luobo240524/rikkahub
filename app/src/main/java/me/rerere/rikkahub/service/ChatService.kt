@@ -1283,6 +1283,16 @@ class ChatService(
 
     private fun wakeConvTag(conversationId: Uuid) = "wake_conv_$conversationId"
 
+    /** 时间戳是否落在今天（本地时区 0 点起），用于每日唤醒上限计数 */
+    private fun isSameLocalDay(ts: Long): Boolean {
+        val cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        return ts >= cal.timeInMillis
+    }
+
     /** 任务唯一键：会话+事项（同一事项重新安排=替换，不同事项并行共存） */
     private fun wakeTaskKey(conversationId: Uuid, note: String, spec: String): String {
         val digest = java.security.MessageDigest.getInstance("MD5")
@@ -1661,6 +1671,42 @@ class ChatService(
                     wakeRegistry.markAllCancelled(conversationId.toString())
                     Logging.log(TAG, "triggerAutonomousWake: long-form mode, cancel wake tasks")
                     return@launch
+                }
+                // 每日唤醒上限（r429 接通设置，此前只有 UI 字段没有执行逻辑）：0=不限制。
+                // 超限时本轮不生成：一次性任务标记放弃；循环任务续期到下一周期（任务不死，明天照常）
+                if (wakeAssistant.wakeDailyLimit > 0) {
+                    val firedToday = wakeRegistry
+                        .list(assistantId = wakeAssistant.id.toString())
+                        .count { it.status == "FIRED" && isSameLocalDay(it.updatedAt) }
+                    if (firedToday >= wakeAssistant.wakeDailyLimit) {
+                        Logging.log(TAG, "triggerAutonomousWake: daily wake limit reached ($firedToday/${wakeAssistant.wakeDailyLimit}), skip")
+                        if (cycleSpec != null) {
+                            val cycle = parseCycleSpec(cycleSpec)
+                            if (cycle != null) {
+                                val delay = nextCycleDelayMillis(cycle)
+                                WorkManager.getInstance(context).enqueueUniqueWork(
+                                    "autonomous_wake_${conversationId}_${taskKey}",
+                                    ExistingWorkPolicy.REPLACE,
+                                    OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
+                                        .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                                        .addTag(wakeConvTag(conversationId))
+                                        .addTag(noteTag)
+                                        .setInputData(workDataOf(
+                                            AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
+                                            AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
+                                            AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
+                                            AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
+                                            AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(cycle),
+                                        ))
+                                        .build()
+                                )
+                                wakeRegistry.markPending(taskKey, System.currentTimeMillis() + delay)
+                            }
+                        } else if (taskKey.isNotBlank()) {
+                            wakeRegistry.markFailed(taskKey)
+                        }
+                        return@launch
+                    }
                 }
                 // 官方串行模式：唤醒生成注册为会话生成任务（join 接力在位生成，不并发覆盖）
                 // 修复：之前裸调 handleMessageComplete 未注册生成任务，唤醒生成期间 isGenerating=false，
