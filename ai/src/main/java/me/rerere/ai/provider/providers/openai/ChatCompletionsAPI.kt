@@ -492,7 +492,7 @@ class ChatCompletionsAPI(
                     emptyReasoningForToolCalls = emptyReasoningForToolCalls,
                 )
             } else {
-                addNonAssistantMessage(message)
+                addNonAssistantMessage(message, supportInputModalities)
             }
         }
     }
@@ -666,7 +666,7 @@ class ChatCompletionsAPI(
      */
     private fun UIMessagePart.Image.stickerTextOrNull(): String? = stickerSemanticText()
 
-    private fun JsonArrayBuilder.addNonAssistantMessage(message: UIMessage) {        add(buildJsonObject {
+    private fun JsonArrayBuilder.addNonAssistantMessage(message: UIMessage, supportInputModalities: List<Modality>) {        add(buildJsonObject {
             put("role", JsonPrimitive(message.role.name.lowercase()))
 
             if (message.parts.isOnlyTextPart()) {
@@ -683,14 +683,22 @@ class ChatCompletionsAPI(
                             }
 
                             is UIMessagePart.Image -> {
-                                // 用户发送的贴纸：统一转为文本语义，不依赖模型识图能力
                                 val stickerText = part.stickerTextOrNull()
-                                if (stickerText != null) {
+                                // r429：识图模型贴纸原图+语义一起给（既看到像素也知道是表情包）；
+                                // 非识图模型维持纯语义文本，不依赖模型识图能力
+                                if (stickerText != null && Modality.IMAGE !in supportInputModalities) {
                                     add(buildJsonObject {
                                         put("type", "text")
                                         put("text", stickerText)
                                     })
                                 } else {
+                                    // 识图模型 + 贴纸：先给语义说明，再给原图
+                                    if (stickerText != null) {
+                                        add(buildJsonObject {
+                                            put("type", "text")
+                                            put("text", stickerText)
+                                        })
+                                    }
                                     add(buildJsonObject {
                                         part.encodeBase64().onSuccess { encodedImage ->
                                             put("type", "image_url")
