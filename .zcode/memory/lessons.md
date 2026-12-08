@@ -1,7 +1,7 @@
 ---
 summary: 踩坑记录:现象、根因与规避方式
 created: 2026-11-01 22:09
-updated: 2026-12-05
+updated: 2026-12-08
 status: active
 ---
 
@@ -43,6 +43,7 @@ status: active
 - [2026-12-06] **4×2 生成图切格硬裁会切平花头** — 模型会把植株/花穗顶出格子上边界,按格 extract 会在边界切平(薄荷 68px、雏菊 36px…);改为整图连通域取整株,并让生成 prompt 每格顶部留 10%,双保险。
 - [2026-12-06] **Edge headless 小窗口会被钳宽** — `--window-size=412,860` 实际视口约 484×768,截图右侧被裁/错位;手机预览用大窗口 + 注入 `.phone{width:412px;height:860px}` 再 sharp 裁。
 - [2026-12-06] **`::visualize` 只认 ZCODE_GEN_UI_OUTPUT_ROOT** — 放仓库 `.zcode/v2/visualizations` 会报「Gen UI file is outside the host output directory」;必须放 `D:\zcode项目存储文件\.zcode\v2\visualizations`。用户客户端不显示 Markdown 本地图片与 `nodeRepl.emitImage`;传图用 `::visualize` + data URI 内嵌 HTML。
+- [2026-12-06] **`::visualize` 要的是 HTML 片段,不是完整文档** — 带 `<!DOCTYPE>/<html>/<body>` 的文件客户端报 `Gen UI requires an HTML fragment`;改为首行 `<meta charset="utf-8">` + 单个带作用域 id 的 `<div>` 片段(样式全部 `#id` 前缀)即可正常渲染,宽屏并排、窄屏自动换行。
 - [2026-12-06] **Gradle 守护进程绑在临时盘符 = 编译假死(155 分钟,复发第 3 次)** — `gradlew-ascii.ps1` 退出时删掉 subst 盘符,但守护进程家目录记在 `S:\`,下次复用它每分钟报 `Cannot create directory 'S:\daemon\9.6.0'`,构建零进展;`tasklist` 里 java 仍在、内存缓慢涨,但 `app/build/tmp/kotlin-classes/dist` 始终不出现,`daemon-*.out.log` 全是同一句。处置=`taskkill //PID <java> //F` + `subst` 确认无映射 → 加 `--no-daemon` 重跑。**预防已落地**:脚本默认注入 `--no-daemon`;构建输出必须重定向到文件(禁止 `| tail`,管道会缓冲到进程结束),长构建每 1–2 分钟看日志尾部,连续 3 分钟无新 `> Task` 或出现 `S:\daemon` 报错立即 kill 重跑,不许「等它自己好」。
 - [2026-12-06] **推送重试循环禁止 `if git push | tail; then`** — 管道判断的是 tail 的退出码,永远为 0,会把失败误报成成功(本轮实际发生一次);必须 `out=$(git push 2>&1); code=$?` 再判 `$code`。
 - [2026-12-01] **增量编译缓存混根** — 直连 `D:\` 与 ascii `R:\` 跑同一 variant 报 different roots(r406/r413 复发);清 `compileDistKotlin`+configuration-cache+`registry.bin*` 重编。
@@ -58,3 +59,7 @@ status: active
 - [2026-12-01] **`isSynthetic` 是 @Transient 不落库** — 活动轮必须在落库路径过滤,不能只打标记。
 - [2026-11-27] **池化 WebView 同 URL 复用不会重载** — 深链须显式强制重载一次;`WorldJsBridge.letterId` 须改可变字段。
 - [2026-11-27] **通知 worker 必须先查通知权限再 `markNotified`** — 否则无权限时信被静默吞掉。
+- [2026-12-06] **`TextOverflow` 的包是 `androidx.compose.ui.text.style`** — 写成 `androidx.compose.ui.text.TextOverflow` 编译报 Unresolved reference;`QuoteText.kt` 首次编译即此错(12m43s 后失败)。
+- [2026-12-06] **花头图自带叶子会造成"花长在叶子上"** — 薄荷 `mint-head.webp` 底部两大叶、薰衣草紫穗下也有叶;茎接在叶子下面视觉上就是花长在叶上。处理=花束内用去叶图(`mint-head-clean.png` 抠绿/裁底)或把叶子下移到缎带附近,让茎完整露出。
+- [2026-12-06] **PowerShell 5.1 读无 BOM UTF-8 脚本按 GBK 解码 + 自定义 `function Gh` 遮蔽 `gh.exe`** — 含中文路径的 `.ps1` 报"找不到路径 D:\zcode椤圭洰…";必须 UTF-8 with BOM。`& gh @cmd` 会递归调用同名函数报 CallDepthOverflow;用 `gh.exe` 或唯一函数名,数组参数用 `-cmd @(...)` 命名传参。
+- [2026-12-06] **GitHub API 推送会造出与本地不同的 commit** — API 用远端 head 作父重建 commit,本地分支仍指向原提交;两者树内容可一致但历史分叉,共享分支不能直接 push;下次先 fetch/rebase 对齐。API 更新 ref 是 fast-forward(parent=远端 head)时无需 force。
