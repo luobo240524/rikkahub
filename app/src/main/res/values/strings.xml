@@ -262,6 +262,8 @@
     <string name="sticker_panel_cancel">Cancel</string>
     <string name="sticker_panel_desc_required">Please enter the sticker description first</string>
     <string name="sticker_panel_paste_hint">One per line: image URL + description (batch paste supported)</string>
+    <string name="sticker_panel_paste_button">Paste URLs</string>
+    <string name="sticker_panel_paste_collapse">Collapse</string>
     <string name="sticker_panel_removed">Sticker removed</string>
     <string name="sticker_panel_import_gallery">Import</string>
     <string name="sticker_panel_button">Stickers</string>

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -99,6 +101,8 @@ fun StickerPanel(
     val context = LocalContext.current
     val toaster = LocalToaster.current
     var pasteText by remember { mutableStateOf("") }
+    // 批量粘贴输入框默认收起，点按钮展开（r428）
+    var pasteExpanded by remember { mutableStateOf(false) }
     // 相册选图后待确认的图片，弹出含义描述编辑框
     var pendingUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var pendingDesc by remember { mutableStateOf("") }
@@ -393,79 +397,111 @@ fun StickerPanel(
             modifier = Modifier.padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            OutlinedTextField(
-                value = pasteText,
-                onValueChange = { pasteText = it },
-                placeholder = {
-                    Text(
-                        stringResource(R.string.sticker_panel_paste_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                },
-                textStyle = MaterialTheme.typography.labelMedium,
-                minLines = 2,
-                maxLines = 4,
+            // r428：批量粘贴/相册导入/拖动排序三个按钮同一行；粘贴框点开才展开
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
-            TextButton(
-                enabled = pasteText.isNotBlank(),
-                onClick = {
-                    val entries = parseStickerPasteLines(pasteText)
-                    pasteText = ""
-                    if (entries.isEmpty()) {
-                        toaster.show(
-                            message = context.getString(R.string.sticker_panel_no_url_found),
-                            type = ToastType.Error,
-                        )
-                    } else {
-                        onImportUrls(entries)
-                    }
-                },
-                modifier = Modifier.align(Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.sticker_panel_add))
-            }
-
-            TextButton(
-                onClick = {
-                    pickMedia.launch(
-                        PickVisualMediaRequest(
-                            ActivityResultContracts.PickVisualMedia.ImageOnly
-                        )
+                TextButton(
+                    onClick = { pasteExpanded = !pasteExpanded },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.Add01,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
                     )
-                },
-            ) {
-                Icon(
-                    imageVector = HugeIcons.Add01,
-                    contentDescription = stringResource(R.string.sticker_panel_import_gallery),
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(stringResource(R.string.sticker_panel_import_gallery))
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = stringResource(
+                            if (pasteExpanded) R.string.sticker_panel_paste_collapse
+                            else R.string.sticker_panel_paste_button
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        pickMedia.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.Add01,
+                        contentDescription = stringResource(R.string.sticker_panel_import_gallery),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = stringResource(R.string.sticker_panel_import_gallery),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                // 拖动排序模式开关(r426)，提示改为 toast，不再占一行
+                TextButton(
+                    onClick = {
+                        sortingMode = !sortingMode
+                        dragId = null
+                        targetIdx = -1
+                        dragActive = false
+                        if (sortingMode) {
+                            toaster.show(
+                                message = context.getString(R.string.sticker_panel_sort_hint),
+                                type = ToastType.Info,
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (sortingMode) R.string.sticker_panel_sort_mode_on
+                            else R.string.sticker_panel_sort_mode
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (sortingMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
-            // 拖动排序模式开关(r426)
-            TextButton(
-                onClick = {
-                    sortingMode = !sortingMode
-                    dragId = null
-                    targetIdx = -1
-                    dragActive = false
-                },
-            ) {
-                Text(
-                    stringResource(
-                        if (sortingMode) R.string.sticker_panel_sort_mode_on
-                        else R.string.sticker_panel_sort_mode
-                    ),
-                    color = if (sortingMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            if (pasteExpanded) {
+                OutlinedTextField(
+                    value = pasteText,
+                    onValueChange = { pasteText = it },
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.sticker_panel_paste_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
-            if (sortingMode) {
-                Text(
-                    text = stringResource(R.string.sticker_panel_sort_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                TextButton(
+                    enabled = pasteText.isNotBlank(),
+                    onClick = {
+                        val entries = parseStickerPasteLines(pasteText)
+                        pasteText = ""
+                        if (entries.isEmpty()) {
+                            toaster.show(
+                                message = context.getString(R.string.sticker_panel_no_url_found),
+                                type = ToastType.Error,
+                            )
+                        } else {
+                            pasteExpanded = false
+                            onImportUrls(entries)
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text(stringResource(R.string.sticker_panel_add))
+                }
             }
 
             LazyVerticalGrid(
