@@ -276,7 +276,7 @@ fun WakeCapsule(
                     .padding(horizontal = 16.dp)
             ) {
                 Text(
-                    text = "⏰ 唤醒任务",
+                    text = "⏰ 唤醒",
                     style = MaterialTheme.typography.titleMedium,
                 )
                 val retrying = records.count { it.status == "RETRYING" }
@@ -317,20 +317,34 @@ fun WakeCapsule(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(sorted, key = { it.taskKey }) { r ->
-                    WakeRecordRow(r)
+                // r437:台账置顶——打开面板先看台账,不用在任务堆里翻到底
+                item(key = "ledger_header") {
+                    Text(
+                        text = "📋 唤醒台账 · 所有形式(最近 ${ledgerEntries.size} 条)",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
                 }
-                // r436:唤醒台账——所有形式的唤醒(含不进聊天的静默提醒/驱力冲顶/自主活动)
+                if (ledgerEntries.isEmpty()) {
+                    item(key = "ledger_empty") {
+                        Text(
+                            text = "暂无记录:静默提醒/驱力冲顶/自主活动/唤醒事项触发后都会记在这里",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 items(ledgerEntries, key = { "ledger_" + it.t + it.src }) { e ->
                     WakeLedgerRow(e)
                 }
-                item {
+                item(key = "tasks_header") {
                     Text(
-                        text = if (ledgerEntries.isEmpty()) "台账暂无记录:静默提醒/驱力冲顶/自主活动触发后会出现在这里" else "仅显示最近 ${ledgerEntries.size} 条",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 4.dp),
+                        text = "⏰ 唤醒任务 · 本对话 ${records.size} 项(待触发 $pending)",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 8.dp),
                     )
+                }
+                items(sorted, key = { it.taskKey }) { r ->
+                    WakeRecordRow(r)
                 }
             }
         }
