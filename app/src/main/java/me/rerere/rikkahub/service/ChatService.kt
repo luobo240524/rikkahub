@@ -2468,7 +2468,8 @@ class ChatService(
                 val last = conversation.currentMessages.lastOrNull() ?: return@runCatching
                 val idleMinutes = java.time.Duration.between(last.createdAt.toJavaLocalDateTime(), now).toMinutes()
                 // r436:阈值由用户自定(最小 15 分钟,与轮询周期同刻度)
-                val thresholdMin = assistant.idleNotifyMinutes.coerceAtLeast(15)
+                // r440:阈值读取上限保护(≤1440)——旧版拼字 bug 可能存进 3015 这类废值
+                val thresholdMin = assistant.idleNotifyMinutes.coerceAtLeast(15).coerceAtMost(1440)
                 if (idleMinutes < thresholdMin) return@runCatching
                 // 水位:同一段静默期内每满一个阈值提醒一次;新消息(时间戳变化)后水位重置
                 val lastMsgEpoch = last.createdAt

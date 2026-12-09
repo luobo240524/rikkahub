@@ -857,23 +857,34 @@ internal fun AssistantBasicContent(
                         }
                     )
                     if (assistant.idleNotifyEnabled) {
-                        // r436:静默时长用户自定(最小 15 分钟,与后台轮询周期同刻度;默认 15)
+                        // r440:静默时长改草稿态输入——修复实时 coerce 导致的「3015」拼字 bug
+                        // (旧实现每敲一键就 coerceAtLeast(15) 回写字段,输入被搅乱,存进去的值可能是错的)
+                        var idleDraft by remember(assistant.id) {
+                            mutableStateOf(assistant.idleNotifyMinutes.toString())
+                        }
                         FormItem(
                             modifier = Modifier.padding(8.dp),
                             label = {
                                 Text("静默时长(分钟)")
                             },
                             description = {
-                                Text("满多少分钟无新消息提醒一次,最小 15;同一段静默期内每再满一个时长再提醒一次")
+                                Text("满多少分钟无新消息提醒一次,15~1440;同一段静默期内每再满一个时长再提醒一次")
                             },
                         ) {
                             OutlinedTextField(
-                                value = assistant.idleNotifyMinutes.toString(),
+                                value = idleDraft,
                                 onValueChange = { text ->
-                                    val n = text.filter { it.isDigit() }.take(4).toIntOrNull() ?: 0
-                                    onUpdate(assistant.copy(idleNotifyMinutes = n.coerceAtLeast(15)))
+                                    val digits = text.filter { it.isDigit() }.take(4)
+                                    idleDraft = digits
+                                    val n = digits.toIntOrNull() ?: 0
+                                    // 合法才落库;删空/过小时保持旧值,不打扰输入
+                                    if (n in 15..1440) {
+                                        onUpdate(assistant.copy(idleNotifyMinutes = n))
+                                    }
                                 },
                                 placeholder = { Text("15") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -914,13 +925,21 @@ internal fun AssistantBasicContent(
                             Text(stringResource(R.string.assistant_page_wake_daily_limit_desc))
                         },
                     ) {
+                        // r440:上限改草稿态输入——0=不限可正常显示/写入(旧版 0 落库后字段渲染成空,看起来像没写进去)
+                        var limitDraft by remember(assistant.id) {
+                            mutableStateOf(assistant.wakeDailyLimit.toString())
+                        }
                         OutlinedTextField(
-                            value = if (assistant.wakeDailyLimit == 0) "" else assistant.wakeDailyLimit.toString(),
+                            value = limitDraft,
                             onValueChange = { text ->
-                                val limit = text.filter { it.isDigit() }.toIntOrNull() ?: 0
-                                onUpdate(assistant.copy(wakeDailyLimit = limit.coerceIn(0, 500)))
+                                val digits = text.filter { it.isDigit() }.take(3)
+                                limitDraft = digits
+                                val limit = digits.toIntOrNull() ?: 0
+                                if (limit in 0..500) {
+                                    onUpdate(assistant.copy(wakeDailyLimit = limit))
+                                }
                             },
-                            placeholder = { Text("20") },
+                            placeholder = { Text("20(填 0 = 不限)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth(),
