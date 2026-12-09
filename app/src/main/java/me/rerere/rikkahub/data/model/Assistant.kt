@@ -33,6 +33,7 @@ data class Assistant(
     val autonomousWake: Boolean = false, // 自主唤醒：模型可在回复末尾安排定时唤醒(每个助手独立)
     val assistantMode: AssistantMode = AssistantMode.SMALL_PHONE, // 助手使用模式: 小手机=发现/社交/语音/唤醒全部可用; 长文=整组收纳,只保留纯聊天(字段值保留,切回恢复)
     val idleNotifyEnabled: Boolean = false, // 静默提醒：开启后满1小时无新消息后台提醒；关闭=仅唤醒事项到点才提醒(需先开自主唤醒)
+    val idleNotifyMinutes: Int = 15, // r436:静默提醒阈值(分钟)——满多少分钟无新消息提醒一次,由用户自定,最小 15(与轮询周期同刻度);同一段静默期内每再满一个阈值再提醒一次
     val wakePrompt: String? = null, // 自主唤醒提示词(null/空 = 使用默认)
     val wakeDailyLimit: Int = 20, // 每日自主唤醒次数上限(0 = 不限制)
     val showHeaderInfo: Boolean = true, // 显示模型名称/图标与用户名称/头像(全局开关开启时, 每个助手可独立关闭)

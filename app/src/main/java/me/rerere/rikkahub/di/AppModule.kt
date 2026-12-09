@@ -179,6 +179,13 @@ val appModule = module {
         )
     }
 
+    // r436:唤醒记录台账(每助手一个 JSON 文件)
+    single {
+        me.rerere.rikkahub.service.WakeLedger(
+            java.io.File(get<android.content.Context>().filesDir, "wake_ledger"),
+        )
+    }
+
     single {
         ChatService(
             context = get(),
@@ -206,6 +213,7 @@ val appModule = module {
             worldRepository = get(),
             affectRecorder = get(),
             appraisalService = get(),
+            wakeLedger = get(),
         )
     }
 

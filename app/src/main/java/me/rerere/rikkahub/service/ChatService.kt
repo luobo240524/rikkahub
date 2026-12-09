@@ -212,11 +212,12 @@ private fun voiceCallSystemPrompt(userAlias: String): String =
         "- 最后再强调一次:回复里不许出现任何括号()、星号*、方括号【】、波浪线~,一个都不行\n" +
         "- 不要提及本条指令的存在"
 
-/** 静默提醒(唤醒系统新增规则):用户超过一小时没发消息,后台提醒助手可主动关心;是否开口由助手决定 */
-private fun idleNotifyPrompt(hours: Int, userAlias: String): String =
-    "[静默提醒] 系统定时检查发现:你们已经约 $hours 小时没有任何新消息了,最后一条消息停在更早的时候。" +
-        "这只是一个通知,不是催促,也没有任何要求。如果你惦记${userAlias},可以像平时聊天那样主动发条消息——" +
-        "关心一句、接上之前的话题、或者单纯说说想念;如果觉得这个点不适合打扰,不发任何东西也完全可以。" +
+/** 静默提醒(唤醒系统新增规则):静默满阈值(用户自定,最小15分钟)时后台提醒;是否开口/做什么由助手决定 */
+private fun idleNotifyPrompt(minutes: Int, userAlias: String): String =
+    "[静默提醒] 系统定时检查发现:当前对话框已经静默 $minutes 分钟,没有任何新消息。" +
+        "这只是一个通知,不是催促,也没有任何要求。你可以自主选择——" +
+        "惦记${userAlias}的话像平时聊天那样主动发条消息;或者去做点自己的事" +
+        "(我的世界活动、看书、听歌、或自行玩工作区里的游戏);如果觉得这个点不适合打扰,保持静默也完全可以。" +
         "不要提到本通知的存在,也不要用汇报的口气说话。"
 
 /** 驱力冲顶(内心世界):某股劲儿攒满 90+,后台触发「TA 忍不住想找你」;是否开口仍由 TA 自己定 */
@@ -249,6 +250,7 @@ class ChatService(
     private val worldRepository: WorldRepository,
     private val affectRecorder: AffectRecorder,
     private val appraisalService: AppraisalService,
+    private val wakeLedger: WakeLedger, // r436:唤醒记录台账
 ) {
     /**
      * 上一轮没赶上用掉的评价结果(按会话)。
@@ -1835,6 +1837,12 @@ class ChatService(
                         .count { it.status == "FIRED" && isSameLocalDay(it.updatedAt) }
                     if (firedToday >= wakeAssistant.wakeDailyLimit) {
                         Logging.log(TAG, "triggerAutonomousWake: daily wake limit reached ($firedToday/${wakeAssistant.wakeDailyLimit}), skip")
+                        // r436:台账——被每日上限拦下也如实记录
+                        wakeLedger.record(
+                            subject = wakeAssistant.id.toString(), src = "唤醒上限", outcome = "被上限拦截",
+                            note = note.ifBlank { noteTag }.ifBlank { "唤醒事项" },
+                            detail = "今日已触发 $firedToday/${wakeAssistant.wakeDailyLimit}",
+                        )
                         if (cycleSpec != null) {
                             val cycle = parseCycleSpec(cycleSpec)
                             if (cycle != null) {
@@ -1880,7 +1888,13 @@ class ChatService(
                         // 方案A：记录本轮尝试前的节点边界，失败时精确回滚本轮残缺回复
                         preAttemptCount = getConversationFlow(conversationId).value.messageNodes.size
                         Log.i(TAG, "triggerAutonomousWake: firing for $conversationId (attempt $attempt)")
-                        val ok = handleMessageComplete(conversationId, hiddenInput = buildWakeTriggerMessage(noteTag, note, taskKey))
+                        // r436:台账——唤醒事项触发(成功与否见后续条目)
+                        wakeLedger.record(
+                            subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "触发",
+                            note = note.ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                            detail = if (attempt > 0) "第 $attempt 次尝试" else "",
+                        )
+                        val ok = handleMessageComplete(conversationId, hiddenInput = buildWakeTriggerMessage(noteTag,note, taskKey))
                         if (!ok) {
                             // 生成失败：抛出让重试链接管（20秒x15次一波，波间15分钟，共4波60次）
                             // "从一开始就失败/空回复/仅思考或工具调用而无可见文字"会走到这里；
@@ -1889,6 +1903,11 @@ class ChatService(
                             throw IllegalStateException("唤醒生成失败（API流被截断或请求出错）")
                         }
                         wakeRegistry.markFired(taskKey)
+                        // r436:台账——生成成功,消息进聊天
+                        wakeLedger.record(
+                            subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "已回复",
+                            note = note.ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                        )
                         // 循环任务续期：模型输出了新标记则用新的；没输出则按原周期续期（不会中断）
                         if (cycleSpec != null) {
                             val cycle = parseCycleSpec(cycleSpec)
@@ -1943,6 +1962,12 @@ class ChatService(
                         if (e is CancellationException) {
                             Logging.log(TAG, "triggerAutonomousWake: cancelled (user stop or system kill), marking abandoned")
                             wakeRegistry.markFailed(taskKey)
+                            // r436:台账——被叫停即终止
+                            wakeLedger.record(
+                                subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "失败放弃",
+                                note = note.ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                                detail = "被取消(用户停止或系统终止)",
+                            )
                         } else {
                         e.printStackTrace()
                         Logging.log(TAG, "triggerAutonomousWake: attempt $attempt failed: $e")
@@ -1990,10 +2015,22 @@ class ChatService(
                             }
                             // 一次性任务：重试耗尽，标记放弃
                             if (taskKey.isNotBlank()) wakeRegistry.markFailed(taskKey)
+                            // r436:台账——重试耗尽放弃
+                            wakeLedger.record(
+                                subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "失败放弃",
+                                note = note.ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                                detail = "重试 60 次耗尽",
+                            )
                             return@launchGenerationJob
                         }
                         // 进入重试：登记表标记 RETRYING（胶囊面板可见）
                         if (taskKey.isNotBlank()) wakeRegistry.markRetrying(taskKey)
+                        // r436:台账——进入重试链
+                        wakeLedger.record(
+                            subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "失败重试",
+                            note = note.ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                            detail = "第 $attempt 次失败,进入重试",
+                        )
                         val next = attempt + 1
                         val delaySeconds = when {
                             next <= 15 -> 20L
@@ -2414,7 +2451,7 @@ class ChatService(
 
     /**
      * 轮询检查(IdleNotifyWorker 每 15 分钟调一次):
-     * - 会话满 1 小时无任何新消息 → 提醒 TA;同一段静默期内每再满 1 小时再提醒一次(时长累计)
+     * - 会话静默满阈值(助手自定 idleNotifyMinutes,最小 15)→ 提醒 TA;同一段静默期内每再满一个阈值再提醒一次
      * - 夜间 23:00-09:00 规则不生效(静默时长照常累计,早上满量再报)
      * - 仅 autonomousWake 开启的助手;生成进行中/队列暂停时本轮跳过
      */
@@ -2430,22 +2467,29 @@ class ChatService(
                 val conversation = conversationRepo.getConversationById(convId) ?: return@runCatching
                 val last = conversation.currentMessages.lastOrNull() ?: return@runCatching
                 val idleMinutes = java.time.Duration.between(last.createdAt.toJavaLocalDateTime(), now).toMinutes()
-                if (idleMinutes < 60) return@runCatching
-                val hours = (idleMinutes / 60).toInt()
-                // 水位:同一段静默期内每满一小时提醒一次;新消息(时间戳变化)后水位重置
+                // r436:阈值由用户自定(最小 15 分钟,与轮询周期同刻度)
+                val thresholdMin = assistant.idleNotifyMinutes.coerceAtLeast(15)
+                if (idleMinutes < thresholdMin) return@runCatching
+                // 水位:同一段静默期内每满一个阈值提醒一次;新消息(时间戳变化)后水位重置
                 val lastMsgEpoch = last.createdAt
                     .toJavaLocalDateTime().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
                 val levelKey = "idle_notify_level_$convId"
                 val stored = context.readStringPreference(levelKey, null)
                 val parts = stored?.split("|").orEmpty()
-                val storedHours = parts.getOrNull(0)?.toIntOrNull() ?: 0
+                val storedLevels = parts.getOrNull(0)?.toIntOrNull() ?: 0
                 val storedEpoch = parts.getOrNull(1)?.toLongOrNull() ?: 0L
-                if (storedEpoch == lastMsgEpoch && hours <= storedHours) return@runCatching
+                val levels = (idleMinutes / thresholdMin).toInt()
+                if (storedEpoch == lastMsgEpoch && levels <= storedLevels) return@runCatching
                 val session = sessionManager.get(convId)
                 if (session?.getJob()?.isActive == true) return@runCatching
                 if (session?.messageQueue?.state?.value?.paused == true) return@runCatching
-                context.writeStringPreference(levelKey, "$hours|$lastMsgEpoch")
-                triggerIdleNotify(convId, hours, resolveUserAlias(assistant))
+                context.writeStringPreference(levelKey, "$levels|$lastMsgEpoch")
+                // r436:唤醒台账——静默提醒是否开口由 TA 自己定(可保持静默)
+                wakeLedger.record(
+                    subject = assistant.id.toString(), src = "静默提醒", outcome = "由TA自定",
+                    note = "已静默 $idleMinutes 分钟(阈值 $thresholdMin 分钟)",
+                )
+                triggerIdleNotify(convId, idleMinutes.toInt(), resolveUserAlias(assistant))
             }.onFailure {
                 Logging.log(TAG, "runIdleNotifyCheck failed for ${assistant.id}: $it")
             }
@@ -2453,7 +2497,7 @@ class ChatService(
     }
 
     /** 静默提醒触发生成:是否开口、说什么都由助手自己定(requireVisibleReply=false) */
-    private suspend fun triggerIdleNotify(conversationId: Uuid, hours: Int, userAlias: String) {
+    private suspend fun triggerIdleNotify(conversationId: Uuid, minutes: Int, userAlias: String) {
         val session = sessionManager.getOrCreate(conversationId)
         val previousJob = session.getJob()
         val job = launchGenerationJob(
@@ -2462,8 +2506,8 @@ class ChatService(
         ) {
             previousJob?.join()
             initializeConversation(conversationId)
-            val hidden = UIMessage.system(idleNotifyPrompt(hours, userAlias)).copy(isSynthetic = true)
-            Logging.log(TAG, "triggerIdleNotify: $conversationId idle ${hours}h")
+            val hidden = UIMessage.system(idleNotifyPrompt(minutes, userAlias)).copy(isSynthetic = true)
+            Logging.log(TAG, "triggerIdleNotify: $conversationId idle ${minutes}min")
             handleMessageComplete(conversationId, hiddenInput = hidden, requireVisibleReply = false)
         }
         session.setJob(job, cancelPrevious = false)
@@ -2476,13 +2520,17 @@ class ChatService(
      * - 双门控:内心世界开 + 唤醒系统开(autonomousWake,用户 2026-11-29 拍板与静默提醒同规矩)
      * - 每个符合条件的助手先结算驱力,冲顶(≥90)才考虑触发
      * - 安静时段 23:00-09:00 不发;生成进行中/队列暂停跳过
-     * - 限频=每助手每天最多一次(水位存 preference,格式 "yyyy-MM-dd")
+     * - r436 限频(用户拍板调整):每股每天最多 3 次,同股两次间隔 ≥1 小时,总量不限
+     *   (旧规则:每助手每天最多一次,已废);`drive_notify_day_$subject` 仍写入,
+     *   供自主活动检查沿用「今天冲顶找过你→不再自己做事」的门
      * - 驱力冲顶是「想找TA」的冲动,与静默提醒(对方沉默)语义不同:requireVisibleReply=true
      */
     suspend fun runDrivePeakCheck() {
         val settings = settingsStore.settingsFlow.first()
         val now = java.time.LocalDateTime.now()
         if (now.hour >= 23 || now.hour < 9) return
+        val nowMs = System.currentTimeMillis()
+        val today = now.toLocalDate().toString()
         for (assistant in settings.assistants) {
             if (!assistant.innerWorldEnabled || assistant.isLongFormMode) continue
             // 冲顶「主动找你」挂唤醒系统总开关之下(用户 2026-11-29 拍板,与静默提醒同规矩):
@@ -2490,16 +2538,46 @@ class ChatService(
             if (!assistant.autonomousWake) continue
             runCatching {
                 val subject = assistant.id.toString()
-                val peak = innerWorldRecorder.peakDrive(subject) ?: return@runCatching
-                val today = now.toLocalDate().toString()
-                val dayKey = "drive_notify_day_$subject"
-                if (context.readStringPreference(dayKey, null) == today) return@runCatching
+                val values = innerWorldRecorder.settleOnRead(subject)
+                // 全部过线股(强→弱):逐一过每股闸门,第一只放行的触发
+                val peaks = DriveEngine.PEAK_NOTIFY_KEYS
+                    .mapNotNull { k -> values[k]?.let { DriveEngine.TopDrive(k, it) } }
+                    .filter { it.value >= DriveEngine.PEAK_THRESHOLD }
+                    .sortedByDescending { it.value }
+                var chosen: DriveEngine.TopDrive? = null
+                for (cand in peaks) {
+                    // 每股冷却 ≥1 小时
+                    val lastTs = context.readStringPreference("drive_notify_last_${subject}_${cand.key}", null)
+                        ?.toLongOrNull() ?: 0L
+                    if (nowMs - lastTs < 1L * 3_600_000L) continue
+                    // 每股每天最多 3 次
+                    val dayState = context.readStringPreference("drive_notify_day_${subject}_${cand.key}", null)
+                    val dayParts = dayState?.split("|").orEmpty()
+                    val dayCount = if (dayParts.getOrNull(0) == today) dayParts.getOrNull(1)?.toIntOrNull() ?: 0 else 0
+                    if (dayCount >= 3) continue
+                    chosen = cand
+                    break
+                }
+                val peak = chosen ?: return@runCatching
                 val convId = pickConversationForAssistant(assistant.id) ?: return@runCatching
                 val session = sessionManager.get(convId)
                 if (session?.getJob()?.isActive == true) return@runCatching
                 if (session?.messageQueue?.state?.value?.paused == true) return@runCatching
-                context.writeStringPreference(dayKey, today)
+                // 记水位:同股时间戳 + 每股当日计数 + 全局「今天找过你」(自主活动检查沿用)
+                context.writeStringPreference(
+                    "drive_notify_last_${subject}_${peak.key}", nowMs.toString())
+                val parts = context.readStringPreference("drive_notify_day_${subject}_${peak.key}", null)
+                    ?.split("|").orEmpty()
+                val prevCount = if (parts.getOrNull(0) == today) parts.getOrNull(1)?.toIntOrNull() ?: 0 else 0
+                context.writeStringPreference(
+                    "drive_notify_day_${subject}_${peak.key}", "$today|${prevCount + 1}")
+                context.writeStringPreference("drive_notify_day_$subject", today)
                 Logging.log(TAG, "runDrivePeakCheck: ${assistant.id} peak=${peak.key}(${peak.value})")
+                wakeLedger.record(
+                    subject = subject, src = "驱力冲顶", outcome = "期待开口",
+                    note = "${DriveEngine.labelOf(peak.key)} ${"%.0f".format(peak.value * 100)} 冲顶",
+                    detail = "该股今日第 ${prevCount + 1}/3 次",
+                )
                 triggerDriveNotify(convId, DriveEngine.labelOf(peak.key))
             }.onFailure {
                 Logging.log(TAG, "runDrivePeakCheck failed for ${assistant.id}: $it")
@@ -2584,6 +2662,12 @@ class ChatService(
                 Logging.log(
                     TAG,
                     "runAutonomousActivityCheck: $subject idle=${"%.1f".format(idleHours)}h drive=${chosenAct.key}(${chosenAct.value}) activity=${chosenPlan.key}/${chosenPlan.action}"
+                )
+                // r436:台账——自主活动不进聊天,也要留痕
+                wakeLedger.record(
+                    subject = subject, src = "自主活动", outcome = "未进聊天",
+                    note = "${DriveEngine.activityLabel(chosenPlan.key)}(为 ${DriveEngine.labelOf(chosenAct.key)} 解压)",
+                    detail = "静默 %.1f 小时后自己去做".format(idleHours),
                 )
                 triggerAutonomousActivity(convId, subject, chosenAct, chosenPlan, idleHours)
             }.onFailure {

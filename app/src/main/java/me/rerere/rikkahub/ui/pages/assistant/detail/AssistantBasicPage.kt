@@ -834,14 +834,14 @@ internal fun AssistantBasicContent(
                     }
                 )
                 if (assistant.autonomousWake) {
-                    // 静默提醒开关：开启后满1小时无新消息后台提醒；关闭=仅唤醒事项到点才提醒
+                    // 静默提醒开关：开启后满设定时长无新消息后台提醒；关闭=仅唤醒事项到点才提醒
                     FormItem(
                         modifier = Modifier.padding(8.dp),
                         label = {
                             Text("静默提醒")
                         },
                         description = {
-                            Text("满1小时无新消息时后台主动关心一句（夜间23点-9点不生效）；关闭 = 仅唤醒事项到点才提醒")
+                            Text("静默满设定时长时后台主动关心一句（夜间23点-9点不生效）；关闭 = 仅唤醒事项到点才提醒")
                         },
                         tail = {
                             Switch(
@@ -856,6 +856,28 @@ internal fun AssistantBasicContent(
                             )
                         }
                     )
+                    if (assistant.idleNotifyEnabled) {
+                        // r436:静默时长用户自定(最小 15 分钟,与后台轮询周期同刻度;默认 15)
+                        FormItem(
+                            modifier = Modifier.padding(8.dp),
+                            label = {
+                                Text("静默时长(分钟)")
+                            },
+                            description = {
+                                Text("满多少分钟无新消息提醒一次,最小 15;同一段静默期内每再满一个时长再提醒一次")
+                            },
+                        ) {
+                            OutlinedTextField(
+                                value = assistant.idleNotifyMinutes.toString(),
+                                onValueChange = { text ->
+                                    val n = text.filter { it.isDigit() }.take(4).toIntOrNull() ?: 0
+                                    onUpdate(assistant.copy(idleNotifyMinutes = n.coerceAtLeast(15)))
+                                },
+                                placeholder = { Text("15") },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                     FormItem(
                         modifier = Modifier.padding(8.dp),
                         label = {

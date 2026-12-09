@@ -71,20 +71,27 @@ fun WakeCapsule(
     socialEnabled: Boolean = true, // 全局「顶部功能收纳」×每助手发现页开关,二者都开才显示社交下拉(地球)
 ) {
     val registry = remember { GlobalContext.get().get<WakeRegistry>() }
+    val wakeLedger = remember { GlobalContext.get().get<me.rerere.rikkahub.service.WakeLedger>() } // r436
     val navController = me.rerere.rikkahub.ui.context.LocalNavController.current
     val socialBadgeVm: SocialBadgeVM = koinViewModel()
     val socialUnread by socialBadgeVm.unreadCounts.collectAsStateWithLifecycle()
     val timelineUnread by socialBadgeVm.timelineUnread.collectAsStateWithLifecycle()
     var records by remember(conversationId) { mutableStateOf<List<WakeRecord>>(emptyList()) }
+    var ledgerEntries by remember { mutableStateOf<List<me.rerere.rikkahub.service.WakeLedgerEntry>>(emptyList()) }
     var showSheet by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
 
     // 初次加载 + 每 5 秒轮询（唤醒记录文件很小，开销可忽略）
-    LaunchedEffect(conversationId) {
+    LaunchedEffect(conversationId, assistant?.id) {
         while (true) {
             records = runCatching {
                 registry.list(conversationId.toString())
             }.getOrElse { emptyList() }
+            // r436:唤醒台账(按助手,最近 30 条)
+            val subject = assistant?.id?.toString().orEmpty()
+            ledgerEntries = if (subject.isNotBlank()) runCatching {
+                wakeLedger.list(subject, 30)
+            }.getOrElse { emptyList() } else emptyList()
             delay(5_000)
         }
     }
@@ -313,7 +320,68 @@ fun WakeCapsule(
                 items(sorted, key = { it.taskKey }) { r ->
                     WakeRecordRow(r)
                 }
+                // r436:唤醒台账——所有形式的唤醒(含不进聊天的静默提醒/驱力冲顶/自主活动)
+                items(ledgerEntries, key = { "ledger_" + it.t + it.src }) { e ->
+                    WakeLedgerRow(e)
+                }
+                item {
+                    Text(
+                        text = if (ledgerEntries.isEmpty()) "台账暂无记录:静默提醒/驱力冲顶/自主活动触发后会出现在这里" else "仅显示最近 ${ledgerEntries.size} 条",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
             }
+        }
+    }
+}
+
+private val ledgerTimeFormat = SimpleDateFormat("M月d日 HH:mm:ss", Locale.getDefault())
+
+/** r436:唤醒台账单行(时间 · 形式 → 结果 · 事项) */
+@Composable
+private fun WakeLedgerRow(e: me.rerere.rikkahub.service.WakeLedgerEntry) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.35f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(text = when (e.src) {
+                "唤醒事项" -> "⏰"
+                "静默提醒" -> "💤"
+                "驱力冲顶" -> "🌊"
+                "自主活动" -> "🌱"
+                else -> "🚧"
+            })
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = e.note.ifBlank { e.src },
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = ledgerTimeFormat.format(Date(e.t)) + if (e.detail.isNotBlank()) " · " + e.detail else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = e.outcome,
+                style = MaterialTheme.typography.labelSmall,
+                color = when (e.outcome) {
+                    "已回复", "期待开口" -> MaterialTheme.colorScheme.primary
+                    "失败重试" -> MaterialTheme.colorScheme.tertiary
+                    "失败放弃", "被上限拦截" -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
         }
     }
 }
