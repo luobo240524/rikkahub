@@ -86,6 +86,7 @@ val viewModelModule = module {
     viewModelOf(::TimelineVM)
     viewModelOf(::VitalsVM)
     viewModelOf(::AffectLedgerVM) // r435:数值变动档案
+    viewModelOf(::me.rerere.rikkahub.ui.pages.chat.WakeLedgerVM) // r437:唤醒台账
     viewModelOf(::AnniversaryVM)
     viewModelOf(::QuickMessagesVM)
     viewModelOf(::SkillsVM)

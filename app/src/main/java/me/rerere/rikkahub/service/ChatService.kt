@@ -1903,9 +1903,9 @@ class ChatService(
                             throw IllegalStateException("唤醒生成失败（API流被截断或请求出错）")
                         }
                         wakeRegistry.markFired(taskKey)
-                        // r436:台账——生成成功,消息进聊天
+                        // r438:台账——唤醒事项醒来后选择聊天(统一行为口径)
                         wakeLedger.record(
-                            subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "已回复",
+                            subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "选择聊天",
                             note = note.ifBlank { noteTag }.ifBlank { "定时唤醒" },
                         )
                         // 循环任务续期：模型输出了新标记则用新的；没输出则按原周期续期（不会中断）
@@ -2484,20 +2484,20 @@ class ChatService(
                 if (session?.getJob()?.isActive == true) return@runCatching
                 if (session?.messageQueue?.state?.value?.paused == true) return@runCatching
                 context.writeStringPreference(levelKey, "$levels|$lastMsgEpoch")
-                // r436:唤醒台账——静默提醒是否开口由 TA 自己定(可保持静默)
+                // r438:台账记原因(行为在生成结束后如实回填,见 triggerIdleNotify)
                 wakeLedger.record(
-                    subject = assistant.id.toString(), src = "静默提醒", outcome = "由TA自定",
+                    subject = assistant.id.toString(), src = "静默提醒", outcome = "触发",
                     note = "已静默 $idleMinutes 分钟(阈值 $thresholdMin 分钟)",
                 )
-                triggerIdleNotify(convId, idleMinutes.toInt(), resolveUserAlias(assistant))
+                triggerIdleNotify(convId, idleMinutes.toInt(), resolveUserAlias(assistant), assistant.id.toString())
             }.onFailure {
                 Logging.log(TAG, "runIdleNotifyCheck failed for ${assistant.id}: $it")
             }
         }
     }
 
-    /** 静默提醒触发生成:是否开口、说什么都由助手自己定(requireVisibleReply=false) */
-    private suspend fun triggerIdleNotify(conversationId: Uuid, minutes: Int, userAlias: String) {
+    /** 静默提醒触发生成:是否开口、说什么都由助手自己定(requireVisibleReply=false);r438 行为结束如实回填台账 */
+    private suspend fun triggerIdleNotify(conversationId: Uuid, minutes: Int, userAlias: String, subject: String) {
         val session = sessionManager.getOrCreate(conversationId)
         val previousJob = session.getJob()
         val job = launchGenerationJob(
@@ -2506,9 +2506,22 @@ class ChatService(
         ) {
             previousJob?.join()
             initializeConversation(conversationId)
+            val nodesBefore = conversationRepo.getConversationById(conversationId)?.messageNodes?.size ?: -1
             val hidden = UIMessage.system(idleNotifyPrompt(minutes, userAlias)).copy(isSynthetic = true)
             Logging.log(TAG, "triggerIdleNotify: $conversationId idle ${minutes}min")
-            handleMessageComplete(conversationId, hiddenInput = hidden, requireVisibleReply = false)
+            val ok = handleMessageComplete(conversationId, hiddenInput = hidden, requireVisibleReply = false)
+            // r438:台账记行为——真开口进聊天=选择聊天;生成成功但没写字=选择静默;失败=失败
+            val nodesAfter = conversationRepo.getConversationById(conversationId)?.messageNodes?.size ?: nodesBefore
+            val behavior = when {
+                !ok -> "失败"
+                nodesAfter > nodesBefore -> "选择聊天"
+                else -> "选择静默"
+            }
+            wakeLedger.record(
+                subject = subject, src = "静默提醒", outcome = behavior,
+                note = "静默 ${minutes} 分钟醒来后:$behavior",
+                detail = if (behavior == "选择静默") "TA 看了通知但没写字" else "",
+            )
         }
         session.setJob(job, cancelPrevious = false)
     }
@@ -2573,20 +2586,21 @@ class ChatService(
                     "drive_notify_day_${subject}_${peak.key}", "$today|${prevCount + 1}")
                 context.writeStringPreference("drive_notify_day_$subject", today)
                 Logging.log(TAG, "runDrivePeakCheck: ${assistant.id} peak=${peak.key}(${peak.value})")
+                // r438:台账记原因(行为在生成结束后如实回填,见 triggerDriveNotify)
                 wakeLedger.record(
-                    subject = subject, src = "驱力冲顶", outcome = "期待开口",
+                    subject = subject, src = "驱力冲顶", outcome = "触发",
                     note = "${DriveEngine.labelOf(peak.key)} ${"%.0f".format(peak.value * 100)} 冲顶",
                     detail = "该股今日第 ${prevCount + 1}/3 次",
                 )
-                triggerDriveNotify(convId, DriveEngine.labelOf(peak.key))
+                triggerDriveNotify(convId, DriveEngine.labelOf(peak.key), subject)
             }.onFailure {
                 Logging.log(TAG, "runDrivePeakCheck failed for ${assistant.id}: $it")
             }
         }
     }
 
-    /** 驱力冲顶触发生成:TA 忍不住想找对方,这一轮期待真的开口(requireVisibleReply=true) */
-    private suspend fun triggerDriveNotify(conversationId: Uuid, driveLabel: String) {
+    /** 驱力冲顶触发生成:TA 忍不住想找对方,这一轮期待真的开口(requireVisibleReply=true);r438 行为结束如实回填台账 */
+    private suspend fun triggerDriveNotify(conversationId: Uuid, driveLabel: String, subject: String) {
         val session = sessionManager.getOrCreate(conversationId)
         val previousJob = session.getJob()
         val job = launchGenerationJob(
@@ -2595,9 +2609,21 @@ class ChatService(
         ) {
             previousJob?.join()
             initializeConversation(conversationId)
+            val nodesBefore = conversationRepo.getConversationById(conversationId)?.messageNodes?.size ?: -1
             val hidden = UIMessage.system(driveNotifyPrompt(driveLabel)).copy(isSynthetic = true)
             Logging.log(TAG, "triggerDriveNotify: $conversationId drive=$driveLabel")
-            handleMessageComplete(conversationId, hiddenInput = hidden, requireVisibleReply = true)
+            val ok = handleMessageComplete(conversationId, hiddenInput = hidden, requireVisibleReply = true)
+            // r438:台账记行为——冲顶轮要求真开口,写不出可见文字按失败计(走唤醒重试链的只有唤醒事项;冲顶失败如实记)
+            val nodesAfter = conversationRepo.getConversationById(conversationId)?.messageNodes?.size ?: nodesBefore
+            val behavior = when {
+                !ok -> "失败"
+                nodesAfter > nodesBefore -> "选择聊天"
+                else -> "保持静默"
+            }
+            wakeLedger.record(
+                subject = subject, src = "驱力冲顶", outcome = behavior,
+                note = "$driveLabel 冲顶醒来后:$behavior",
+            )
         }
         session.setJob(job, cancelPrevious = false)
     }
@@ -2663,11 +2689,11 @@ class ChatService(
                     TAG,
                     "runAutonomousActivityCheck: $subject idle=${"%.1f".format(idleHours)}h drive=${chosenAct.key}(${chosenAct.value}) activity=${chosenPlan.key}/${chosenPlan.action}"
                 )
-                // r436:台账——自主活动不进聊天,也要留痕
+                // r438:台账——自主活动是「醒来后的行为」:选择活动-浇花/看书/...,不进聊天
                 wakeLedger.record(
-                    subject = subject, src = "自主活动", outcome = "未进聊天",
-                    note = "${DriveEngine.activityLabel(chosenPlan.key)}(为 ${DriveEngine.labelOf(chosenAct.key)} 解压)",
-                    detail = "静默 %.1f 小时后自己去做".format(idleHours),
+                    subject = subject, src = "自主活动", outcome = "选择活动",
+                    note = "自主活动-${DriveEngine.activityLabel(chosenPlan.key)}(为 ${DriveEngine.labelOf(chosenAct.key)} 解压)",
+                    detail = "静默 %.1f 小时后自己去做,不进聊天".format(idleHours),
                 )
                 triggerAutonomousActivity(convId, subject, chosenAct, chosenPlan, idleHours)
             }.onFailure {

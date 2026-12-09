@@ -631,6 +631,9 @@ class RouteActivity : ComponentActivity() {
                             entry<Screen.AffectLedger> { key ->
                                 AffectLedgerPage(initialKey = key.key)
                             }
+                            entry<Screen.WakeLedger> {
+                                me.rerere.rikkahub.ui.pages.chat.WakeLedgerPage()
+                            }
                             entry<Screen.Anniversary> {
                                 AnniversaryPage()
                             }
@@ -898,6 +901,10 @@ sealed interface Screen : NavKey {
     /** r435 数值变动档案:每个值为什么变(驱力/情绪/关系),initialKey=从哪个数值点进来(预选过滤) */
     @Serializable
     data class AffectLedger(val key: String? = null) : Screen
+
+    /** r437 唤醒台账独立页:所有形式唤醒全量列表(与唤醒任务面板分开) */
+    @Serializable
+    data object WakeLedger : Screen
 
     /** 纪念日管理页(时间轴顶栏入口):列表增删改,与 TA 的 anniversary_write 同库 */
     @Serializable
