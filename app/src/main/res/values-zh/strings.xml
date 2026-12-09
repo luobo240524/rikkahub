@@ -1623,4 +1623,6 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
     <string name="sketch_dialog_brush_flat">平头笔</string>
     <string name="sketch_dialog_text">文字</string>
     <string name="sketch_dialog_select">选择</string>
+  <string name="app_lock_accessibility_label">App 锁</string>
+  <string name="app_lock_accessibility_description">识别当前打开的应用，用于在打开已锁应用前要求输入 PIN。不会读取屏幕内容。</string>
 </resources>

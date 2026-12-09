@@ -76,4 +76,8 @@ sealed class LocalToolOption {
     @Serializable
     @SerialName("anniversary")
     data object Anniversary : LocalToolOption()
+
+    @Serializable
+    @SerialName("app_lock")
+    data object AppLock : LocalToolOption()
 }

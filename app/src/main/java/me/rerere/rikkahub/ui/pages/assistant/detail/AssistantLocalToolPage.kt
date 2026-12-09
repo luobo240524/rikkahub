@@ -324,6 +324,18 @@ private fun AssistantLocalToolContent(
                 }
             )
             item(
+                headlineContent = { Text("App 锁名单") },
+                supportingContent = {
+                    Text("开启后 TA 能查看/添加/移除 App 锁名单(app_lock_list/add/remove),对「解锁方=TA/都可以」的应用还能临时解锁 5 分钟(app_lock_unlock);验证始终由你本人完成,TA 不知道 PIN")
+                },
+                trailingContent = {
+                    Switch(
+                        checked = assistant.localTools.contains(LocalToolOption.AppLock),
+                        onCheckedChange = { toggleLocalTool(LocalToolOption.AppLock, it) }
+                    )
+                }
+            )
+            item(
                 headlineContent = {
                     Text(stringResource(R.string.assistant_page_local_tools_search_messages_title))
                 },

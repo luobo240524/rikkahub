@@ -1587,9 +1587,44 @@ class ChatService(
                     ))
                 }
             }
+            // 同一事项只保留最新一次安排：note 完全相同的旧任务（换时长/换时间点也算同一件事）
+            // 先取消再排新的。模型会反复为同一件事安排唤醒，导致旧任务与新任务并存。
+            // exceptTaskKey=本次要用的 key：同 key 的旧记录交给 REPLACE 覆盖，
+            // 不能在这里标 CANCELLED，否则接力场景的「终态不复活」检查会误判成用户取消。
+            val scheduleTaskKey = when (schedule) {
+                is WakeSchedule.OneShot -> wakeTaskKey(
+                    conversationId,
+                    schedule.note,
+                    if (schedule.note.isNotBlank()) "once" else "after${schedule.minutes}",
+                )
+                is WakeSchedule.Cycle -> wakeTaskKey(
+                    conversationId,
+                    schedule.note,
+                    "${schedule.type}${schedule.day}${schedule.hour}${schedule.minute}",
+                )
+                is WakeSchedule.Cancel -> null
+            }
+            if (schedule !is WakeSchedule.Cancel) {
+                val replacedKeys = wakeRegistry.markCancelledExactNote(
+                    conversationId.toString(),
+                    schedule.note,
+                    exceptTaskKey = scheduleTaskKey,
+                )
+                replacedKeys.forEach { key ->
+                    workManager.cancelUniqueWork("autonomous_wake_${conversationId}_$key")
+                }
+                if (replacedKeys.isNotEmpty()) {
+                    Logging.log(TAG, "handleWakeSchedule: replaced ${replacedKeys.size} same-note wake(s): ${schedule.note}")
+                }
+            }
             when (schedule) {
                 is WakeSchedule.OneShot -> {
-                    val taskKey = wakeTaskKey(conversationId, schedule.note, "after${schedule.minutes}")
+                    // 同一 note 固定一个 key：重复安排会直接 REPLACE 旧任务，而不是再挂一条
+                    val taskKey = wakeTaskKey(
+                        conversationId,
+                        schedule.note,
+                        if (schedule.note.isNotBlank()) "once" else "after${schedule.minutes}",
+                    )
                     // 终态不复活：接力场景下，同 key 任务已被用户取消/放弃时，不接受接力重新注册
                     // （否则取消会被后续接力覆盖回「待触发」，僵尸任务永远取消不掉）
                     if (fromWake) {

@@ -148,6 +148,14 @@ class LocalTools(
 
     val timelineWriteTool by lazy { buildTimelineWriteTool(timelineEventDAO) }
 
+    val appLockListTool by lazy { buildAppLockListTool(context, settingsStore) }
+
+    val appLockAddTool by lazy { buildAppLockAddTool(context, settingsStore) }
+
+    val appLockRemoveTool by lazy { buildAppLockRemoveTool(context, settingsStore) }
+
+    val appLockUnlockTool by lazy { buildAppLockUnlockTool(context, settingsStore) }
+
     val voiceCallRingTool by lazy { buildVoiceCallRingTool(context, settingsStore) }
 
     val sendVoiceTool by lazy { buildSendVoiceTool(context, ttsManager, settingsStore) }
@@ -256,6 +264,13 @@ class LocalTools(
         // hang_up_call:仅通话轮由 ChatService 注入(用户已授权 TA 主动挂断);普通聊天轮不出现
         if (options.contains(LocalToolOption.HangUpCall) && conversationId != null) {
             tools.add(hangUpCallTool(conversationId))
+        }
+        // App 锁名单管理:助手只负责 add/remove/list,验证始终由用户本人完成
+        if (options.contains(LocalToolOption.AppLock)) {
+            tools.add(appLockListTool)
+            tools.add(appLockAddTool)
+            tools.add(appLockRemoveTool)
+            tools.add(appLockUnlockTool)
         }
         return tools
     }

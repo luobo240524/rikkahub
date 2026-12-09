@@ -54,6 +54,7 @@ import me.rerere.hugeicons.stroke.Database02
 import me.rerere.hugeicons.stroke.GlobalSearch
 import me.rerere.hugeicons.stroke.ImageUpload
 import me.rerere.hugeicons.stroke.InLove
+import me.rerere.hugeicons.stroke.Lock
 import me.rerere.hugeicons.stroke.LookTop
 import me.rerere.hugeicons.stroke.McpServer
 import me.rerere.hugeicons.stroke.Megaphone01
@@ -189,6 +190,12 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                         leadingContent = { Icon(HugeIcons.Settings03, null) },
                         supportingContent = { Text(stringResource(R.string.setting_page_preferences_desc)) },
                         headlineContent = { Text(stringResource(R.string.setting_page_preferences)) },
+                    )
+                    item(
+                        onClick = { navController.navigate(Screen.AppLock) },
+                        leadingContent = { Icon(HugeIcons.Lock, null) },
+                        supportingContent = { Text("打开指定应用前验证身份") },
+                        headlineContent = { Text("App 锁") },
                     )
                     item(
                         onClick = { navController.navigate(Screen.Assistant) },

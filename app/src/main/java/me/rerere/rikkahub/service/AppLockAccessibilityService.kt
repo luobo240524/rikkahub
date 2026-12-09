@@ -1,0 +1,399 @@
+package me.rerere.rikkahub.service
+
+import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.widget.FrameLayout
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import androidx.biometric.BiometricManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.rerere.rikkahub.data.applock.AppLockCrypto
+import me.rerere.rikkahub.data.applock.AppLockGrantStore
+import me.rerere.rikkahub.data.applock.AppLockOwner
+import me.rerere.rikkahub.data.applock.AppLockVerifyBus
+import me.rerere.rikkahub.data.applock.isAppLockExemptPackage
+import me.rerere.rikkahub.data.applock.isLauncherPackage
+import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.ui.activity.AppLockBiometricActivity
+import me.rerere.rikkahub.ui.applock.AppLockVerifyOverlay
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+
+/**
+ * App 锁前台监听：只读取 TYPE_WINDOW_STATE_CHANGED 的包名，不读取窗口内容。
+ * 命中锁列表时用 TYPE_ACCESSIBILITY_OVERLAY 全屏覆盖被锁应用，验证通过后 30 秒内返回不再验证。
+ */
+class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
+    companion object {
+        private const val TAG = "AppLockService"
+        const val GRACE_MS = 30_000L
+        const val MAX_ATTEMPTS = 5
+        const val COOLDOWN_MS = 30_000L
+
+        /** 无障碍服务是否已在系统设置中启用（设置页用来显示状态） */
+        fun isEnabled(context: Context): Boolean {
+            val expected = ComponentName(context, AppLockAccessibilityService::class.java)
+            val enabled = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ) ?: return false
+            return enabled.split(':').any { ComponentName.unflattenFromString(it) == expected }
+        }
+    }
+
+    private val settingsStore: SettingsStore by inject()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val windowManager by lazy { getSystemService(Context.WINDOW_SERVICE) as WindowManager }
+
+    private var overlayView: OverlayComposeView? = null
+    private var overlayPackage: String? = null
+
+    /** 当前前台包名：同一应用内 Activity 切换不重复触发验证 */
+    private var foregroundPackage: String? = null
+
+    /** 每个应用最近一次验证通过的时刻（elapsedRealtime） */
+    private val lastUnlockAt = mutableMapOf<String, Long>()
+    private var failedAttempts = 0
+    private var cooldownUntil = 0L
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> removeOverlay()
+                Intent.ACTION_SCREEN_ON -> {
+                    // 熄屏前停在已锁应用上：亮屏后重新盖验证层（期间可能已超出宽限）
+                    val packageName = foregroundPackage ?: return
+                    val settings = settingsStore.settingsFlow.value
+                    if (settings.init ||
+                        !settings.appLockEnabled ||
+                        settings.appLockPinHash.isBlank() ||
+                        packageName !in settings.appLockPackages
+                    ) {
+                        return
+                    }
+                    val last = lastUnlockAt[packageName]
+                    val now = SystemClock.elapsedRealtime()
+                    if (AppLockGrantStore.isGranted(packageName)) return
+                    if (last == null || now - last > GRACE_MS) {
+                        showOverlay(packageName)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        ContextCompat.registerReceiver(
+            this,
+            screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        scope.launch {
+            settingsStore.settingsFlow.collect { settings ->
+                if (!settings.appLockEnabled || settings.appLockPinHash.isBlank()) {
+                    removeOverlay()
+                } else {
+                    val current = overlayPackage
+                    if (current != null && current !in settings.appLockPackages) {
+                        removeOverlay()
+                    }
+                }
+            }
+        }
+        scope.launch {
+            AppLockVerifyBus.verified.collect { packageName ->
+                // 拉指纹前悬浮层已撤掉（overlayPackage=null），用前台包名兜底
+                if (packageName == overlayPackage || packageName == foregroundPackage) {
+                    grantUnlock(packageName)
+                }
+            }
+        }
+        scope.launch {
+            AppLockVerifyBus.cancelled.collect { packageName ->
+                val settings = settingsStore.settingsFlow.value
+                if (settings.init ||
+                    !settings.appLockEnabled ||
+                    settings.appLockPinHash.isBlank() ||
+                    packageName !in settings.appLockPackages ||
+                    packageName != foregroundPackage ||
+                    AppLockGrantStore.isGranted(packageName) ||
+                    overlayPackage != null
+                ) {
+                    return@collect
+                }
+                showOverlay(packageName)
+            }
+        }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
+        val settings = settingsStore.settingsFlow.value
+        if (settings.init) return
+        if (!settings.appLockEnabled || settings.appLockPinHash.isBlank()) {
+            removeOverlay()
+            return
+        }
+        if (packageName == this.packageName) {
+            // 用户切回 RikkaHub 找 TA 解锁时撤掉悬浮层；拉指纹时悬浮层已提前撤掉，不动前台包名
+            if (overlayPackage != null) {
+                removeOverlay()
+                foregroundPackage = packageName
+            }
+            return
+        }
+
+        if (isLauncherPackage(this, packageName)) {
+            foregroundPackage = packageName
+            removeOverlay()
+            return
+        }
+        // 系统 UI / 输入法弹层不改变锁定状态，也不触发新验证
+        if (isAppLockExemptPackage(this, packageName)) return
+
+        if (packageName !in settings.appLockPackages) {
+            if (packageName != foregroundPackage) {
+                foregroundPackage = packageName
+                removeOverlay()
+            }
+            return
+        }
+
+        val previous = foregroundPackage
+        foregroundPackage = packageName
+        // TA 发放的临时解锁窗口（5 分钟）内直接放行
+        if (AppLockGrantStore.isGranted(packageName)) {
+            removeOverlay()
+            return
+        }
+        if (packageName == previous && overlayPackage == null) return
+
+        val now = SystemClock.elapsedRealtime()
+        val lastUnlock = lastUnlockAt[packageName]
+        if (lastUnlock != null && now - lastUnlock <= GRACE_MS) {
+            removeOverlay()
+            return
+        }
+        if (packageName == overlayPackage) return
+        showOverlay(packageName)
+    }
+
+    override fun onInterrupt() {
+        removeOverlay()
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(screenReceiver) }
+        removeOverlay()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun showOverlay(packageName: String) {
+        removeOverlay()
+        val appInfo = runCatching {
+            packageManager.getApplicationInfo(packageName, 0)
+        }.getOrNull()
+        val label = appInfo?.let { runCatching { packageManager.getApplicationLabel(it).toString() }.getOrNull() }
+            ?.takeIf { it.isNotBlank() }
+            ?: packageName
+        val icon: Drawable? = runCatching {
+            if (appInfo != null) packageManager.getApplicationIcon(appInfo) else null
+        }.getOrNull()
+        val pinLength = settingsStore.settingsFlow.value.appLockPinLength.coerceIn(4, 8)
+        val owner = AppLockOwner.of(settingsStore.settingsFlow.value.appLockOwners, packageName)
+        val userPinAllowed = owner != AppLockOwner.ASSISTANT
+        val biometricAvailable = userPinAllowed && runCatching {
+            BiometricManager.from(this)
+                .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
+                BiometricManager.BIOMETRIC_SUCCESS
+        }.getOrDefault(false)
+
+        val view = OverlayComposeView(this).apply {
+            setContent {
+                AppLockVerifyOverlay(
+                    appLabel = label,
+                    appIcon = icon,
+                    pinLength = pinLength,
+                    biometricAvailable = biometricAvailable,
+                    userPinAllowed = userPinAllowed,
+                    onPin = { pin -> verifyPin(pin) },
+                    onBiometric = { launchBiometric() },
+                )
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            title = "AppLock"
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+        }
+        runCatching {
+            windowManager.addView(view, params)
+            overlayView = view
+            overlayPackage = packageName
+            // 每次为新应用弹验证时从零开始计尝试次数，冷却仍全局生效
+            if (SystemClock.elapsedRealtime() >= cooldownUntil) {
+                failedAttempts = 0
+            }
+        }.onFailure {
+            Log.e(TAG, "Failed to add app lock overlay", it)
+            view.dispose()
+        }
+    }
+
+    private fun removeOverlay() {
+        val view = overlayView ?: run {
+            overlayPackage = null
+            return
+        }
+        overlayView = null
+        overlayPackage = null
+        runCatching { windowManager.removeView(view) }
+        view.dispose()
+    }
+
+    private suspend fun verifyPin(pin: String): String? {
+        val packageName = overlayPackage ?: return "验证页已关闭"
+        val settings = settingsStore.settingsFlow.value
+        if (settings.appLockPinHash.isBlank()) return "尚未设置 PIN"
+        val now = SystemClock.elapsedRealtime()
+        if (cooldownUntil > now) {
+            val seconds = ((cooldownUntil - now + 999) / 1000).coerceAtLeast(1)
+            return "尝试次数过多，请 $seconds 秒后再试"
+        }
+        if (cooldownUntil != 0L) {
+            cooldownUntil = 0L
+            failedAttempts = 0
+        }
+        val ok = withContext(Dispatchers.Default) {
+            AppLockCrypto.verifyPin(pin, settings.appLockPinHash)
+        }
+        if (ok) {
+            grantUnlock(packageName)
+            return null
+        }
+        failedAttempts += 1
+        return if (failedAttempts >= MAX_ATTEMPTS) {
+            cooldownUntil = now + COOLDOWN_MS
+            failedAttempts = 0
+            "尝试次数过多，请 30 秒后再试"
+        } else {
+            "PIN 错误，还可尝试 ${MAX_ATTEMPTS - failedAttempts} 次"
+        }
+    }
+
+    private fun grantUnlock(packageName: String) {
+        lastUnlockAt[packageName] = SystemClock.elapsedRealtime()
+        failedAttempts = 0
+        cooldownUntil = 0L
+        foregroundPackage = packageName
+        removeOverlay()
+    }
+
+    private fun launchBiometric() {
+        val packageName = overlayPackage ?: return
+        // 指纹弹窗是 Activity 子窗口，会被 TYPE_ACCESSIBILITY_OVERLAY 盖住；先撤悬浮层再拉
+        removeOverlay()
+        runCatching {
+            startActivity(
+                Intent(this, AppLockBiometricActivity::class.java)
+                    .putExtra(AppLockBiometricActivity.EXTRA_PACKAGE, packageName)
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                    )
+            )
+        }.onFailure {
+            Log.e(TAG, "Failed to launch biometric prompt", it)
+            showOverlay(packageName)
+        }
+    }
+}
+
+/**
+ * 无障碍悬浮层里的 Compose 宿主：Window 没有 Activity，需要自己补 Lifecycle/ViewModel/SavedState。
+ * ComposeView 是 final 类，用 FrameLayout 包一层。
+ */
+private class OverlayComposeView(context: Context) : FrameLayout(context),
+    LifecycleOwner,
+    ViewModelStoreOwner,
+    SavedStateRegistryOwner {
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    private val composeView = ComposeView(context).apply {
+        setViewTreeLifecycleOwner(this@OverlayComposeView)
+        setViewTreeViewModelStoreOwner(this@OverlayComposeView)
+        setViewTreeSavedStateRegistryOwner(this@OverlayComposeView)
+    }
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val viewModelStore: ViewModelStore = ViewModelStore()
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateRegistryController.savedStateRegistry
+
+    init {
+        savedStateRegistryController.performAttach()
+        savedStateRegistryController.performRestore(null)
+        setViewTreeLifecycleOwner(this)
+        setViewTreeViewModelStoreOwner(this)
+        setViewTreeSavedStateRegistryOwner(this)
+        addView(
+            composeView,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
+        )
+        lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+    }
+
+    fun setContent(content: @Composable () -> Unit) {
+        composeView.setContent(content)
+    }
+
+    fun dispose() {
+        lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
+        viewModelStore.clear()
+    }
+}

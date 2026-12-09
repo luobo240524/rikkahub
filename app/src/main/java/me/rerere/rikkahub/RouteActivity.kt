@@ -120,6 +120,8 @@ import me.rerere.rikkahub.ui.pages.imggen.ImageGenPage
 import me.rerere.rikkahub.ui.pages.log.LogPage
 import me.rerere.rikkahub.ui.pages.search.SearchPage
 import me.rerere.rikkahub.ui.pages.setting.SettingAboutPage
+import me.rerere.rikkahub.ui.pages.setting.SettingAppLockPage
+import me.rerere.rikkahub.ui.pages.setting.SettingAppLockPickerPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesThemePage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesNotificationPage
@@ -634,6 +636,12 @@ class RouteActivity : ComponentActivity() {
                             entry<Screen.WakeLedger> {
                                 me.rerere.rikkahub.ui.pages.chat.WakeLedgerPage()
                             }
+                            entry<Screen.AppLock> {
+                                SettingAppLockPage()
+                            }
+                            entry<Screen.AppLockPicker> {
+                                SettingAppLockPickerPage()
+                            }
                             entry<Screen.Anniversary> {
                                 AnniversaryPage()
                             }
@@ -905,6 +913,13 @@ sealed interface Screen : NavKey {
     /** r437 唤醒台账独立页:所有形式唤醒全量列表(与唤醒任务面板分开) */
     @Serializable
     data object WakeLedger : Screen
+
+    /** App 锁:锁列表设置页 + 应用选择页 */
+    @Serializable
+    data object AppLock : Screen
+
+    @Serializable
+    data object AppLockPicker : Screen
 
     /** 纪念日管理页(时间轴顶栏入口):列表增删改,与 TA 的 anniversary_write 同库 */
     @Serializable

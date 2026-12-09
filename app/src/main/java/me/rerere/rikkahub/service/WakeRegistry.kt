@@ -133,6 +133,34 @@ class WakeRegistry(private val recordsFile: File) {
 
     fun markAllCancelled(conversationId: String): List<String> = markCancelled(conversationId, "")
 
+    /**
+     * 同一事项只保留最新一条：取消该会话里 note 完全相同的进行中任务（PENDING/RETRYING）。
+     * note 用精确匹配，避免「喝水」误伤「喝水提醒」；返回被取消的 taskKey 供取消 WorkManager。
+     */
+    fun markCancelledExactNote(
+        conversationId: String,
+        note: String,
+        exceptTaskKey: String? = null,
+    ): List<String> {
+        if (note.isBlank()) return emptyList()
+        val cancelledKeys = mutableListOf<String>()
+        synchronized(lock) {
+            val records = load()
+            val updated = records.map { r ->
+                if (r.conversationId == conversationId &&
+                    r.note == note &&
+                    r.taskKey != exceptTaskKey &&
+                    (r.status == "PENDING" || r.status == "RETRYING")
+                ) {
+                    cancelledKeys.add(r.taskKey)
+                    r.copy(status = "CANCELLED", updatedAt = System.currentTimeMillis())
+                } else r
+            }
+            if (cancelledKeys.isNotEmpty()) save(updated)
+        }
+        return cancelledKeys
+    }
+
     /** 生成失败进入重试 */
     fun markRetrying(taskKey: String) = updateStatus(taskKey, "RETRYING")
 

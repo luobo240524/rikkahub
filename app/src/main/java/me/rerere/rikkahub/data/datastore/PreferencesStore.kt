@@ -182,6 +182,13 @@ class SettingsStore(
         // 备份提醒
         val BACKUP_REMINDER_CONFIG = stringPreferencesKey("backup_reminder_config")
 
+        // App 锁:总开关 / 锁定的应用包名 / PIN 凭据(只存加盐哈希)
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val APP_LOCK_PACKAGES = stringPreferencesKey("app_lock_packages")
+        val APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
+        val APP_LOCK_PIN_LENGTH = intPreferencesKey("app_lock_pin_length")
+        val APP_LOCK_OWNERS = stringPreferencesKey("app_lock_owners")
+
         // 记忆变更提醒:用户改记忆后暂存的待注入通知,key=memoryId,value=变更描述(多行)
         val MEMORY_CHANGE_NOTICES = stringPreferencesKey("memory_change_notices")
 
@@ -257,6 +264,11 @@ class SettingsStore(
                 preferences[WEB_SERVER_ACCESS_PASSWORD] = settings.webServerAccessPassword
                 preferences[WEB_SERVER_LOCALHOST_ONLY] = settings.webServerLocalhostOnly
                 preferences[BACKUP_REMINDER_CONFIG] = JsonInstant.encodeToString(settings.backupReminderConfig)
+                preferences[APP_LOCK_ENABLED] = settings.appLockEnabled
+                preferences[APP_LOCK_PACKAGES] = JsonInstant.encodeToString(settings.appLockPackages)
+                preferences[APP_LOCK_PIN_HASH] = settings.appLockPinHash
+                preferences[APP_LOCK_PIN_LENGTH] = settings.appLockPinLength
+                preferences[APP_LOCK_OWNERS] = JsonInstant.encodeToString(settings.appLockOwners)
                 preferences[MEMORY_CHANGE_NOTICES] = JsonInstant.encodeToString(settings.memoryChangeNotices)
                 preferences[LAUNCH_COUNT] = settings.launchCount
                 preferences[SPONSOR_ALERT_DISMISSED_AT] = settings.sponsorAlertDismissedAt
@@ -360,6 +372,15 @@ class SettingsStore(
                 backupReminderConfig = preferences[BACKUP_REMINDER_CONFIG]?.let {
                     JsonInstant.decodeFromString(it)
                 } ?: BackupReminderConfig(),
+                appLockEnabled = preferences[APP_LOCK_ENABLED] == true,
+                appLockPackages = preferences[APP_LOCK_PACKAGES]?.let {
+                    JsonInstant.decodeFromString<Set<String>>(it)
+                } ?: emptySet(),
+                appLockPinHash = preferences[APP_LOCK_PIN_HASH] ?: "",
+                appLockPinLength = preferences[APP_LOCK_PIN_LENGTH] ?: 4,
+                appLockOwners = preferences[APP_LOCK_OWNERS]?.let {
+                    JsonInstant.decodeFromString<Map<String, String>>(it)
+                } ?: emptyMap(),
                 memoryChangeNotices = preferences[MEMORY_CHANGE_NOTICES]?.let {
                     JsonInstant.decodeFromString<Map<String, String>>(it)
                 } ?: emptyMap(),
@@ -657,6 +678,13 @@ data class Settings(
     val webServerAccessPassword: String = "",
     val webServerLocalhostOnly: Boolean = false,
     val backupReminderConfig: BackupReminderConfig = BackupReminderConfig(),
+    // App 锁:锁定指定应用,打开前需验证(无障碍服务只读取前台包名,不读窗口内容)
+    val appLockEnabled: Boolean = false,
+    val appLockPackages: Set<String> = emptySet(),
+    val appLockPinHash: String = "", // pbkdf2$<iterations>$<saltB64>$<hashB64>
+    val appLockPinLength: Int = 4,
+    // 解锁方：包名 -> user / assistant / both（缺省 user）
+    val appLockOwners: Map<String, String> = emptyMap(),
     val memoryChangeNotices: Map<String, String> = emptyMap(), // 用户改记忆后的待注入提醒,key=memoryId
     val launchCount: Int = 0,
     val sponsorAlertDismissedAt: Int = 0,

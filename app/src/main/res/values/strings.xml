@@ -1645,4 +1645,6 @@
     <string name="sketch_dialog_brush_flat">Flat pen</string>
     <string name="sketch_dialog_text">Text</string>
     <string name="sketch_dialog_select">Select</string>
+    <string name="app_lock_accessibility_label">App Lock</string>
+    <string name="app_lock_accessibility_description">Watches which app is in the foreground so locked apps can ask for your PIN. It does not read screen content.</string>
 </resources>
