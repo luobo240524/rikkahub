@@ -109,6 +109,7 @@ import me.rerere.rikkahub.ui.pages.secrets.SecretsPage
 import me.rerere.rikkahub.ui.pages.anniversary.AnniversaryPage
 import me.rerere.rikkahub.ui.pages.timeline.TimelinePage
 import me.rerere.rikkahub.ui.pages.vitals.VitalsPage
+import me.rerere.rikkahub.ui.pages.vitals.AffectLedgerPage
 import me.rerere.rikkahub.ui.pages.music.MusicPage
 import me.rerere.rikkahub.ui.pages.read.ReadTogetherPage
 import me.rerere.rikkahub.ui.pages.world.WorldPage
@@ -627,6 +628,9 @@ class RouteActivity : ComponentActivity() {
                             entry<Screen.Vitals> {
                                 VitalsPage()
                             }
+                            entry<Screen.AffectLedger> { key ->
+                                AffectLedgerPage(initialKey = key.key)
+                            }
                             entry<Screen.Anniversary> {
                                 AnniversaryPage()
                             }
@@ -890,6 +894,10 @@ sealed interface Screen : NavKey {
     /** 生命体征页:TA 此刻的心跳/呼吸/情绪,入口在聊天页顶栏角标与发现页(每助手开关) */
     @Serializable
     data object Vitals : Screen
+
+    /** r435 数值变动档案:每个值为什么变(驱力/情绪/关系),initialKey=从哪个数值点进来(预选过滤) */
+    @Serializable
+    data class AffectLedger(val key: String? = null) : Screen
 
     /** 纪念日管理页(时间轴顶栏入口):列表增删改,与 TA 的 anniversary_write 同库 */
     @Serializable

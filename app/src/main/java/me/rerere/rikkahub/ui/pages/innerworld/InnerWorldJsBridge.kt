@@ -18,6 +18,7 @@ import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.vitals.VitalsEngine
 import me.rerere.rikkahub.data.vitals.VitalsTagParser
 import me.rerere.rikkahub.data.vitals.VitalsVadDict
+import me.rerere.rikkahub.service.AffectLedger
 import me.rerere.rikkahub.service.DreamGenerator
 import me.rerere.rikkahub.service.InnerWorldRecorder
 import me.rerere.rikkahub.service.VitalsRecorder
@@ -49,6 +50,7 @@ class InnerWorldJsBridge(
     private val conversationRepo: ConversationRepository,
     private val readTogether: ReadTogetherRepository,
     private val dreamGenerator: DreamGenerator,
+    private val affectLedger: AffectLedger, // r435:数值变动档案
 ) {
     var onNav: ((String) -> Unit)? = null
     var onBack: (() -> Unit)? = null
@@ -122,6 +124,17 @@ class InnerWorldJsBridge(
     @JavascriptInterface
     fun markThoughtsRead() {
         runCatching { recorder.markThoughtsRead(assistantId) }
+    }
+
+    /** r435:某股驱力的变动档案(新的在前,最近 12 条),驱力键盘按下一股时拉取 */
+    @JavascriptInterface
+    fun getDriveLedger(key: String): String = runBlocking {
+        runCatching {
+            val entries = affectLedger.list(assistantId)
+                .filter { it.keys.containsKey(key) }
+                .take(12)
+            JsonInstant.encodeToString(entries)
+        }.getOrElse { err(it) }
     }
 
     private suspend fun buildState(page: String): InnerWorldState {

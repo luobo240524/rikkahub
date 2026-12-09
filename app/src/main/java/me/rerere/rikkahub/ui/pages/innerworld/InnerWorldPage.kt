@@ -98,6 +98,7 @@ fun InnerWorldPage(
     val conversationRepo = koinInject<ConversationRepository>()
     val readTogether = koinInject<ReadTogetherRepository>()
     val dreamGenerator = koinInject<me.rerere.rikkahub.service.DreamGenerator>()
+    val affectLedger = koinInject<me.rerere.rikkahub.service.AffectLedger>() // r435:数值变动档案
     val appContext = LocalContext.current.applicationContext
     val assistant = remember(assistantIdOverride) {
         val settings = settingsStore.settingsFlow.value
@@ -149,6 +150,7 @@ fun InnerWorldPage(
                 conversationRepo = conversationRepo,
                 readTogether = readTogether,
                 dreamGenerator = dreamGenerator,
+                affectLedger = affectLedger,
             ).also {
                 InnerWorldWebViewPool.bridge = it
                 InnerWorldWebViewPool.assistantId = assistantId

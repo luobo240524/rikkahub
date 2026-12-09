@@ -31,6 +31,7 @@ class InnerWorldRecorder(
     private val innerWorldDAO: InnerWorldDAO,
     private val vitalsDAO: VitalsDAO,
     private val affectDAO: AffectDAO,
+    private val affectLedger: AffectLedger, // r435:数值变动档案
     private val appScope: AppScope,
 ) {
     companion object {
@@ -57,7 +58,8 @@ class InnerWorldRecorder(
             valence = vitals?.valence ?: 0f,
             lastInteractionAtMs = vitals?.updatedAt,
         )
-        writeBack(subject, current, settled, now)
+        val hours = (now - updatedAt) / 3600000.0
+        writeBack(subject, current, settled, now, "时间结算", "距上次结算 %.1f 小时".format(hours))
         settled
     }
 
@@ -89,10 +91,15 @@ class InnerWorldRecorder(
             val updatedAt = rows.minOfOrNull { it.updatedAt } ?: now
             val vitals = vitalsDAO.getState(subject)
             val settled = DriveEngine.settle(current, now, updatedAt, vitals?.valence ?: 0f, vitals?.updatedAt)
-            // 先按内容深度扣满足,再叠情绪修正
+            // 先按内容深度扣满足,再叠情绪修正(两步分开记账,档案里各归各的来源)
             val satisfied = DriveEngine.applyRound(settled, vitals?.valence ?: 0f, depth)
             val after = DriveEngine.applyDeltas(satisfied, DriveEngine.emotionDeltas(emotions))
-            writeBack(subject, settled, after, now)
+            writeBack(subject, settled, satisfied, now, "聊天满足", "内容深度 %.2f".format(depth))
+            val emoNote = emotions.joinToString("·") { (c, i) ->
+                val label = AffectEngine.Category.entries.firstOrNull { it.name == c }?.label ?: c
+                "$label %.2f".format(i)
+            }
+            writeBack(subject, satisfied, after, now, "情绪事件", emoNote)
         }
     }
 
@@ -110,7 +117,7 @@ class InnerWorldRecorder(
         val valence = vitals?.valence ?: 0f
         val settled = DriveEngine.settle(current, now, updatedAt, valence, vitals?.updatedAt)
         val after = DriveEngine.applyRound(settled, valence)
-        writeBack(subject, settled, after, now)
+        writeBack(subject, settled, after, now, "聊天满足", "常规轮(评价未回,固定满足)")
     }
 
     private suspend fun writeBack(
@@ -118,7 +125,10 @@ class InnerWorldRecorder(
         before: Map<String, Float>,
         after: Map<String, Float>,
         now: Long,
+        src: String = "时间结算", // r435:档案来源标记
+        note: String = "",
     ) {
+        affectLedger.record(subject, src, before, after, note, now)
         innerWorldDAO.upsertDrives(
             DriveEngine.DRIVES.map { d ->
                 val old = before[d.key] ?: 0f
@@ -131,6 +141,17 @@ class InnerWorldRecorder(
                     updatedAt = now,
                 )
             }
+        )
+    }
+
+    /** r435:清零回归初始值——11 股全部归 0(ensureRows 即初始态),档案清空后写一条清零标记 */
+    suspend fun resetDrives(subject: String) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        ensureRows(subject, now)
+        affectLedger.clear(subject)
+        affectLedger.mark(
+            subject = subject, src = "清零",
+            note = "全部驱力已回归初始值 0,开始重新观察", nowMs = now,
         )
     }
 
@@ -199,7 +220,7 @@ class InnerWorldRecorder(
                     lastInteractionAtMs = vitals?.updatedAt,
                 )
                 val after = DriveEngine.applyEvent(settled, event)
-                writeBack(subject, settled, after, now)
+                writeBack(subject, settled, after, now, "事件识别", "事件标签「$event」(模型判定)")
             }
         }
     }
@@ -223,7 +244,7 @@ class InnerWorldRecorder(
             if (fused.deltas.isEmpty()) return@runCatching
             val (settled, now) = settleNow(subject)
             val after = DriveEngine.applyDeltas(settled, fused.deltas)
-            writeBack(subject, settled, after, now)
+            writeBack(subject, settled, after, now, "关键词融合", fused.evidence)
             Logging.log("InnerWorldRecorder", "driveSignal subject=$subject ${fused.evidence} -> ${fused.deltas}")
         }
     }
@@ -237,7 +258,7 @@ class InnerWorldRecorder(
             runCatching {
                 val (settled, now) = settleNow(subject)
                 val after = DriveEngine.applyActivityRelief(settled, activity)
-                writeBack(subject, settled, after, now)
+                writeBack(subject, settled, after, now, "活动解压", DriveEngine.activityLabel(activity))
                 if (note.isNotBlank()) {
                     innerWorldDAO.insertThought(
                         InnerThoughtEntity(
@@ -275,7 +296,10 @@ class InnerWorldRecorder(
             valence = vitals?.valence ?: 0f,
             lastInteractionAtMs = vitals?.updatedAt,
         )
-        writeBack(subject, current, settled, now)
+        writeBack(
+            subject, current, settled, now, "时间结算",
+            "距上次结算 %.1f 小时".format((now - updatedAt) / 3600000.0),
+        )
         return settled to now
     }
 

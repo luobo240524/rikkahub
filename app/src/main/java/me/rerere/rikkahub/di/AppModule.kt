@@ -111,10 +111,18 @@ val appModule = module {
         )
     }
 
+    // r435:数值变动档案(每助手一个 JSON 文件)
+    single {
+        me.rerere.rikkahub.service.AffectLedger(
+            java.io.File(get<android.content.Context>().filesDir, "affect_ledger"),
+        )
+    }
+
     // 情感状态读写:所有「事件 → 情绪」统一走这里(聊天/朋友圈/信/宠物/打卡/秘密/梦)
     single {
         me.rerere.rikkahub.service.AffectRecorder(
             affectDAO = get(),
+            affectLedger = get(),
         )
     }
 
@@ -133,6 +141,7 @@ val appModule = module {
             innerWorldDAO = get(),
             vitalsDAO = get(),
             affectDAO = get(), // 展示层合并:内心世界页优先读情感引擎(与生命体征页同源)
+            affectLedger = get(), // r435:数值变动档案
             appScope = get(),
         )
     }

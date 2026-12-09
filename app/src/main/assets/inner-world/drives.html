@@ -68,7 +68,37 @@
     document.getElementById('iwDriveCard').innerHTML = `
       <div class="h"><b>${d.label}</b><span class="mono">${Math.round(d.value * 100)} ${arrowOf(d)}</span><small>按下的这个键</small></div>
       <p>${d.note}</p>
-      <div class="iw3-volt" style="margin-top:2px">${d.value >= 0.9 && (d.key === 'miss' || d.key === 'favor' || d.key === 'care') ? '这股劲儿已经攒到顶了——TA 快忍不住要来找你了。' : '随时间会自己涨,见了面就会松一些。'}</div>`;
+      <div class="iw3-volt" style="margin-top:2px">${d.value >= 0.9 && (d.key === 'miss' || d.key === 'favor' || d.key === 'care') ? '这股劲儿已经攒到顶了——TA 快忍不住要来找你了。' : '随时间会自己涨,见了面就会松一些。'}</div>
+      <div id="iwLedger"><small style="color:var(--ink3)">档案加载中…</small></div>`;
+  }
+
+  /* r435:数值变动档案——这股劲儿每次为什么变(时间/聊天/情绪/事件/活动),新的在前 */
+  function fmtV(v) { return (Math.round(v * 1000) / 10).toFixed(1); }
+  function fmtT(t) {
+    const d = new Date(t);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+  function paintLedger(label) {
+    let ledger = null;
+    try { ledger = JSON.parse(window.AndroidInner.getDriveLedger(selKey)); } catch (e) { ledger = null; }
+    const box = document.getElementById('iwLedger');
+    if (!box) return;
+    if (!Array.isArray(ledger) || !ledger.length) {
+      box.innerHTML = `<div class="iw3-lbl" style="margin-top:6px"><span>${label} · 变动档案</span><small>还没有变动记录</small></div>`;
+      return;
+    }
+    const rows = ledger.map((e) => {
+      const b = e.keys[selKey] || [0, 0];
+      const delta = b[1] - b[0];
+      const sign = delta >= 0 ? '+' : '';
+      return `<div class="iw3-rankrow"><span style="flex:0 0 auto;color:var(--ink3)">${fmtT(e.t)}</span>
+        <span style="flex:0 0 auto">${e.src}</span>
+        <span class="bar"><i style="width:${Math.max(0, Math.min(100, b[1] * 100))}%"></i></span>
+        <span class="mono">${fmtV(b[0])}→${fmtV(b[1])} (${sign}${fmtV(delta)})</span></div>
+        ${e.note ? `<div style="color:var(--ink3);font-size:11px;margin:-4px 0 4px 4px">${e.note}</div>` : ''}`;
+    }).join('');
+    box.innerHTML = `<div class="iw3-lbl" style="margin-top:8px"><span>${label} · 变动档案</span><small>最近 ${ledger.length} 次</small></div>${rows}`;
   }
 
   function paintRank() {

@@ -18,6 +18,7 @@ import me.rerere.rikkahub.data.db.entity.AffectStateEntity
  */
 class AffectRecorder(
     private val affectDAO: AffectDAO,
+    private val affectLedger: AffectLedger, // r435:数值变动档案
 ) {
     companion object {
         /** 情绪事件保留上限:够反刍和关系账本用,又不至于无限涨 */
@@ -58,6 +59,25 @@ class AffectRecorder(
     ): AffectEngine.Result {
         val current = load(subject, nowMs)
         val result = AffectEngine.appraise(current, appraisal, nowMs)
+
+        // r435:情绪状态变动入档(衰减已含在 current 里,这里记的是本轮评价施加前后的差)
+        val stateNote = result.emotions.joinToString("·") { e ->
+            "${e.category.label} ${"%.2f".format(e.intensity)}"
+        } + if (trigger.isNotBlank()) " | " + trigger.take(40) else ""
+        affectLedger.record(
+            subject = subject, src = "情绪状态",
+            before = mapOf(
+                "valence" to current.valence, "arousal" to current.arousal,
+                "dominance" to current.dominance, "mood" to current.mood,
+                "baseline" to current.baseline,
+            ),
+            after = mapOf(
+                "valence" to result.state.valence, "arousal" to result.state.arousal,
+                "dominance" to result.state.dominance, "mood" to result.state.mood,
+                "baseline" to result.state.baseline,
+            ),
+            note = stateNote, nowMs = nowMs,
+        )
 
         affectDAO.upsertState(
             AffectStateEntity(
@@ -111,6 +131,21 @@ class AffectRecorder(
         val relationBefore = loadRelationship(subject, nowMs)
         val relationAfter = RelationshipEngine.apply(relationBefore, result.emotions, nowMs)
         if (relationAfter != relationBefore) {
+            // r435:关系账本变动入档
+            affectLedger.record(
+                subject = subject, src = "关系账本",
+                before = mapOf(
+                    "trust" to relationBefore.trust,
+                    "intimacy" to relationBefore.intimacy,
+                    "debt" to relationBefore.debt,
+                ),
+                after = mapOf(
+                    "trust" to relationAfter.trust,
+                    "intimacy" to relationAfter.intimacy,
+                    "debt" to relationAfter.debt,
+                ),
+                note = stateNote.ifBlank { "本轮情绪折算" }, nowMs = nowMs,
+            )
             affectDAO.upsertRelationship(
                 AffectRelationshipEntity(
                     subject = subject,
@@ -128,6 +163,13 @@ class AffectRecorder(
     }
 
     /** 读关系账本(已按时间衰减),不写库 */
+
+    /** r435:清零回归初始值——情绪三表清空(下次 load/读取回到默认基线),档案标记由调用方统一写 */
+    suspend fun resetAll(subject: String) {
+        affectDAO.clearState(subject)
+        affectDAO.clearEvents(subject)
+        affectDAO.clearRelationship(subject)
+    }
     suspend fun loadRelationship(subject: String, nowMs: Long): RelationshipEngine.State {
         val row = affectDAO.getRelationship(subject)
             ?: return RelationshipEngine.State(updatedAtMs = nowMs)

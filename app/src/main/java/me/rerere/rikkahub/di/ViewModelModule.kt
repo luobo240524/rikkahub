@@ -14,6 +14,7 @@ import me.rerere.rikkahub.ui.pages.stats.StatsVM
 import me.rerere.rikkahub.ui.pages.anniversary.AnniversaryVM
 import me.rerere.rikkahub.ui.pages.timeline.TimelineVM
 import me.rerere.rikkahub.ui.pages.vitals.VitalsVM
+import me.rerere.rikkahub.ui.pages.vitals.AffectLedgerVM
 import me.rerere.rikkahub.ui.pages.imggen.ImgGenVM
 import me.rerere.rikkahub.ui.pages.extensions.PromptVM
 import me.rerere.rikkahub.ui.pages.extensions.QuickMessagesVM
@@ -84,6 +85,7 @@ val viewModelModule = module {
     viewModelOf(::SocialBadgeVM)
     viewModelOf(::TimelineVM)
     viewModelOf(::VitalsVM)
+    viewModelOf(::AffectLedgerVM) // r435:数值变动档案
     viewModelOf(::AnniversaryVM)
     viewModelOf(::QuickMessagesVM)
     viewModelOf(::SkillsVM)

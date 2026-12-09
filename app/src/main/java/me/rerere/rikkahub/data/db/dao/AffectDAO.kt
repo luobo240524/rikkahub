@@ -48,6 +48,17 @@ interface AffectDAO {
     @Query("DELETE FROM affect_events WHERE decay_at < :before")
     suspend fun purgeExpired(before: Long)
 
+    // ---- r435:清零回归初始值 ----
+
+    @Query("DELETE FROM affect_state WHERE subject = :subject")
+    suspend fun clearState(subject: String)
+
+    @Query("DELETE FROM affect_events WHERE subject = :subject")
+    suspend fun clearEvents(subject: String)
+
+    @Query("DELETE FROM affect_relationship WHERE subject = :subject")
+    suspend fun clearRelationship(subject: String)
+
     // ---- 关系账本(每助手一行) ----
 
     @Query("SELECT * FROM affect_relationship WHERE subject = :subject LIMIT 1")

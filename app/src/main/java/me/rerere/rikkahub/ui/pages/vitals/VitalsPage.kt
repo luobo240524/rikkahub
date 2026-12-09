@@ -180,8 +180,11 @@ fun VitalsPage() {
                     }
                     PulseWaveform(bpm = snap.bpm, asleep = snap.asleep, accent = theme.name)
 
-                    // 情绪罗盘(两轴+安全感/自信由支配感投影+底色)
+                    // 情绪罗盘(两轴+安全感/自信由支配感投影+底色)。r435:点开看情绪状态变动档案
                     CompassCard(
+                        modifier = Modifier.clickable {
+                            navController.navigate(Screen.AffectLedger(key = "mood"))
+                        },
                         theme = theme,
                         valence = snap.valence,
                         arousal = snap.arousal,
@@ -192,8 +195,12 @@ fun VitalsPage() {
                 }
 
                 // 关系账本:信任/亲密/亏欠(慢变量)。只在这里可见,聊天里只注入行为倾向、不报数值。
+                // r435:点开看关系账本变动档案
                 ui.relationship?.let { rel ->
                     RelationshipCard(
+                        modifier = Modifier.clickable {
+                            navController.navigate(Screen.AffectLedger(key = "trust"))
+                        },
                         theme = theme,
                         trust = rel.trust,
                         intimacy = rel.intimacy,
@@ -298,6 +305,7 @@ private fun PulseWaveform(bpm: Int, asleep: Boolean, accent: Color) {
  */
 @Composable
 private fun RelationshipCard(
+    modifier: Modifier = Modifier, // r435:外层可点(跳数值档案)
     theme: me.rerere.rikkahub.ui.pages.discover.DiscoverTheme,
     trust: Float,
     intimacy: Float,
@@ -305,7 +313,7 @@ private fun RelationshipCard(
     note: String,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(theme.cardCorner))
             .background(theme.cardBg)
@@ -331,6 +339,7 @@ private fun RelationshipCard(
 /** 情绪罗盘卡片:效价/唤醒/底色三件套,横条 + 档位名 */
 @Composable
 private fun CompassCard(
+    modifier: Modifier = Modifier, // r435:外层可点(跳数值档案)
     theme: me.rerere.rikkahub.ui.pages.discover.DiscoverTheme,
     valence: Float,
     arousal: Float,
@@ -339,7 +348,7 @@ private fun CompassCard(
     moodBase: Float,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(theme.cardCorner))
             .background(theme.cardBg)
