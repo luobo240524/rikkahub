@@ -88,12 +88,27 @@ object DriveLexicon {
             mapOf("miss" to -0.02f, "favor" to 0.03f, "share" to 0.02f),
             "约定",
         ),
+        // 被认可做成了事 → 野心抬头(r441:野心原先没有任何内容通道,只能靠 200h 假自然涨)
+        Rule(
+            listOf("升职", "面试", "答辩", "业绩", "论文", "项目"),
+            mapOf("ambition" to 0.03f),
+            "事业进展",
+        ),
+        // 被指出错(r441:反思原先只有"道歉"一条通道,自己没错时永远不动)
+        Rule(
+            listOf("你错了", "是你不对", "你怎么这样"),
+            mapOf("reflect" to 0.03f, "sad" to 0.02f),
+            "被指出错",
+        ),
     )
 
     private val NEGATIONS = listOf("不", "没", "别", "未", "无", "才不", "并不")
 
-    /** 融合后每股上限(关键词只做小幅补充) */
-    const val FUSED_CAP = 0.03f
+    /** 融合后每股上限(关键词只做小幅补充)。r441:0.03→0.02,配合 applyDeltas 软增益 */
+    const val FUSED_CAP = 0.02f
+
+    /** 打招呼式极短回复(嗯/哦/好)的上限:TA 等一句正经回应等不到 → 无聊抬头 */
+    const val SHORT_REPLY_BORE = 0.02f
 
     /** TA 自己回复里的关键词权重(防自激) */
     const val REPLY_WEIGHT = 0.3f
@@ -124,6 +139,9 @@ object DriveLexicon {
         return acc.mapValues { (_, v) -> v.coerceIn(-FUSED_CAP, FUSED_CAP) }
     }
 
+    /** 融合后单股总上限(事件+关键词合起来,一股一轮不许超过 5 分)。r441:0.08→0.05 */
+    const val FUSED_PER_KEY_CAP = 0.05f
+
     /**
      * 融合:模型事件优先,关键词只补模型没覆盖的股,且整体封顶 [FUSED_CAP]。
      * 置信度不足([DriveEngine.MIN_EVENT_CONF])时事件全部忽略,只允许关键词的微调。
@@ -148,7 +166,12 @@ object DriveLexicon {
                 out[k] = (out[k] ?: 0f) + v.coerceIn(-FUSED_CAP, FUSED_CAP)
             }
         }
-        val clamped = out.mapValues { (_, v) -> v.coerceIn(-0.08f, 0.08f) }
+        // 极短回复(嗯/哦/好…):一个规则都不命中时也给无聊抬头——这是"等一句正经回应"的信号,
+        // 比给「嗯」配关键词更稳(避免子串误伤长文本)。
+        if (userText.trim().length <= 2) {
+            out["bore"] = (out["bore"] ?: 0f) + SHORT_REPLY_BORE
+        }
+        val clamped = out.mapValues { (_, v) -> v.coerceIn(-FUSED_PER_KEY_CAP, FUSED_PER_KEY_CAP) }
         val parts = mutableListOf<String>()
         if (eventDeltas.isNotEmpty()) {
             parts += "ev=${modelEvents.joinToString("/")}(conf=${"%.2f".format(confidence)})"
@@ -156,6 +179,7 @@ object DriveLexicon {
         if (keywords.isNotEmpty()) {
             parts += "kw=" + keywords.entries.joinToString(",") { "${it.key}${if (it.value >= 0) "+" else ""}${"%.2f".format(it.value)}" }
         }
+        if (userText.trim().length <= 2) parts += "短回复"
         return Fused(deltas = clamped, evidence = parts.joinToString(";"))
     }
 

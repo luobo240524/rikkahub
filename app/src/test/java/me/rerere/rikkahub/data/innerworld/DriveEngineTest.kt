@@ -47,6 +47,17 @@ class DriveEngineTest {
     }
 
     @Test
+    fun `野心反思_内容驱动_不喂就淡`() {
+        // r441:这两股 risePerHour=0,只由内容推;settle 里 12h 半衰回落
+        val settled = DriveEngine.settle(
+            full("ambition" to 0.8f, "reflect" to 0.6f), nowMs = HOUR * 12, updatedAtMs = 0,
+            valence = 0f, lastInteractionAtMs = HOUR * 12,
+        )
+        assertTrue("野心 12h 应半衰到 0.4 左右:${settled["ambition"]}", settled["ambition"]!! in 0.36f..0.44f)
+        assertTrue("反思 12h 应半衰到 0.3 左右:${settled["reflect"]}", settled["reflect"]!! in 0.26f..0.34f)
+    }
+
+    @Test
     fun `结算不超上限_不破下限`() {
         val settled = DriveEngine.settle(full("miss" to 0.99f), HOUR * 100, 0, 0f, null)
         assertEquals(1.0f, settled["miss"]!!, 0.0001f)
@@ -217,23 +228,27 @@ class DriveEngineTest {
     @Test
     fun `事件修正_夸奖_偏爱涨无聊降`() {
         val after = DriveEngine.applyEvent(full("favor" to 0.5f, "bore" to 0.4f), "夸奖")
-        assertEquals(0.55f, after["favor"]!!, 0.0001f)
+        // r441 软增益:正向 +0.05 在 0.5 处只剩 ×√0.5 ≈ 0.035
+        assertEquals(0.535f, after["favor"]!!, 0.002f)
         assertEquals(0.38f, after["bore"]!!, 0.0001f)
         assertEquals(0f, after["miss"]!!, 0.0001f)
+        assertEquals(0.03f, after["ambition"]!!, 0.0001f)
     }
 
     @Test
     fun `事件修正_争吵_愤怒难过涨想念微缓`() {
         val after = DriveEngine.applyEvent(full("anger" to 0.2f, "sad" to 0.1f, "miss" to 0.3f), "争吵")
-        assertEquals(0.32f, after["anger"]!!, 0.0001f)
-        assertEquals(0.18f, after["sad"]!!, 0.0001f)
+        assertEquals(0.307f, after["anger"]!!, 0.003f)
+        assertEquals(0.176f, after["sad"]!!, 0.003f)
         assertEquals(0.28f, after["miss"]!!, 0.0001f)
     }
 
     @Test
-    fun `事件修正_钳制上下限`() {
+    fun `软增益_高值股不一轮冲顶`() {
+        // 0.97 处再 +0.08 只加 √0.03 ≈ 17%,远不到 1.0(以前会直接贴顶)
         val after = DriveEngine.applyEvent(full("favor" to 0.97f), "冷落")
-        assertEquals(1.0f, after["favor"]!!, 0.0001f)
+        assertTrue("高值股软增益后应仍有余量:$after", after["favor"]!! < 0.99f)
+        assertTrue("但也不该不动:${after["favor"]}", after["favor"]!! > 0.97f)
     }
 
     @Test
@@ -241,15 +256,15 @@ class DriveEngineTest {
         val base = full("favor" to 0.4f)
         assertEquals(base, DriveEngine.applyEvent(base, ""))
         assertEquals(base, DriveEngine.applyEvent(base, "不存在的标签"))
-        // 带空格的标签 trim 后应命中规则:偏爱 +0.05
-        assertEquals(0.45f, DriveEngine.applyEvent(base, " 夸奖 ")["favor"]!!, 0.0001f)
+        // 带空格的标签 trim 后应命中规则:偏爱 +0.05 × √0.6
+        assertEquals(0.4387f, DriveEngine.applyEvent(base, " 夸奖 ")["favor"]!!, 0.002f)
     }
 
     @Test
     fun `多事件按置信度缩放`() {
-        // 夸奖 favor+0.05、关心 favor+0.04,conf=0.5 → +0.045
+        // 夸奖 favor+0.05、关心 favor+0.04,conf=0.5 → +0.045,再乘软增益 √0.5
         val after = DriveEngine.applyEvents(full("favor" to 0.5f), listOf("夸奖", "关心"), 0.5f)
-        assertEquals(0.545f, after["favor"]!!, 0.0001f)
+        assertEquals(0.5318f, after["favor"]!!, 0.003f)
     }
 
     @Test
@@ -272,9 +287,9 @@ class DriveEngineTest {
 
     @Test
     fun emotionDeltas_movesDrivesByContent() {
-        // 生气 0.8 强度 → 愤怒股 +0.08(被单轮上限 0.08 夹住),难过股 +0.024
+        // 生气 0.8 强度 → 愤怒股 0.10×0.8=0.08,被单轮上限 EMOTION_CAP(0.05)夹住;难过股 +0.024
         val d = DriveEngine.emotionDeltas(listOf("ANGER" to 0.8f))
-        assertEquals(0.08f, d["anger"]!!, 1e-4f)
+        assertEquals(DriveEngine.EMOTION_CAP, d["anger"]!!, 1e-4f)
         assertEquals(0.024f, d["sad"]!!, 1e-4f)
     }
 
@@ -295,9 +310,9 @@ class DriveEngineTest {
 
     @Test
     fun compassionRaisesCareNotAnger() {
-        // 心疼对方:牵挂涨,愤怒不涨——这是「内容影响驱力」最典型的区分
+        // 心疼对方:牵挂涨(0.06 被单轮上限 EMOTION_CAP=0.05 夹住),愤怒不涨——这是「内容影响驱力」最典型的区分
         val d = DriveEngine.emotionDeltas(listOf("COMPASSION" to 1f))
-        assertEquals(0.06f, d["care"]!!, 1e-4f)
+        assertEquals(DriveEngine.EMOTION_CAP, d["care"]!!, 1e-4f)
         assertFalse(d.containsKey("anger"))
     }
 }

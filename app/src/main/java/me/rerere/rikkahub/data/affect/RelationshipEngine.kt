@@ -45,7 +45,7 @@ object RelationshipEngine {
     private const val DEBT_UP = 0.050f
 
     // 单轮封顶:一轮最多也只能动这么多,别让一次长回复把关系打满(无依据)
-    private const val MAX_DELTA = 0.05f
+    private const val MAX_DELTA = 0.02f
 
     private const val DAY_MS = 24L * 3_600_000L
 

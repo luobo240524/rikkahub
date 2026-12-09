@@ -4,6 +4,7 @@ import me.rerere.rikkahub.data.vitals.VitalsEngine
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * 驱力引擎:纯函数、无随机、无模型调用——数值全是算出来的,不是演的。
@@ -25,14 +26,19 @@ object DriveEngine {
     )
 
     // 原版 11 股词表(用户拍板);key 用于数据行,改名不影响引擎
+    // 涨幅分两类(r441 定):
+    //  - 时间驱动(闲着就涨、聊了回落):想她/偏爱/分享欲/好奇/牵挂/无聊/情欲,risePerHour 即速率;
+    //  - 内容驱动(只该由事件涨):野心/反思/难过/愤怒,risePerHour=0(难过/愤怒另有 valence 门控),
+    //    不被喂就按 settle 里的半衰慢慢淡。以前这四股也挂了个"自然涨",慢到永远看不见,
+    //    看起来就像"11 股涨幅不均衡",实际是通道缺失。
     val DRIVES = listOf(
         Drive("miss", "想她", 0.025f, -0.04f),
         Drive("favor", "偏爱", 0.010f, -0.02f),
         Drive("share", "分享欲", 0.020f, -0.03f),
         Drive("curio", "好奇", 0.015f, -0.02f),
         Drive("care", "牵挂", 0.015f, -0.03f),
-        Drive("ambition", "野心", 0.005f, 0f),
-        Drive("reflect", "反思", 0.005f, 0f),
+        Drive("ambition", "野心", 0f, 0f),
+        Drive("reflect", "反思", 0f, 0f),
         Drive("bore", "无聊", 0.030f, -0.05f),
         Drive("libido", "情欲", 0.004f, -0.01f),
         Drive("sad", "难过", 0.003f, 0f),
@@ -48,6 +54,7 @@ object DriveEngine {
     val KEY_CURIO = "curio"
     val KEY_REFLECT = "reflect"
     val KEY_LIBIDO = "libido"
+    val KEY_AMBITION = "ambition"
 
     /** 一轮普通聊天真正能缓解的股:野心/反思/难过/愤怒不被「聊两句」直接抹平 */
     val ROUND_SATISFY_KEYS = setOf(KEY_MISS, KEY_FAVOR, "share", KEY_CURIO, KEY_CARE, KEY_BORE, KEY_LIBIDO)
@@ -183,6 +190,9 @@ object DriveEngine {
                     val factor = if (idleHours > 8.0) 1.5 else 1.0
                     cur + d.risePerHour * factor * hours
                 }
+                // 野心/反思:内容驱动(被认可 / 做错事被指出才涨),不喂就慢慢淡(12h 半衰)。
+                // 以前给过 0.005/h 的"自然涨",200 小时才满格——实际等于永不涨,纯属假的均衡。
+                d.key == KEY_AMBITION || d.key == KEY_REFLECT -> cur * 0.5.pow(hours / 12.0)
                 else -> cur + d.risePerHour * hours
             }
             d.key to nv.coerceIn(0.0, 1.0).toFloat()
@@ -209,12 +219,20 @@ object DriveEngine {
         }
     }
 
-    /** 应用一组已算好的增量(关键词/事件/解压共用);逐股钳制 0~1 */
+    /**
+     * 应用一组已算好的增量(关键词/事件/情绪/解压共用);逐股钳制 0~1。
+     *
+     * r441 软增益:正向增量乘 √(1−value) —— 越接近满格越难涨。
+     * 起因是数值变动档案里的实测:偏爱常年 98–100、反思 100,一次情绪 +0.9 就弹回顶,
+     * 于是「每轮都在涨」的观感成立但永远看不出变化,还让 PEAK_THRESHOLD 0.9 的主动消息常年成立。
+     * 现在 0.99 处增益只剩 10%,配合满足扣减就能回到中间带;负向增量(满足/解压)不受影响。
+     */
     fun applyDeltas(current: Map<String, Float>, deltas: Map<String, Float>): Map<String, Float> {
         if (deltas.isEmpty()) return current
         return current.mapValues { (k, v) ->
             val delta = deltas[k] ?: return@mapValues v
-            (v + delta).coerceIn(0f, 1f)
+            val gained = if (delta > 0f) delta * sqrt((1f - v).coerceIn(0f, 1f)) else delta
+            (v + gained).coerceIn(0f, 1f)
         }
     }
 
@@ -303,8 +321,8 @@ object DriveEngine {
      * 数值=参考值,实机跑一周按体感调。
      */
     private val EVENT_RULES: Map<String, List<Pair<String, Float>>> = mapOf(
-        // 对方夸TA → 被在乎感上升,无聊退散
-        "夸奖" to listOf(KEY_FAVOR to 0.05f, KEY_BORE to -0.02f),
+        // 对方夸TA → 被在乎感上升,无聊退散;被认可也让"想把事做好"那股抬头(r441 给野心补通道)
+        "夸奖" to listOf(KEY_FAVOR to 0.05f, KEY_BORE to -0.02f, KEY_AMBITION to 0.03f),
         // 对方关心TA → 被在乎+想念缓解
         "关心" to listOf(KEY_FAVOR to 0.04f, KEY_MISS to -0.02f),
         // 对方说想TA → 想念被满足,偏爱+ 因为被惦记
@@ -381,8 +399,8 @@ object DriveEngine {
         "BOREDOM" to listOf(KEY_BORE to 0.05f),
     )
 
-    /** 单轮每股情绪修正上限(和事件修正同量级,避免一次大情绪把驱力顶满) */
-    const val EMOTION_CAP = 0.08f
+    /** 单轮每股情绪修正上限(和事件修正同量级,避免一次大情绪把驱力顶满)。r441:0.08→0.05 */
+    const val EMOTION_CAP = 0.05f
 
     /** @param emotions (情绪类别名, 强度 0..1) —— 直接用 AffectEngine.Emotion 的 category.name */
     fun emotionDeltas(emotions: List<Pair<String, Float>>): Map<String, Float> {

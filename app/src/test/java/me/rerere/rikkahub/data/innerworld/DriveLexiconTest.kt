@@ -68,8 +68,26 @@ class DriveLexiconTest {
     fun `融合_TA自己的回复权重低`() {
         val fused = DriveLexicon.fuse("", "我也想你", emptyList(), confidence = 0f)
         val favor = fused.deltas["favor"] ?: 0f
-        // 原始关键词先封顶 0.03,回复权重 0.3 → 0.009
-        assertTrue("回复权重 0.3:0.03*0.3=0.009,实际 $favor", favor in 0.008f..0.010f)
+        // 原始关键词先封顶 FUSED_CAP,再乘回复权重 0.3
+        val expected = DriveLexicon.FUSED_CAP * DriveLexicon.REPLY_WEIGHT
+        assertTrue("回复权重 0.3:$expected,实际 $favor", favor in (expected - 0.001f)..(expected + 0.001f))
+    }
+
+    @Test
+    fun `事业进展_野心涨`() {
+        assertTrue("野心应被事业词推动", (DriveLexicon.signalsOf("我升职了")["ambition"] ?: 0f) > 0f)
+    }
+
+    @Test
+    fun `被指出错_反思涨`() {
+        assertTrue("反思应被指出错推动", (DriveLexicon.signalsOf("这件事是你不对")["reflect"] ?: 0f) > 0f)
+    }
+
+    @Test
+    fun `短回复_无聊抬头`() {
+        val fused = DriveLexicon.fuse("嗯", "", emptyList(), confidence = 0f)
+        assertTrue("短回复应给无聊:${fused.deltas}", (fused.deltas["bore"] ?: 0f) > 0f)
+        assertTrue("证据里应有短回复", fused.evidence.contains("短回复"))
     }
 
     @Test

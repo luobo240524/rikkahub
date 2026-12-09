@@ -57,7 +57,7 @@ class RelationshipEngineTest {
             ),
             minute,
         )
-        assertTrue("单轮信任增量应封顶,实际 ${after.trust - before.trust}", after.trust - before.trust <= 0.05f + 1e-6f)
+        assertTrue("单轮信任增量应封顶(0.02),实际 ${after.trust - before.trust}", after.trust - before.trust <= 0.02f + 1e-6f)
         assertTrue(after.trust in 0f..1f)
         assertTrue(after.intimacy in 0f..1f)
     }
