@@ -2,7 +2,7 @@
 summary: r440对齐与App锁立项
 created: 2026-12-09
 updated: 2026-12-09
-status: active
+status: absorbed
 ---
 
 # r440 对齐与 App 锁立项

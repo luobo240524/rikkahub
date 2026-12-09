@@ -1,7 +1,7 @@
 ---
 summary: 踩坑记录:现象、根因与规避方式
 created: 2026-11-01 22:09
-updated: 2026-12-08
+updated: 2026-12-09
 status: active
 ---
 
@@ -67,3 +67,8 @@ status: active
 - [2026-12-09] **免费云跑浏览器有硬门槛** — Chromium 至少 1GB 内存;HF 免费 Space 公开、闲置休眠、无持久盘(登录态会丢);Oracle 免费 ARM 额度足但要信用卡且注册常被拒;Render/Fly 免费层内存不够。
 - [2026-12-09] **侧载包 Android 13+ 无障碍受限** — 用户需去应用信息里允许「受限设置」才能开无障碍;App 锁/UI 自动化的引导流程必须包含这一步,否则服务开了也不生效。
 - [2026-12-09] **Operit「插件免部署」的本质** — 宿主内置 `accessibility.apk`(AIDL 无障碍)与 WebView 会话(`websession/browser`),toolpkg 只是 JS 编排;没有这两层宿主能力,插件沙箱无法登录/操作 App。
+- [2026-12-09] **ComposeView 是 final,不能继承** — 无障碍悬浮层的 Compose 宿主用 `FrameLayout` 包 `ComposeView`,并手动提供 Lifecycle/ViewModel/SavedState owner;直接继承编译报 `FINAL_SUPERTYPE`。
+- [2026-12-09] **BiometricPrompt 会被 TYPE_ACCESSIBILITY_OVERLAY 盖住** — 拉指纹前先撤悬浮层,取消/失败用 `AppLockVerifyBus.cancelled` 恢复;成功回调此时 `overlayPackage=null`,要用 `foregroundPackage` 兜底匹配。
+- [2026-12-09] **悬浮层必须随包名切换撤掉** — 切回 RikkaHub 自身包名找 TA 解锁时要 `removeOverlay` 并更新 `foregroundPackage`;拉指纹期间(悬浮层已撤)不能更新 `foregroundPackage`,否则成功回调匹配失败。
+- [2026-12-09] **唤醒去重与「终态不复活」的顺序** — `markCancelledExactNote` 要在 fromWake 检查前执行但 `exceptTaskKey=本次 key`;否则同 key 被标 CANCELLED,合法接力被误判成用户取消。
+- [2026-12-09] **设置 PIN 不要无条件开总开关** — 从「PIN 码」行进入设置时保持原开关状态,只有从总开关进入才在设置完成后启用。
