@@ -63,3 +63,7 @@ status: active
 - [2026-12-06] **花头图自带叶子会造成"花长在叶子上"** — 薄荷 `mint-head.webp` 底部两大叶、薰衣草紫穗下也有叶;茎接在叶子下面视觉上就是花长在叶上。处理=花束内用去叶图(`mint-head-clean.png` 抠绿/裁底)或把叶子下移到缎带附近,让茎完整露出。
 - [2026-12-06] **PowerShell 5.1 读无 BOM UTF-8 脚本按 GBK 解码 + 自定义 `function Gh` 遮蔽 `gh.exe`** — 含中文路径的 `.ps1` 报"找不到路径 D:\zcode椤圭洰…";必须 UTF-8 with BOM。`& gh @cmd` 会递归调用同名函数报 CallDepthOverflow;用 `gh.exe` 或唯一函数名,数组参数用 `-cmd @(...)` 命名传参。
 - [2026-12-06] **GitHub API 推送会造出与本地不同的 commit** — API 用远端 head 作父重建 commit,本地分支仍指向原提交;两者树内容可一致但历史分叉,共享分支不能直接 push;下次先 fetch/rebase 对齐。API 更新 ref 是 fast-forward(parent=远端 head)时无需 force。
+- [2026-12-09] **iPad 不能当常驻服务器** — iPadOS 不允许后台常驻进程、没有 Docker/完整 Node、跑不了 Playwright/Chromium,只能当客户端;笔记本合盖休眠也不适合 24/7,个人使用按需开机 + Tailscale 即可。
+- [2026-12-09] **免费云跑浏览器有硬门槛** — Chromium 至少 1GB 内存;HF 免费 Space 公开、闲置休眠、无持久盘(登录态会丢);Oracle 免费 ARM 额度足但要信用卡且注册常被拒;Render/Fly 免费层内存不够。
+- [2026-12-09] **侧载包 Android 13+ 无障碍受限** — 用户需去应用信息里允许「受限设置」才能开无障碍;App 锁/UI 自动化的引导流程必须包含这一步,否则服务开了也不生效。
+- [2026-12-09] **Operit「插件免部署」的本质** — 宿主内置 `accessibility.apk`(AIDL 无障碍)与 WebView 会话(`websession/browser`),toolpkg 只是 JS 编排;没有这两层宿主能力,插件沙箱无法登录/操作 App。

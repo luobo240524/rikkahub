@@ -32,7 +32,7 @@ status: active
 
 ## 数据库与结构
 
-- [2026-12-05] **DB version=43**;版本史 28→30→31→32→34→35→36→37→40→42→43;`app/schemas/<db>/N.json` 全部入库;迁移只做纯增量(CREATE/加列不碰旧数据),手写 SQL 的 DEFAULT 必须与实体 `@ColumnInfo(defaultValue)` 一致
+- [2026-12-09] **DB version=45**;版本史 28→30→31→32→34→35→36→37→40→42→43→44→45(情绪三表+关系账本迁移从 42→43 改号让位花园 v3);`app/schemas/<db>/N.json` 全部入库;迁移只做纯增量(CREATE/加列不碰旧数据),手写 SQL 的 DEFAULT 必须与实体 `@ColumnInfo(defaultValue)` 一致
 - [2026-12-05] **Room 实体 `@Entity(...)` 必须单行**:KSP 2.3.10 + Room 2.8.5 下多行 `@Entity(indices=[...])` 曾误报「Entity class must be annotated with @Entity」+DAO 全部 no such table;改单行后 0 错误(两实体已留注释)
 - [2026-11-04] 导航=androidx.navigation3(NavDisplay+Screen:NavKey 类型化路由,非 NavHost);新表可手写 Migration;整库备份会自动覆盖新表
 - [2026-11-08] 版本号/自检:CI 有 Self-Check compileDistKotlin 快速失败步;`versionCode=run_number` 后回退=真降级,需 `-d` 或卸载
@@ -62,8 +62,9 @@ status: active
 - [2026-12-06] **花束 3.0/r418**:`garden.html` 的 `vaseSvg` 改为手扎花束——花茎从扎带点 (36,48) 发散到花朵、扎带下收成一束,细缎带 + 双耳镂空蝴蝶结 + 窄垂带;枝数=花朵数(删除 `slice(0,3)`),`SPECIES` 的 bell/suc `hang:true` 按茎角 `180+a` 翻转,其他花 `a*0.42` 微倾;叶子在外侧花茎 t=0.28/0.38 取点(靠近缎带),不再固定坐标;熏衣草叶下移、薄荷用 `mint-head-clean.png`(去底叶)且 `baseY=0.20size`。
 - [2026-12-06] **送花上限(r418)**:页面勾选去掉 3 支上限,`WorldRepository.gift()` 去掉 `.take(VASE_GIFT_MAX)`;TA 自主 `giveFromVase` 仍 `coerceIn(1,3)`。
 - [2026-12-06] **引号虚线/字体名(r418)**:`Assistant.quoteDashUnderline` 独立开关,`QuoteHighlighter.quoteRanges()` 抽区间,`QuoteText.kt` 用 `TextLayoutResult` 逐行 `drawLine` + `PathEffect.dashPathEffect` 画虚线;`Assistant.chatCustomFontName` 存导入名,`FontNameReader` 解析 TTF/OTF/TTC name 表兜底旧数据。
-- [2026-12-06] **分支状态(r418)**:远端 `custom-2.5.6` 在交接时已前进到 `de153477`(r431,另一窗口 r420–r431);本地=`b0f446cf + 本轮 chore(memory)`(r418 提交 + r417/r418 记忆提交,基于 `b0f446cf`);代码内容与远端不同代,下次先 fetch/rebase 对齐,共享分支禁 force push。
+- [2026-12-09] **分支状态**:远端与本地均为 `d7acec89`(r440,含 r420–r440);对齐前本地提交备份在 `backup/local-before-align-20261208`;tracked 工作区干净,共享分支禁 force push。
 - [2026-12-08] **远端后续 r420–r431(另一窗口,记忆库未同步)**:r420 送花贺卡册(`PageGiftRecord`+`gifts`+`#book`);r421 引号颜色自定义取色(`BorderColorEditor`,hex 存 `quoteHighlightColor`);r423 引号虚线美化(基线+4dp、`getBoundingBox` 防溢出);r424 时间感知注入 `nowTimeLine()`;r425 `TimeReminderTransformer` 跳过合成注入块;r426 贴纸拖动排序 `moveTo`;r428 贴纸面板批量粘贴框收成一行;r429 `WakeRegistry` 裁剪方向修复+原子改名;r430 每日唤醒上限接通;r431 GIF 抽帧胶片条。远端 head `de153477`。
+- [2026-12-09] **r432–r440(已合入 d7acec89)**:r432 情绪层合入(feat/affect-layer 分支 merge);r434 顶栏迷你角标固定回生命体征页;r435 数值变动档案 AffectLedger(逐 key before→after+来源标记、清零回归);r436 唤醒台账 WakeLedger+驱力冲顶每股每天 3 次/同股冷却 1h+静默阈值 idleNotifyMinutes 可自定;r437 台账置顶;r438 唤醒台账独立页 `Screen.WakeLedger`+行为链按消息节点数回填;r440 设置输入草稿态修复(「30」拼成「3015」)+唤醒上限 0=不限+阈值 ≤1440 保护。DB version=45。
 - [2026-11-28] 记忆行级召回:中文≥3 字/英文≥4 字符、最多 8 条/1200 字,跳过 profile/preferences,以 `<memory_recall>` 注入并提示勿重复 memory_read。
 - [2026-12-02] 召回标题兜底别名仅限 `/people`、`/areas`;两字实体走 18 分降档通道 + NOISE_MATCHES 滤口语词(回归 25/25)。
 - [2026-12-01] 驱力:ev 取 1–2 标签、conf<0.6 忽略;聊天只精准满足 7 股;静默 1h/3h/8h/24h 分档;活动阈值 0.5、主动找你 0.9。

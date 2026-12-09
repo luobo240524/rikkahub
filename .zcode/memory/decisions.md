@@ -89,3 +89,6 @@ status: active
 - [2026-12-06] **叶子必须沿花茎取点,花头自带叶要处理** — 固定坐标叶会浮空/挡住花穗;叶子改在外侧花茎 t=0.28/0.38(靠缎带),薰衣草紫穗下不放叶;薄荷花束内用去底叶的 `mint-head-clean.png`,压花册/种子格保留原图。
 - [2026-12-06] **引号虚线独立开关,颜色共用** — 高亮与虚线互不影响;虚线用 `TextLayoutResult` 逐行 `drawLine`+`PathEffect.dashPathEffect`,Compose 原生下划线只有实线。
 - [2026-12-06] **自定义字体名持久化 + 旧数据解析** — 导入时存原文件名(`chatCustomFontName`),下拉/按钮显示它;旧数据无名字时 `FontNameReader` 读字体 name 表(简体中文优先),解析失败才显示「自定义字体」。禁止再显示内部 `assistant_font.<uuid>`。
+- [2026-12-08] **插件系统暂缓** — 用户明确「先不动」;已调研的本地 JS 插件方案(QuickJS + plugin.json/main.js + zip 安装 + 每助手 pluginIds,零 DB 迁移)留档,不主动开工、不反复推销。
+- [2026-12-09] **社交自动化不走插件** — 小红书/抖音的登录态、签名、UI 操作必须由宿主浏览器会话/无障碍承担;插件沙箱(fetch+KV)替代不了 MCP 服务器。若路线重启,顺序=浏览器工具→无障碍→插件编排,不追求 Operit 全量。
+- [2026-12-09] **App 锁独立内置功能** — 无障碍只监听 `TYPE_WINDOW_STATE_CHANGED` 拿前台包名(不读窗口内容)+ 锁列表 + 全屏验证(生物识别/PIN)+ 30s 宽限;助手只提供 add/remove/list 名单工具;先 HTML 预览后 Compose。
