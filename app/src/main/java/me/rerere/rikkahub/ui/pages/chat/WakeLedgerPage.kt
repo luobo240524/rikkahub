@@ -146,10 +146,12 @@ class WakeLedgerVM(
         }
     }
 
-    /** 明天同一时间(按 fireAt 的壁钟时分) */
+    /** 明天同一时间(按 fireAt 的壁钟时分;已过期任务从今天起算,避免落到过去) */
     fun deferToTomorrow(record: WakeRecord) {
         val zoned = Instant.ofEpochMilli(record.fireAt).atZone(ZoneId.systemDefault())
-        val target = zoned.toLocalDate()
+        val today = LocalDate.now()
+        val baseDate = if (zoned.toLocalDate().isBefore(today)) today else zoned.toLocalDate()
+        val target = baseDate
             .plusDays(1)
             .atTime(zoned.hour, zoned.minute)
             .atZone(ZoneId.systemDefault())
