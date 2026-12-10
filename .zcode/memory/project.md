@@ -25,7 +25,8 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 
 ## 进行中
 
-- [2026-12-09] **r442 已交付，待实机验收**：App 锁（无障碍只读前台包名 + TYPE_ACCESSIBILITY_OVERLAY 全屏验证 + PIN/生物识别 + 30s 宽限 + 每应用解锁方 我/TA/都可以 + TA 5 分钟临时解锁 + 助手 add/remove/list/unlock 工具）+ 唤醒同 note 仅最新生效；commit e352d6b5，run#442 success，APK 66,362,344 B | handoffs/r442App锁与唤醒去重.memo.md
+- [2026-12-10] **r452 已交付，待实机验收**：App 锁 TA 解锁时长不设上限（去掉 1–30 钳制，仅保底 1 分钟、默认 5 分钟；到期强制重锁不变），工具/系统提示/页面文案同步；commit `54694b27`，run 48544999350 success，APK 66,364,384 B sha256 `aaff5cac…` | facts.md
+- [2026-12-09] **r442 已交付，待实机验收**：App 锁（无障碍只读前台包名 + TYPE_ACCESSIBILITY_OVERLAY 全屏验证 + PIN/生物识别 + 30s 宽限 + 每应用解锁方 我/TA/都可以 + TA 临时解锁 + 助手 add/remove/list/unlock 工具）+ 唤醒同 note 仅最新生效；commit e352d6b5，run#442 success，APK 66,362,344 B | handoffs/r442App锁与唤醒去重.memo.md
 - [2026-12-09] **r432–r440 已合入，待验收**：情绪层/数值变动档案（AffectLedger）/唤醒台账独立页/冲顶限频/静默时长可自定/顶栏角标固定生命体征/r440 设置输入草稿态与唤醒上限 0=不限修复；DB version=45（情绪三表+关系账本，迁移改号让位花园 v3）；远端 head `e352d6b5`
 - [2026-12-08] **远端 r420–r431 内容已在 d7acec89 内**：贺卡册/引号取色/虚线美化/时间注入/贴纸排序/唤醒修复/GIF 抽帧；细节见 facts
 - [2026-12-06] **r418 已交付，待实机验收**：花卡花束改手扎花束（细缎带蝴蝶结、枝数=花朵数、>3 支全显示、叶子沿茎、薰衣草接茎、薄荷去底叶）；碎碎念落款「—— 名字」；引号内文字虚线独立开关；自定义字体下拉显示导入名（旧数据读字体家族名）。远端 API commit `ead3f96f`（父 `2d5f77f7`），run#418 success，APK 64,679,015 B sha256 `77083896…`

@@ -94,3 +94,4 @@ status: active
 - [2026-12-09] **App 锁独立内置功能 + 解锁方三分** — 无障碍只监听 `TYPE_WINDOW_STATE_CHANGED` 拿前台包名（不读窗口内容）+ 锁列表 + 全屏验证（PIN/生物识别）+ 30s 宽限；每应用解锁方=我/TA/都可以；TA 用 `app_lock_unlock` 给 5 分钟窗口、不弹确认；助手无 PIN、不能关锁；先 HTML 预览后 Compose。
 - [2026-12-09] **唤醒同事项仅最新生效** — 同会话 note 精确相同的进行中任务，新安排先取消旧的 PENDING/RETRYING 并撤 WorkManager；一次性任务 key 按 note 固定；不做模糊合并（用户要求「完全一样」）。
 - [2026-12-09] **静默语义维持现状** — 静默提醒（IdleNotify）`requireVisibleReply=false`，可真空闲；定时唤醒事项 `requireVisibleReply=true`，空回复/仅工具会判失败重试，不能静默（用户确认不改）。
+- [2026-12-10] **App 锁 TA 解锁时长不设上限** — 用户要求把原 1–30 分钟上限改为无限制、由助手自由设置；仅保底 ≥1 分钟（默认 5 分钟），到期强制重锁语义不变。
