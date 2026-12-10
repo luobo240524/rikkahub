@@ -569,6 +569,8 @@ object FileFolders {
     const val BUILTIN_SKILLS = "builtin_skills"
     const val FONTS = "fonts"
     const val TOOL_OUTPUTS = "tool_outputs"
+    const val READ_TOGETHER = "read_together"
+    const val WAKE_LEDGER = "wake_ledger"
 }
 
 suspend fun FilesManager.saveUploadFromUri(

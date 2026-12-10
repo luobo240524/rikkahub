@@ -188,6 +188,7 @@ class SettingsStore(
         val APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
         val APP_LOCK_PIN_LENGTH = intPreferencesKey("app_lock_pin_length")
         val APP_LOCK_OWNERS = stringPreferencesKey("app_lock_owners")
+        val APP_LOCK_GRANTS = stringPreferencesKey("app_lock_grants")
 
         // 记忆变更提醒:用户改记忆后暂存的待注入通知,key=memoryId,value=变更描述(多行)
         val MEMORY_CHANGE_NOTICES = stringPreferencesKey("memory_change_notices")
@@ -269,6 +270,7 @@ class SettingsStore(
                 preferences[APP_LOCK_PIN_HASH] = settings.appLockPinHash
                 preferences[APP_LOCK_PIN_LENGTH] = settings.appLockPinLength
                 preferences[APP_LOCK_OWNERS] = JsonInstant.encodeToString(settings.appLockOwners)
+                preferences[APP_LOCK_GRANTS] = JsonInstant.encodeToString(settings.appLockGrants)
                 preferences[MEMORY_CHANGE_NOTICES] = JsonInstant.encodeToString(settings.memoryChangeNotices)
                 preferences[LAUNCH_COUNT] = settings.launchCount
                 preferences[SPONSOR_ALERT_DISMISSED_AT] = settings.sponsorAlertDismissedAt
@@ -380,6 +382,9 @@ class SettingsStore(
                 appLockPinLength = preferences[APP_LOCK_PIN_LENGTH] ?: 4,
                 appLockOwners = preferences[APP_LOCK_OWNERS]?.let {
                     JsonInstant.decodeFromString<Map<String, String>>(it)
+                } ?: emptyMap(),
+                appLockGrants = preferences[APP_LOCK_GRANTS]?.let {
+                    JsonInstant.decodeFromString<Map<String, Long>>(it)
                 } ?: emptyMap(),
                 memoryChangeNotices = preferences[MEMORY_CHANGE_NOTICES]?.let {
                     JsonInstant.decodeFromString<Map<String, String>>(it)
@@ -685,6 +690,8 @@ data class Settings(
     val appLockPinLength: Int = 4,
     // 解锁方：包名 -> user / assistant / both（缺省 user）
     val appLockOwners: Map<String, String> = emptyMap(),
+    // TA 发放的临时解锁窗口：包名 -> 到期 epoch 毫秒（持久化，重启/进程被杀后仍有效）
+    val appLockGrants: Map<String, Long> = emptyMap(),
     val memoryChangeNotices: Map<String, String> = emptyMap(), // 用户改记忆后的待注入提醒,key=memoryId
     val launchCount: Int = 0,
     val sponsorAlertDismissedAt: Int = 0,

@@ -50,9 +50,18 @@ class BackupManager(
                     addFile(zip, snapshot, DatabaseBackup.ARCHIVE_DATABASE)
                 }
                 if (includeFiles) {
-                    for (folder in listOf(FileFolders.UPLOAD, FileFolders.SKILLS, FileFolders.FONTS)) {
+                    // read_together(书/章节/标注/读书笔记)与 wake_ledger(唤醒记录)也是用户数据,
+                    // 一起进备份,否则换机/恢复后共读资料与台账会丢。
+                    for (folder in listOf(
+                        FileFolders.UPLOAD,
+                        FileFolders.SKILLS,
+                        FileFolders.FONTS,
+                        FileFolders.READ_TOGETHER,
+                        FileFolders.WAKE_LEDGER,
+                    )) {
                         val directory = File(context.filesDir, folder)
-                        val files = if (folder == FileFolders.SKILLS) directory.walkTopDown().asSequence()
+                        val recursive = folder == FileFolders.SKILLS || folder == FileFolders.READ_TOGETHER
+                        val files = if (recursive) directory.walkTopDown().asSequence()
                         else directory.listFiles().orEmpty().asSequence()
                         for (file in files.filter { it.isFile }) {
                             currentCoroutineContext().ensureActive()
@@ -140,10 +149,23 @@ class BackupManager(
 
     private fun isAttachment(name: String): Boolean {
         val folder = name.substringBefore('/')
-        if (folder !in listOf(FileFolders.UPLOAD, FileFolders.SKILLS, FileFolders.FONTS) || '/' !in name) return false
+        if (folder !in listOf(
+                FileFolders.UPLOAD,
+                FileFolders.SKILLS,
+                FileFolders.FONTS,
+                FileFolders.READ_TOGETHER,
+                FileFolders.WAKE_LEDGER,
+            ) || '/' !in name
+        ) {
+            return false
+        }
         val relative = name.substringAfter('/')
         require(relative.isNotBlank()) { "Invalid backup attachment: $name" }
-        require(folder == FileFolders.SKILLS || '/' !in relative) { "Invalid backup attachment: $name" }
+        require(
+            folder == FileFolders.SKILLS ||
+                folder == FileFolders.READ_TOGETHER ||
+                '/' !in relative
+        ) { "Invalid backup attachment: $name" }
         return true
     }
 

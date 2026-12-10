@@ -31,7 +31,7 @@ private fun appLockSnapshot(context: Context, settings: me.rerere.rikkahub.data.
                 put("package", packageName)
                 put("label", packageLabel(context, packageName))
                 put("owner", AppLockOwner.of(settings.appLockOwners, packageName))
-                val minutesLeft = AppLockGrantStore.remainingMinutes(packageName)
+                val minutesLeft = AppLockGrantStore.remainingMinutes(settings.appLockGrants, packageName)
                 if (minutesLeft > 0) put("unlock_minutes_left", minutesLeft)
             })
         }
@@ -252,7 +252,14 @@ internal fun buildAppLockUnlockTool(context: Context, settingsStore: SettingsSto
                     put("message", "This app is set to user-only unlock; change the owner in RikkaHub App Lock settings first.")
                 }
                 else -> {
-                    AppLockGrantStore.grant(packageName, minutes)
+                    // 持久化到设置：进程被杀/重启/重启手机后解锁窗口仍然有效
+                    settingsStore.update { s ->
+                        s.copy(
+                            appLockGrants = AppLockGrantStore.withGrant(
+                                s.appLockGrants, packageName, minutes,
+                            )
+                        )
+                    }
                     buildJsonObject {
                         put("ok", true)
                         put("package", packageName)

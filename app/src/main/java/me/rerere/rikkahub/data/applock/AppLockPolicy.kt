@@ -1,9 +1,5 @@
 package me.rerere.rikkahub.data.applock
 
-import android.os.SystemClock
-import kotlinx.coroutines.flow.MutableSharedFlow
-import java.util.concurrent.ConcurrentHashMap
-
 /** 每个已锁应用由谁解锁 */
 object AppLockOwner {
     const val USER = "user"
@@ -21,35 +17,41 @@ object AppLockOwner {
 }
 
 /**
- * TA 通过 app_lock_unlock 发放的临时解锁窗口（内存态，进程重启即失效）。
- * 解锁时长由 TA 自定（默认 5 分钟，不设上限），跨应用切换有效，不写进设置/备份。
+ * TA 通过 app_lock_unlock 发放的临时解锁窗口。
+ * 解锁时长由 TA 自定（默认 5 分钟，不设上限）；到期时间以 epoch 毫秒持久化在
+ * Settings.appLockGrants，进程被杀/重启/手机重启后仍然有效，跨应用切换有效。
  */
 object AppLockGrantStore {
-    private val expiresAt = ConcurrentHashMap<String, Long>()
+    fun expiresAtMillis(
+        grants: Map<String, Long>,
+        packageName: String,
+        now: Long = System.currentTimeMillis(),
+    ): Long? = grants[packageName]?.takeIf { it > now }
 
-    /** 每次 TA 发放解锁窗口时发出包名；无障碍服务据此安排「到期强制锁上」 */
-    val grants = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    fun isGranted(
+        grants: Map<String, Long>,
+        packageName: String,
+        now: Long = System.currentTimeMillis(),
+    ): Boolean = (grants[packageName] ?: 0L) > now
 
-    fun grant(packageName: String, minutes: Int) {
-        val safeMinutes = minutes.coerceAtLeast(1)
-        expiresAt[packageName] = SystemClock.elapsedRealtime() + safeMinutes * 60_000L
-        grants.tryEmit(packageName)
-    }
-
-    fun expiresAtMillis(packageName: String): Long? = expiresAt[packageName]
-
-    fun isGranted(packageName: String): Boolean {
-        val expire = expiresAt[packageName] ?: return false
-        if (SystemClock.elapsedRealtime() >= expire) {
-            expiresAt.remove(packageName)
-            return false
-        }
-        return true
-    }
-
-    fun remainingMinutes(packageName: String): Int {
-        val expire = expiresAt[packageName] ?: return 0
-        val left = expire - SystemClock.elapsedRealtime()
+    fun remainingMinutes(
+        grants: Map<String, Long>,
+        packageName: String,
+        now: Long = System.currentTimeMillis(),
+    ): Int {
+        val expire = grants[packageName] ?: return 0
+        val left = expire - now
         return if (left <= 0) 0 else ((left + 59_999L) / 60_000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    /** 写入/续期某个应用的解锁窗口，顺手清掉已过期条目。minutes 保底 1，不设上限。 */
+    fun withGrant(
+        grants: Map<String, Long>,
+        packageName: String,
+        minutes: Int,
+        now: Long = System.currentTimeMillis(),
+    ): Map<String, Long> {
+        val safeMinutes = minutes.coerceAtLeast(1)
+        return grants.filterValues { it > now } + (packageName to now + safeMinutes * 60_000L)
     }
 }

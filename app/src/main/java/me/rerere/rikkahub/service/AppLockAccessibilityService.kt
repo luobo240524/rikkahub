@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -38,6 +39,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.data.applock.AppLockCrypto
@@ -84,6 +86,13 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
     /** 可见性复检任务：防 ROM 漏发窗口事件（从最近任务/小窗/分屏打开时可能收不到被锁应用的事件） */
     private var visibleRecheckJob: Job? = null
 
+    /** 屏幕是否亮着：熄屏期间暂停周期复检，亮屏由 receiver 唤醒 */
+    private val screenOn = MutableStateFlow(true)
+
+    /** 每包一个「到期强制锁上」任务；续期/撤销时替换或取消，互不阻塞 */
+    private val forceLockJobs = mutableMapOf<String, Job>()
+    private val forceLockDeadlines = mutableMapOf<String, Long>()
+
     /** 当前前台包名：同一应用内 Activity 切换不重复触发验证 */
     private var foregroundPackage: String? = null
 
@@ -95,8 +104,12 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> removeOverlay()
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOn.value = false
+                    removeOverlay()
+                }
                 Intent.ACTION_SCREEN_ON -> {
+                    screenOn.value = true
                     // 熄屏前停在已锁应用上：亮屏后重新盖验证层（期间可能已超出宽限）
                     val packageName = foregroundPackage ?: return
                     val settings = settingsStore.settingsFlow.value
@@ -109,7 +122,7 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
                     }
                     val last = lastUnlockAt[packageName]
                     val now = SystemClock.elapsedRealtime()
-                    if (AppLockGrantStore.isGranted(packageName)) return
+                    if (AppLockGrantStore.isGranted(settings.appLockGrants, packageName)) return
                     if (last == null || now - last > GRACE_MS) {
                         showOverlay(packageName)
                     }
@@ -120,6 +133,7 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        screenOn.value = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         ContextCompat.registerReceiver(
             this,
             screenReceiver,
@@ -135,21 +149,38 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
                     removeOverlay()
                 } else {
                     val current = overlayPackage
-                    if (current != null && current !in settings.appLockPackages) {
+                    if (current != null && (current !in settings.appLockPackages ||
+                            AppLockGrantStore.isGranted(settings.appLockGrants, current))
+                    ) {
                         removeOverlay()
                     }
                 }
+                // 授权表是到期强制锁上的唯一事实来源：每次设置变化都对齐一次每包任务
+                reconcileForceLockJobs(settings)
             }
         }
         scope.launch {
-            // TA 解锁窗口到期强制锁上：即使一直停留在应用内（没有新的窗口事件）也会被盖回验证层
-            AppLockGrantStore.grants.collect { pkg -> scheduleForceLock(pkg) }
-        }
-        scope.launch {
             // 周期复检：部分 ROM(如荣耀 MagicOS)从最近任务/分屏/小窗打开应用可能完全不发窗口事件,
-            // 事件驱动会漏——无论事件来不来,被锁应用可见就盖回验证层
+            // 事件驱动会漏——无论事件来不来,被锁应用可见就盖回验证层。
+            // 自适应节流：锁关闭/未设 PIN/名单为空或熄屏时不轮询；其余情况 2 秒（前台是锁定应用）
+            // 或 5 秒（其它）复检一次。
             while (true) {
-                delay(2_000L)
+                val settings = settingsStore.settingsFlow.value
+                if (!isLockActive(settings)) {
+                    settingsStore.settingsFlow.first { isLockActive(it) }
+                    continue
+                }
+                if (!screenOn.value) {
+                    screenOn.first { it }
+                    continue
+                }
+                val lockedForeground = foregroundPackage?.let { it in settings.appLockPackages } == true
+                val interval = if (overlayPackage != null || lockedForeground) {
+                    2_000L
+                } else {
+                    5_000L
+                }
+                delay(interval)
                 recheckVisibleLocked()
             }
         }
@@ -169,7 +200,7 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
                     settings.appLockPinHash.isBlank() ||
                     packageName !in settings.appLockPackages ||
                     packageName != foregroundPackage ||
-                    AppLockGrantStore.isGranted(packageName) ||
+                    AppLockGrantStore.isGranted(settings.appLockGrants, packageName) ||
                     overlayPackage != null
                 ) {
                     return@collect
@@ -227,7 +258,7 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         val previous = foregroundPackage
         foregroundPackage = packageName
         // TA 发放的临时解锁窗口（时长自定）内直接放行
-        if (AppLockGrantStore.isGranted(packageName)) {
+        if (AppLockGrantStore.isGranted(settings.appLockGrants, packageName)) {
             removeOverlay()
             return
         }
@@ -281,11 +312,12 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
 
     /** 复检本体：屏幕上有被锁应用窗口可见（分屏/小窗/自由窗口/最近任务打开）就盖回验证层；用户在 RikkaHub 里找 TA 解锁时不打扰 */
     private suspend fun recheckVisibleLocked() {
+        if (!screenOn.value) return
         val settings = settingsStore.settingsFlow.value
-        if (settings.init || !settings.appLockEnabled || settings.appLockPinHash.isBlank()) return
+        if (!isLockActive(settings)) return
         if (overlayPackage != null || foregroundPackage == packageName) return
         val visible = visibleLockedPackages(settings.appLockPackages).filter { pastGrace(it) }
-        val pkg = visible.firstOrNull { !AppLockGrantStore.isGranted(it) } ?: return
+        val pkg = visible.firstOrNull { !AppLockGrantStore.isGranted(settings.appLockGrants, it) } ?: return
         showOverlay(pkg)
     }
 
@@ -391,16 +423,51 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         }
     }
 
-    private suspend fun scheduleForceLock(packageName: String) {
-        val expire = AppLockGrantStore.expiresAtMillis(packageName) ?: return
-        val wait = expire - SystemClock.elapsedRealtime()
-        if (wait > 0) delay(wait)
+    /** 锁是否处于启用状态（未初始化/关闭/未设 PIN/名单为空都视为未启用） */
+    private fun isLockActive(settings: me.rerere.rikkahub.data.datastore.Settings): Boolean =
+        !settings.init &&
+            settings.appLockEnabled &&
+            settings.appLockPinHash.isNotBlank() &&
+            settings.appLockPackages.isNotEmpty()
+
+    /** 按当前授权表对齐每包到期任务：新增/续期/撤销都会替换对应 Job，互不阻塞 */
+    private fun reconcileForceLockJobs(settings: me.rerere.rikkahub.data.datastore.Settings) {
+        if (!isLockActive(settings)) {
+            forceLockJobs.values.forEach { it.cancel() }
+            forceLockJobs.clear()
+            forceLockDeadlines.clear()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val grants = settings.appLockGrants.filterValues { it > now }
+        (forceLockJobs.keys - grants.keys).forEach { pkg ->
+            forceLockJobs.remove(pkg)?.cancel()
+            forceLockDeadlines.remove(pkg)
+        }
+        grants.forEach { (pkg, expiry) ->
+            if (forceLockDeadlines[pkg] == expiry && forceLockJobs[pkg]?.isActive == true) return@forEach
+            forceLockJobs.remove(pkg)?.cancel()
+            forceLockDeadlines[pkg] = expiry
+            forceLockJobs[pkg] = scope.launch {
+                // 循环等待而不是只 delay 一次：时钟回拨时重新对齐到真实到期时刻
+                while (true) {
+                    val wait = expiry - System.currentTimeMillis()
+                    if (wait <= 0) break
+                    delay(wait)
+                }
+                forceLockIfNeeded(pkg)
+            }
+        }
+    }
+
+    /** 到期强制锁上：即使一直停留在应用内（没有新的窗口事件）也会被盖回验证层 */
+    private fun forceLockIfNeeded(packageName: String) {
         val settings = settingsStore.settingsFlow.value
-        if (settings.init || !settings.appLockEnabled || settings.appLockPinHash.isBlank()) return
+        if (!isLockActive(settings)) return
         if (packageName !in settings.appLockPackages) return
+        if (AppLockGrantStore.isGranted(settings.appLockGrants, packageName)) return
         if (foregroundPackage != packageName) return
         if (overlayPackage != null) return
-        if (AppLockGrantStore.isGranted(packageName)) return
         showOverlay(packageName)
     }
 
