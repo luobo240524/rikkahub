@@ -172,7 +172,10 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         }
         if (packageName == this.packageName) {
             // 用户切回 RikkaHub 找 TA 解锁时撤掉悬浮层；拉指纹时悬浮层已提前撤掉，不动前台包名
-            if (overlayPackage != null) {
+            // 只认 Activity 类窗口：悬浮验证窗一旦抢到焦点，系统也会派发自身包名的窗口事件，
+            // 其 className 是 FrameLayout 不是 Activity；不区分会盖上→撤下→再盖上死循环=持续闪屏
+            val isActivityWindow = event.className?.toString()?.endsWith("Activity") == true
+            if (overlayPackage != null && isActivityWindow) {
                 removeOverlay()
                 foregroundPackage = packageName
             }
@@ -264,7 +267,8 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
