@@ -1461,6 +1461,14 @@ class ChatService(
     private fun wakeNoteTag(conversationId: Uuid, note: String): String =
         "wake_note_" + wakeTaskKey(conversationId, note, "")
 
+    /** 台账用事项原文：续期/重试链曾丢 KEY_NOTE，旧任务按 taskKey 从注册表兜底反查（r446） */
+    private fun resolveWakeNote(note: String, taskKey: String): String =
+        note.ifBlank {
+            taskKey.takeIf { it.isNotBlank() }?.let { key ->
+                runCatching { wakeRegistry.list().firstOrNull { it.taskKey == key }?.note }.getOrNull()
+            }.orEmpty()
+        }
+
     private enum class WakeOutcome { SCHEDULED, CANCELLED, NONE }
 
     /**
@@ -1875,7 +1883,7 @@ class ChatService(
                         // r436:台账——被每日上限拦下也如实记录
                         wakeLedger.record(
                             subject = wakeAssistant.id.toString(), src = "唤醒上限", outcome = "被上限拦截",
-                            note = note.ifBlank { noteTag }.ifBlank { "唤醒事项" },
+                            note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "唤醒事项" },
                             detail = "今日已触发 $firedToday/${wakeAssistant.wakeDailyLimit}",
                         )
                         if (cycleSpec != null) {
@@ -1893,6 +1901,7 @@ class ChatService(
                                             AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
                                             AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
                                             AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
+                                            AutonomousWakeWorker.KEY_NOTE to note,
                                             AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
                                             AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(cycle),
                                         ))
@@ -1926,7 +1935,7 @@ class ChatService(
                         // r436:台账——唤醒事项触发(成功与否见后续条目)
                         wakeLedger.record(
                             subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "触发",
-                            note = note.ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                            note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "定时唤醒" },
                             detail = if (attempt > 0) "第 $attempt 次尝试" else "",
                         )
                         val ok = handleMessageComplete(conversationId, hiddenInput = buildWakeTriggerMessage(noteTag,note, taskKey))
@@ -1941,7 +1950,7 @@ class ChatService(
                         // r438:台账——唤醒事项醒来后选择聊天(统一行为口径)
                         wakeLedger.record(
                             subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "选择聊天",
-                            note = note.ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                            note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "定时唤醒" },
                         )
                         // 循环任务续期：模型输出了新标记则用新的；没输出则按原周期续期（不会中断）
                         if (cycleSpec != null) {
@@ -1979,6 +1988,7 @@ class ChatService(
                                                 AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
                                                 AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
                                                 AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
+                                                AutonomousWakeWorker.KEY_NOTE to note,
                                                 AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
                                                 AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(cycle),
                                             ))
@@ -2000,7 +2010,7 @@ class ChatService(
                             // r436:台账——被叫停即终止
                             wakeLedger.record(
                                 subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "失败放弃",
-                                note = note.ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                                note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "定时唤醒" },
                                 detail = "被取消(用户停止或系统终止)",
                             )
                         } else {
@@ -2038,6 +2048,7 @@ class ChatService(
                                                 AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
                                                 AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
                                                 AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
+                                                AutonomousWakeWorker.KEY_NOTE to note,
                                                 AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
                                                 AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(cycle),
                                             ))
@@ -2053,7 +2064,7 @@ class ChatService(
                             // r436:台账——重试耗尽放弃
                             wakeLedger.record(
                                 subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "失败放弃",
-                                note = note.ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                                note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "定时唤醒" },
                                 detail = "重试 60 次耗尽",
                             )
                             return@launchGenerationJob
@@ -2063,7 +2074,7 @@ class ChatService(
                         // r436:台账——进入重试链
                         wakeLedger.record(
                             subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "失败重试",
-                            note = note.ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                            note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "定时唤醒" },
                             detail = "第 $attempt 次失败,进入重试",
                         )
                         val next = attempt + 1
@@ -2077,6 +2088,7 @@ class ChatService(
                                 AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
                                 AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
                                 AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
+                                AutonomousWakeWorker.KEY_NOTE to note,
                                 AutonomousWakeWorker.KEY_CREATED_AT to createdAt,
                                 AutonomousWakeWorker.KEY_ATTEMPT to (attempt + 1),
                                 AutonomousWakeWorker.KEY_FIRE_AT to System.currentTimeMillis() + delaySeconds * 1000L,
@@ -2087,6 +2099,7 @@ class ChatService(
                                 AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
                                 AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
                                 AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
+                                AutonomousWakeWorker.KEY_NOTE to note,
                                 AutonomousWakeWorker.KEY_CREATED_AT to createdAt,
                                 AutonomousWakeWorker.KEY_ATTEMPT to (attempt + 1),
                                 AutonomousWakeWorker.KEY_FIRE_AT to System.currentTimeMillis() + delaySeconds * 1000L,
