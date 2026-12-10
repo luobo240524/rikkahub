@@ -470,7 +470,8 @@ internal fun buildWorldWriteTool(
                 })
                 put("count", buildJsonObject {
                     put("type", "integer")
-                    put("description", "For give_flowers: how many stems from the vase, 1-3 (default 1)")
+                    put("description", "For give_flowers: how many stems from the vase (default 1; "
+                        + "no upper limit - limited only by what the vase currently holds)")
                 })
                 put("note", buildJsonObject {
                     put("type", "string")

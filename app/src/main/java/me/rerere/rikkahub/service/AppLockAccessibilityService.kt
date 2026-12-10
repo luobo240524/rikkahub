@@ -53,7 +53,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 /**
- * App 锁前台监听：只读取 TYPE_WINDOW_STATE_CHANGED 的包名，不读取窗口内容。
+ * App 锁前台监听：读窗口事件包名与各窗口归属包名（根节点 packageName，不读控件内容）。
  * 命中锁列表时用 TYPE_ACCESSIBILITY_OVERLAY 全屏覆盖被锁应用，验证通过后 30 秒内返回不再验证。
  */
 class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
@@ -144,6 +144,14 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         scope.launch {
             // TA 解锁窗口到期强制锁上：即使一直停留在应用内（没有新的窗口事件）也会被盖回验证层
             AppLockGrantStore.grants.collect { pkg -> scheduleForceLock(pkg) }
+        }
+        scope.launch {
+            // 周期复检：部分 ROM(如荣耀 MagicOS)从最近任务/分屏/小窗打开应用可能完全不发窗口事件,
+            // 事件驱动会漏——无论事件来不来,被锁应用可见就盖回验证层
+            while (true) {
+                delay(2_000L)
+                recheckVisibleLocked()
+            }
         }
         scope.launch {
             AppLockVerifyBus.verified.collect { packageName ->
@@ -262,18 +270,23 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         return last == null || now - last > GRACE_MS
     }
 
-    /** 事件后延迟复检：被锁应用窗口仍可见（哪怕没收到它的事件）就盖回验证层；用户在 RikkaHub 里找 TA 解锁时不打扰 */
+    /** 事件后延迟复检：被锁应用窗口仍可见（哪怕没收到它的事件）就盖回验证层 */
     private fun scheduleVisibleRecheck(delayMs: Long = 600L) {
         visibleRecheckJob?.cancel()
         visibleRecheckJob = scope.launch {
             delay(delayMs)
-            val settings = settingsStore.settingsFlow.value
-            if (settings.init || !settings.appLockEnabled || settings.appLockPinHash.isBlank()) return@launch
-            if (overlayPackage != null || foregroundPackage == packageName) return@launch
-            val visible = visibleLockedPackages(settings.appLockPackages).filter { pastGrace(it) }
-            val pkg = visible.firstOrNull { !AppLockGrantStore.isGranted(it) } ?: return@launch
-            showOverlay(pkg)
+            recheckVisibleLocked()
         }
+    }
+
+    /** 复检本体：屏幕上有被锁应用窗口可见（分屏/小窗/自由窗口/最近任务打开）就盖回验证层；用户在 RikkaHub 里找 TA 解锁时不打扰 */
+    private suspend fun recheckVisibleLocked() {
+        val settings = settingsStore.settingsFlow.value
+        if (settings.init || !settings.appLockEnabled || settings.appLockPinHash.isBlank()) return
+        if (overlayPackage != null || foregroundPackage == packageName) return
+        val visible = visibleLockedPackages(settings.appLockPackages).filter { pastGrace(it) }
+        val pkg = visible.firstOrNull { !AppLockGrantStore.isGranted(it) } ?: return
+        showOverlay(pkg)
     }
 
     private fun showOverlay(packageName: String) {
