@@ -18,6 +18,14 @@ interface WorldLetterDAO {
     @Query("SELECT * FROM world_letters WHERE assistant_id = :assistantId ORDER BY COALESCE(scheduled_at, created_at) DESC, created_at DESC")
     fun flowByAssistant(assistantId: String): Flow<List<WorldLetterEntity>>
 
+    /** 时间轴时间窗(当前助手) */
+    @Query("SELECT * FROM world_letters WHERE assistant_id = :assistantId AND created_at >= :since ORDER BY COALESCE(scheduled_at, created_at) DESC, created_at DESC")
+    fun flowByAssistantSince(assistantId: String, since: Long): Flow<List<WorldLetterEntity>>
+
+    /** 时间轴时间窗(全部助手聚合) */
+    @Query("SELECT * FROM world_letters WHERE created_at >= :since ORDER BY COALESCE(scheduled_at, created_at) DESC, created_at DESC")
+    fun flowAllSince(since: Long): Flow<List<WorldLetterEntity>>
+
     @Query("SELECT * FROM world_letters WHERE assistant_id = :assistantId ORDER BY COALESCE(scheduled_at, created_at) DESC, created_at DESC")
     suspend fun getByAssistant(assistantId: String): List<WorldLetterEntity>
 

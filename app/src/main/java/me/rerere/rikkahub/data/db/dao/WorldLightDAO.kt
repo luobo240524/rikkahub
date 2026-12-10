@@ -14,6 +14,14 @@ interface WorldLightDAO {
     @Query("SELECT * FROM world_lights WHERE assistant_id = :assistantId ORDER BY lit_at DESC")
     fun flowByAssistant(assistantId: String): Flow<List<WorldLightEntity>>
 
+    /** 时间轴时间窗(当前助手;熄灯事件也纳入) */
+    @Query("SELECT * FROM world_lights WHERE assistant_id = :assistantId AND (lit_at >= :since OR out_at >= :since) ORDER BY lit_at DESC")
+    fun flowByAssistantSince(assistantId: String, since: Long): Flow<List<WorldLightEntity>>
+
+    /** 时间轴时间窗(全部助手聚合) */
+    @Query("SELECT * FROM world_lights WHERE (lit_at >= :since OR out_at >= :since) ORDER BY lit_at DESC")
+    fun flowAllSince(since: Long): Flow<List<WorldLightEntity>>
+
     @Query("SELECT * FROM world_lights WHERE assistant_id = :assistantId ORDER BY lit_at DESC")
     suspend fun getByAssistant(assistantId: String): List<WorldLightEntity>
 

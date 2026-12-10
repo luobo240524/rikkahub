@@ -1469,6 +1469,94 @@ class ChatService(
             }.orEmpty()
         }
 
+    /**
+     * 唤醒台账：取消单个待触发任务(登记表 + WorkManager 同步)。
+     * 只处理 PENDING/RETRYING，已触发/已取消的返回 false，避免误改终态。
+     */
+    fun cancelPendingWake(taskKey: String): Boolean {
+        val record = wakeRegistry.list().firstOrNull { it.taskKey == taskKey } ?: return false
+        if (record.status != "PENDING" && record.status != "RETRYING") return false
+        wakeRegistry.markCancelledByTaskKey(taskKey)
+        runCatching {
+            WorkManager.getInstance(context)
+                .cancelUniqueWork("autonomous_wake_${record.conversationId}_$taskKey")
+        }
+        wakeLedger.record(
+            subject = record.assistantId,
+            src = "唤醒事项",
+            outcome = "已取消",
+            note = record.note,
+            detail = "用户从唤醒台账取消",
+        )
+        Logging.log(TAG, "cancelPendingWake: taskKey=$taskKey note=${record.note}")
+        return true
+    }
+
+    /**
+     * 唤醒台账：快捷改期。按新时间重排 WorkManager，不改事项原文。
+     * 循环任务按原 fireAt 反推周期规则(daily/weekly/monthly)，触发后照常续期。
+     */
+    fun reschedulePendingWake(taskKey: String, newFireAt: Long): Boolean {
+        val record = wakeRegistry.list().firstOrNull { it.taskKey == taskKey } ?: return false
+        if (record.status != "PENDING" && record.status != "RETRYING") return false
+        if (newFireAt <= System.currentTimeMillis()) return false
+        val conversationId = runCatching { Uuid.parse(record.conversationId) }.getOrNull()
+            ?: return false
+        val workManager = WorkManager.getInstance(context)
+        val workName = "autonomous_wake_${record.conversationId}_$taskKey"
+        val noteTag = wakeNoteTag(conversationId, record.note)
+        val cycleSpec = cycleSpecOfRecord(record)
+        val commonData = mutableListOf(
+            AutonomousWakeWorker.KEY_CONVERSATION_ID to record.conversationId,
+            AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
+            AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
+            AutonomousWakeWorker.KEY_NOTE to record.note,
+            AutonomousWakeWorker.KEY_CREATED_AT to record.createdAt,
+        )
+        if (cycleSpec != null) {
+            commonData += AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpec
+        }
+        val inputData = workDataOf(*commonData.toTypedArray())
+        workManager.cancelUniqueWork(workName)
+        workManager.enqueueUniqueWork(
+            workName,
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
+                .setInitialDelay(
+                    newFireAt - System.currentTimeMillis(),
+                    TimeUnit.MILLISECONDS,
+                )
+                .addTag(wakeConvTag(conversationId))
+                .addTag(noteTag)
+                .setInputData(inputData)
+                .build(),
+        )
+        wakeRegistry.markPending(taskKey, newFireAt)
+        wakeLedger.record(
+            subject = record.assistantId,
+            src = "唤醒事项",
+            outcome = "已改期",
+            note = record.note,
+            detail = "用户从唤醒台账改期",
+        )
+        Logging.log(TAG, "reschedulePendingWake: taskKey=$taskKey fireAt=$newFireAt")
+        return true
+    }
+
+    /** 从登记表反推循环规则(旧记录没存 spec;fireAt 就是下一次触发时刻) */
+    private fun cycleSpecOfRecord(record: WakeRecord): String? {
+        if (record.type == "once") return null
+        val dt = java.time.Instant.ofEpochMilli(record.fireAt)
+            .atZone(java.time.ZoneId.systemDefault())
+            .toLocalDateTime()
+        val day = when (record.type) {
+            "weekly" -> dt.dayOfWeek.value
+            "monthly" -> dt.dayOfMonth
+            else -> 0
+        }
+        return "${record.type}|$day|${dt.hour}|${dt.minute}|${record.note}"
+    }
+
     private enum class WakeOutcome { SCHEDULED, CANCELLED, NONE }
 
     /**

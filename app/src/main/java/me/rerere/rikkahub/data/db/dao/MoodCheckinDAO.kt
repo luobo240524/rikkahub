@@ -15,6 +15,10 @@ interface MoodCheckinDAO {
     @Query("SELECT * FROM mood_checkins ORDER BY date DESC, created_at DESC")
     fun flowAll(): Flow<List<MoodCheckinEntity>>
 
+    /** 时间轴时间窗 */
+    @Query("SELECT * FROM mood_checkins WHERE created_at >= :since ORDER BY date DESC, created_at DESC")
+    fun flowSince(since: Long): Flow<List<MoodCheckinEntity>>
+
     /** 某主体最近 N 天的打卡(mood_read 工具用) */
     @Query("SELECT * FROM mood_checkins WHERE subject = :subject AND date >= :sinceDate ORDER BY date DESC, created_at ASC")
     suspend fun recentBySubject(subject: String, sinceDate: String): List<MoodCheckinEntity>

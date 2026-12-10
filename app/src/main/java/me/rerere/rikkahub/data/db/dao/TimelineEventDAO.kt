@@ -14,6 +14,10 @@ interface TimelineEventDAO {
     @Query("SELECT * FROM timeline_events ORDER BY event_date DESC, event_time DESC, id DESC")
     fun flowAll(): Flow<List<TimelineEventEntity>>
 
+    /** 时间轴时间窗(按创建时间;避免一次读全表) */
+    @Query("SELECT * FROM timeline_events WHERE created_at >= :since ORDER BY event_date DESC, event_time DESC, id DESC")
+    fun flowSince(since: Long): Flow<List<TimelineEventEntity>>
+
     @Query("SELECT * FROM timeline_events WHERE event_date = :date ORDER BY event_time ASC, id ASC")
     suspend fun getByDate(date: String): List<TimelineEventEntity>
 

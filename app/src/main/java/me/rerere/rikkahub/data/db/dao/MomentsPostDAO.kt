@@ -15,6 +15,10 @@ interface MomentsPostDAO {
     @Query("SELECT * FROM moments_posts ORDER BY created_at DESC")
     fun flowAll(): Flow<List<MomentsPostEntity>>
 
+    /** 时间轴时间窗 */
+    @Query("SELECT * FROM moments_posts WHERE created_at >= :since ORDER BY created_at DESC")
+    fun flowSince(since: Long): Flow<List<MomentsPostEntity>>
+
     /** 最近 N 条(moments_read 工具用) */
     @Query("SELECT * FROM moments_posts ORDER BY created_at DESC LIMIT :limit")
     suspend fun recent(limit: Int): List<MomentsPostEntity>

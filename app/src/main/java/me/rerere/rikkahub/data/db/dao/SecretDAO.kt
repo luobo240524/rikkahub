@@ -14,6 +14,10 @@ interface SecretDAO {
     @Query("SELECT * FROM secrets ORDER BY created_at DESC")
     fun flowAll(): Flow<List<SecretEntity>>
 
+    /** 时间轴时间窗 */
+    @Query("SELECT * FROM secrets WHERE created_at >= :since ORDER BY created_at DESC")
+    fun flowSince(since: Long): Flow<List<SecretEntity>>
+
     /** 最近 N 条(secrets_read 工具用) */
     @Query("SELECT * FROM secrets ORDER BY created_at DESC LIMIT :limit")
     suspend fun recent(limit: Int): List<SecretEntity>

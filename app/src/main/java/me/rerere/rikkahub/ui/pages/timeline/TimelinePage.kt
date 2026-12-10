@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,16 +47,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowLeft01
+import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.CalendarAdd01
 import me.rerere.hugeicons.stroke.Cancel01
@@ -97,6 +103,8 @@ fun TimelinePage(
     val navController = LocalNavController.current
     val days by vm.days.collectAsStateWithLifecycle()
     val selectedDate by vm.selectedDate.collectAsStateWithLifecycle()
+    val selectedType by vm.typeFilter.collectAsStateWithLifecycle()
+    val allAssistants by vm.allAssistants.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<Long?>(null) } // 长按删除先弹确认(r278验收防误删)
@@ -145,9 +153,13 @@ fun TimelinePage(
                     TimelineDateFilterBar(
                         theme = theme,
                         selectedDate = selectedDate,
+                        selectedType = selectedType,
+                        allAssistants = allAssistants,
                         totalCount = days.sumOf { it.items.size },
                         onPickDate = { showDatePicker = true },
                         onClearDate = { vm.selectDate(null) },
+                        onSelectType = { vm.selectType(it) },
+                        onToggleAllAssistants = { vm.toggleAllAssistants() },
                     )
                 }
                 if (days.isEmpty()) {
@@ -155,19 +167,26 @@ fun TimelinePage(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .fillParentMaxHeight(0.72f),
+                                .padding(vertical = 72.dp),
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = if (selectedDate == null) {
-                                    "还没有记录\n对话里被提到的重要日子会自动出现在这里"
-                                } else {
-                                    "这一天还没有记录\n点上方「全部」回到完整时间流"
+                                text = when {
+                                    selectedDate != null ->
+                                        "这一天还没有记录\n点上方「全部」回到完整时间流"
+                                    selectedType != TimelineTypeFilter.ALL ->
+                                        "这个分类下还没有记录\n点「全部」查看完整时间流"
+                                    else ->
+                                        "还没有记录\n对话里被提到的重要日子会自动出现在这里"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (selectedDate == null) {
+                                Spacer(Modifier.height(16.dp))
+                                TimelineLoadMoreButton(theme) { vm.loadEarlier() }
+                            }
                         }
                     }
                 } else {
@@ -188,7 +207,46 @@ fun TimelinePage(
                                 is TimelineItem.Anniversary -> "a${item.entity.id}"
                             }
                         }) { item ->
-                            TimelineItemRow(item = item, theme = theme, assistant = assistant, onDelete = { deleteTarget = it })
+                            // 「全部助手」时按动态归属助手取名/头像,当前助手的条目不受影响
+                            val ownerAssistant = if (item is TimelineItem.Dynamic) {
+                                item.assistantId?.let { id ->
+                                    settings.assistants.firstOrNull { it.id.toString() == id }
+                                } ?: assistant
+                            } else {
+                                assistant
+                            }
+                            TimelineItemRow(
+                                item = item,
+                                theme = theme,
+                                assistant = ownerAssistant,
+                                onDelete = { deleteTarget = it },
+                                onOpen = { dynamic ->
+                                    val target: Screen? = when (dynamic.kind) {
+                                        "moment" -> Screen.Moments
+                                        "checkin" -> Screen.MoodCheckin
+                                        "secret" -> Screen.Secrets
+                                        "thought" -> Screen.YourWorld(
+                                            page = "thoughts",
+                                            assistantId = dynamic.assistantId,
+                                        )
+                                        "light_on", "light_off" -> Screen.YourWorld(
+                                            page = "lights",
+                                            assistantId = dynamic.assistantId,
+                                        )
+                                        "letter" -> Screen.YourWorld(
+                                            page = "envelope",
+                                            assistantId = dynamic.assistantId,
+                                        )
+                                        else -> null
+                                    }
+                                    target?.let { navController.navigate(it) }
+                                },
+                            )
+                        }
+                    }
+                    if (selectedDate == null) {
+                        item(key = "load_more") {
+                            TimelineLoadMoreButton(theme) { vm.loadEarlier() }
                         }
                     }
                 }
@@ -249,58 +307,118 @@ fun TimelinePage(
     }
 }
 
-/** 日期筛选条:吸顶常驻;「全部」与单日二选一,右侧显示当前范围条数 */
+/** 日期+类型筛选条:吸顶常驻;类型 chips 可横滑,末尾「全部助手」聚合各助手世界动态 */
 @Composable
 private fun TimelineDateFilterBar(
     theme: DiscoverTheme,
     selectedDate: String?,
+    selectedType: TimelineTypeFilter,
+    allAssistants: Boolean,
     totalCount: Int,
     onPickDate: () -> Unit,
     onClearDate: () -> Unit,
+    onSelectType: (TimelineTypeFilter) -> Unit,
+    onToggleAllAssistants: () -> Unit,
 ) {
     Surface(color = theme.scaffoldBg.copy(alpha = 0.97f)) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilterChip(
-                selected = selectedDate == null,
-                onClick = onClearDate,
-                label = { Text("全部") },
-            )
-            FilterChip(
-                selected = selectedDate != null,
-                onClick = onPickDate,
-                label = { Text(selectedDate?.let(::dateChipLabel) ?: "选择日期") },
-                leadingIcon = {
-                    Icon(
-                        HugeIcons.Calendar03,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                trailingIcon = if (selectedDate != null) {
-                    {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = selectedDate == null,
+                    onClick = onClearDate,
+                    label = { Text("全部日期") },
+                )
+                FilterChip(
+                    selected = selectedDate != null,
+                    onClick = onPickDate,
+                    label = { Text(selectedDate?.let(::dateChipLabel) ?: "选择日期") },
+                    leadingIcon = {
                         Icon(
-                            HugeIcons.Cancel01,
-                            contentDescription = "清除日期",
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clickable(onClick = onClearDate),
+                            HugeIcons.Calendar03,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
                         )
-                    }
-                } else null,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = if (selectedDate == null) "共 $totalCount 条" else "这一天 $totalCount 条",
-                style = MaterialTheme.typography.labelSmall,
-                color = theme.sub,
-            )
+                    },
+                    trailingIcon = if (selectedDate != null) {
+                        {
+                            Icon(
+                                HugeIcons.Cancel01,
+                                contentDescription = "清除日期",
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable(onClick = onClearDate),
+                            )
+                        }
+                    } else null,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = if (selectedDate == null) "共 $totalCount 条" else "这一天 $totalCount 条",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = theme.sub,
+                )
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                contentPadding = PaddingValues(top = 4.dp, end = 8.dp),
+            ) {
+                items(TimelineTypeFilter.entries) { filter ->
+                    FilterChip(
+                        selected = selectedType == filter,
+                        onClick = { onSelectType(filter) },
+                        label = { Text(filter.label) },
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = allAssistants,
+                        onClick = onToggleAllAssistants,
+                        label = { Text("全部助手") },
+                    )
+                }
+            }
         }
+    }
+}
+
+/** 按天分页「加载更早」:虚线胶囊,与预览稿一致 */
+@Composable
+private fun TimelineLoadMoreButton(theme: DiscoverTheme, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 44.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .drawBehind {
+                drawRoundRect(
+                    color = theme.sub.copy(alpha = 0.55f),
+                    style = Stroke(
+                        width = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(6.dp.toPx(), 4.dp.toPx()),
+                        ),
+                    ),
+                    cornerRadius = CornerRadius(size.height / 2, size.height / 2),
+                )
+            }
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "加载更早的记录",
+            style = MaterialTheme.typography.labelMedium,
+            color = theme.name,
+        )
     }
 }
 
@@ -317,6 +435,7 @@ private fun TimelineItemRow(
     theme: DiscoverTheme,
     assistant: Assistant,
     onDelete: (Long) -> Unit,
+    onOpen: (TimelineItem.Dynamic) -> Unit,
 ) {
     val spineColor = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
@@ -354,7 +473,7 @@ private fun TimelineItemRow(
         Spacer(Modifier.width(10.dp))
         when (item) {
             is TimelineItem.Event -> EventCard(item.event, theme, assistant, onDelete)
-            is TimelineItem.Dynamic -> DynamicCard(item, theme, assistant)
+            is TimelineItem.Dynamic -> DynamicCard(item, theme, assistant, onOpen)
             is TimelineItem.Anniversary -> AnniversaryCard(item.entity, theme)
         }
     }
@@ -461,11 +580,19 @@ private fun DynamicCard(
     item: TimelineItem.Dynamic,
     theme: DiscoverTheme,
     assistant: Assistant,
+    onOpen: (TimelineItem.Dynamic) -> Unit,
 ) {
     val authorLabel = socialAuthorName(item.author, assistant)
+    // 有来源页的动态才可点(手动记录/纪念日不跳)
+    val clickable = item.kind in setOf(
+        "moment", "checkin", "secret", "thought", "light_on", "light_off", "letter",
+    )
     TimelineStickyCard(
         seed = item.sourceId,
         theme = theme,
+        onClick = if (clickable) {
+            { onOpen(item) }
+        } else null,
         header = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -590,6 +717,7 @@ private fun TimelineStickyCard(
     seed: Long,
     theme: DiscoverTheme,
     bgOverride: Color? = null,
+    onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     header: @Composable () -> Unit,
     body: @Composable () -> Unit,
@@ -608,8 +736,11 @@ private fun TimelineStickyCard(
                 .fillMaxWidth()
                 .rotate(if (flat) 0f else rot)
                 .then(
-                    if (onLongClick != null) {
-                        Modifier.combinedClickable(onClick = {}, onLongClick = onLongClick)
+                    if (onClick != null || onLongClick != null) {
+                        Modifier.combinedClickable(
+                            onClick = { onClick?.invoke() },
+                            onLongClick = onLongClick,
+                        )
                     } else {
                         Modifier
                     }
@@ -623,6 +754,18 @@ private fun TimelineStickyCard(
                     HorizontalDivider(color = theme.divider, thickness = 0.8.dp)
                 }
             }
+        }
+        if (onClick != null) {
+            // 可跳来源的卡片右上角给个轻箭头(与预览稿一致)
+            Icon(
+                HugeIcons.ArrowRight01,
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 10.dp)
+                    .size(13.dp),
+                tint = theme.sub.copy(alpha = 0.55f),
+            )
         }
         if (!flat) {
             // 和纸胶带:便签贴在时间轴上的视觉(倾斜方向与便签相反,像按住一角)

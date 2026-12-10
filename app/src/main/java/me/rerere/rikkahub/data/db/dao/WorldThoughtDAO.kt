@@ -17,6 +17,14 @@ interface WorldThoughtDAO {
     @Query("SELECT * FROM world_thoughts WHERE assistant_id = :assistantId ORDER BY created_at DESC")
     fun flowByAssistant(assistantId: String): Flow<List<WorldThoughtEntity>>
 
+    /** 时间轴时间窗(当前助手) */
+    @Query("SELECT * FROM world_thoughts WHERE assistant_id = :assistantId AND created_at >= :since ORDER BY created_at DESC")
+    fun flowByAssistantSince(assistantId: String, since: Long): Flow<List<WorldThoughtEntity>>
+
+    /** 时间轴时间窗(全部助手聚合) */
+    @Query("SELECT * FROM world_thoughts WHERE created_at >= :since ORDER BY created_at DESC")
+    fun flowAllSince(since: Long): Flow<List<WorldThoughtEntity>>
+
     @Query("SELECT * FROM world_thoughts WHERE assistant_id = :assistantId ORDER BY created_at DESC")
     suspend fun getByAssistant(assistantId: String): List<WorldThoughtEntity>
 
