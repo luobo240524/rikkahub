@@ -336,6 +336,18 @@ private fun AssistantLocalToolContent(
                 }
             )
             item(
+                headlineContent = { Text("定闹钟") },
+                supportingContent = {
+                    Text("开启后 TA 能用 alarm_set 调系统时钟定闹钟：支持绝对时间（明早7点/8点半）和相对时间（半小时后/90分钟后），可加备注与周重复（周一到周五）；默认静默写入不弹时钟界面，到点由系统闹钟响铃")
+                },
+                trailingContent = {
+                    Switch(
+                        checked = assistant.localTools.contains(LocalToolOption.Alarm),
+                        onCheckedChange = { toggleLocalTool(LocalToolOption.Alarm, it) }
+                    )
+                }
+            )
+            item(
                 headlineContent = {
                     Text(stringResource(R.string.assistant_page_local_tools_search_messages_title))
                 },

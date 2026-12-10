@@ -156,6 +156,8 @@ class LocalTools(
 
     val appLockUnlockTool by lazy { buildAppLockUnlockTool(context, settingsStore) }
 
+    val alarmSetTool by lazy { buildAlarmSetTool(context) }
+
     val voiceCallRingTool by lazy { buildVoiceCallRingTool(context, settingsStore) }
 
     val sendVoiceTool by lazy { buildSendVoiceTool(context, ttsManager, settingsStore) }
@@ -271,6 +273,10 @@ class LocalTools(
             tools.add(appLockAddTool)
             tools.add(appLockRemoveTool)
             tools.add(appLockUnlockTool)
+        }
+        // 定闹钟:走系统时钟 App（ACTION_SET_ALARM）,无需用户侧额外授权
+        if (options.contains(LocalToolOption.Alarm)) {
+            tools.add(alarmSetTool)
         }
         return tools
     }

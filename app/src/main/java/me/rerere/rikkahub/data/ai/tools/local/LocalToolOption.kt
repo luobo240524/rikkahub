@@ -80,4 +80,8 @@ sealed class LocalToolOption {
     @Serializable
     @SerialName("app_lock")
     data object AppLock : LocalToolOption()
+
+    @Serializable
+    @SerialName("alarm")
+    data object Alarm : LocalToolOption()
 }
