@@ -127,20 +127,19 @@ internal fun buildAlarmSetTool(context: Context): Tool = Tool(
                 hourArg != null -> Triple(hourArg, minuteArg, "absolute")
                 else -> Triple(null, null, "missing")
             }
-            val hourOk = hour == null || hour in 0..23
-            val minuteOk = minute == null || minute in 0..59
-            when {
-                hour == null -> buildJsonObject {
+            if (hour == null || minute == null) {
+                buildJsonObject {
                     put("ok", false)
                     put("error", "no_time")
                     put("message", "需要 hour+minute 或 minutes_from_now 之一")
                 }
-                !hourOk || !minuteOk -> buildJsonObject {
+            } else if (hour !in 0..23 || minute !in 0..59) {
+                buildJsonObject {
                     put("ok", false)
                     put("error", "bad_time")
                     put("message", "hour 0-23, minute 0-59")
                 }
-                else -> {
+            } else {
                     val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
                         putExtra(AlarmClock.EXTRA_HOUR, hour)
                         putExtra(AlarmClock.EXTRA_MINUTES, minute)
@@ -184,7 +183,6 @@ internal fun buildAlarmSetTool(context: Context): Tool = Tool(
                         }
                     }
                 }
-            }
         }
         listOf(UIMessagePart.Text(response.toString()))
     }
