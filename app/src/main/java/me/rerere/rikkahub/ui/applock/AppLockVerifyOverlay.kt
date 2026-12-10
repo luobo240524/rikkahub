@@ -222,7 +222,7 @@ fun AppLockVerifyOverlay(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "解锁后 5 分钟内可进，到期自动重新锁上",
+                                text = "解锁后 TA 设定的时限内可进，到期自动重新锁上",
                                 fontSize = 12.sp,
                                 color = AppLockMuted,
                                 textAlign = TextAlign.Center,

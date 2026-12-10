@@ -350,7 +350,7 @@ private fun UnlockOwnerDialog(
 ) {
     val options = listOf(
         AppLockOwner.USER to ("我自己解锁" to "打开时显示 PIN 键盘；TA 不能代开"),
-        AppLockOwner.ASSISTANT to ("交给 TA 解锁" to "打开时提示回 RikkaHub 找 TA；TA 解锁后 5 分钟内可进"),
+        AppLockOwner.ASSISTANT to ("交给 TA 解锁" to "打开时提示回 RikkaHub 找 TA；TA 解锁后可在 TA 设定的时限内进入"),
         AppLockOwner.BOTH to ("我和 TA 都可以" to "PIN 与 TA 的临时解锁窗口都能进"),
     )
     AlertDialog(

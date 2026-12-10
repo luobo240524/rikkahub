@@ -88,7 +88,7 @@ internal fun buildAppLockAddTool(context: Context, settingsStore: SettingsStore)
     },
     systemPrompt = { _, _ ->
         "app_lock_add 按包名把应用加入 App 锁名单，默认「TA 保管」——只有你能用 app_lock_unlock " +
-            "临时解锁（1-30 分钟，到期强制锁上），用户 PIN 解不开；想留给用户自己解锁才传 owner=user。" +
+            "临时解锁（时长自定，到期强制锁上），用户 PIN 解不开；想留给用户自己解锁才传 owner=user。" +
             "包名不确定时先问，别猜；系统组件、输入法不能锁。"
     },
     execute = { args ->
@@ -197,14 +197,15 @@ internal fun buildAppLockRemoveTool(context: Context, settingsStore: SettingsSto
 )
 
 /**
- * app_lock_unlock:TA 为用户临时解锁一个应用（默认 5 分钟窗口）。
+ * app_lock_unlock:TA 为用户临时解锁一个应用（默认 5 分钟，时长由 TA 自定、不设上限）。
  * 只对「解锁方 = TA / 都可以」的应用生效；「我」的应用 TA 不能代开。
  */
 internal fun buildAppLockUnlockTool(context: Context, settingsStore: SettingsStore): Tool = Tool(
     name = "app_lock_unlock",
     description = "Temporarily unlock a protected app for the phone owner. Only works when the app's unlock " +
-        "owner is 'assistant' or 'both'; grants a short window (default 5 minutes) during which the app opens " +
-        "without a PIN. Use only when the user explicitly asks to open or unlock that app.",
+        "owner is 'assistant' or 'both'; grants a window of the requested length (default 5 minutes, no " +
+        "upper limit) during which the app opens without a PIN. Use only when the user explicitly asks to " +
+        "open or unlock that app.",
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
@@ -214,14 +215,14 @@ internal fun buildAppLockUnlockTool(context: Context, settingsStore: SettingsSto
                 })
                 put("minutes", buildJsonObject {
                     put("type", "integer")
-                    put("description", "Unlock window in minutes (1-30, default 5)")
+                    put("description", "Unlock window in minutes (default 5, no upper limit)")
                 })
             },
             required = listOf("package"),
         )
     },
     systemPrompt = { _, _ ->
-        "app_lock_unlock 给用户临时解锁某个已锁应用（1-30 分钟，默认 5 分钟；到期强制锁上——" +
+        "app_lock_unlock 给用户临时解锁某个已锁应用（时长自定、不设上限，默认 5 分钟；到期强制锁上——" +
             "即使一直停留在应用里也会被立即盖回验证页）。" +
             "只有用户明确说「帮我开/解锁某个应用」时才调用；不要主动解锁，也不要把它当成绕过限制的手段。" +
             "若返回 assistant_not_authorized，说明该应用设的是「我」解锁，请让用户到 RikkaHub → App 锁 里把解锁方改成「TA」或「都可以」。"
@@ -232,7 +233,7 @@ internal fun buildAppLockUnlockTool(context: Context, settingsStore: SettingsSto
             listOf(UIMessagePart.Text("""{"ok":false,"error":"missing package"}"""))
         } else {
             val minutes = (((args as? JsonObject)?.get("minutes") as? JsonPrimitive)
-                ?.contentOrNull?.toIntOrNull() ?: 5).coerceIn(1, 30)
+                ?.contentOrNull?.toIntOrNull() ?: 5).coerceAtLeast(1)
             val settings = withContext(Dispatchers.IO) { settingsStore.settingsFlow.first() }
             val response = when {
                 !settings.appLockEnabled || settings.appLockPinHash.isBlank() -> buildJsonObject {

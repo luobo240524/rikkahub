@@ -226,7 +226,7 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
 
         val previous = foregroundPackage
         foregroundPackage = packageName
-        // TA 发放的临时解锁窗口（5 分钟）内直接放行
+        // TA 发放的临时解锁窗口（时长自定）内直接放行
         if (AppLockGrantStore.isGranted(packageName)) {
             removeOverlay()
             return
