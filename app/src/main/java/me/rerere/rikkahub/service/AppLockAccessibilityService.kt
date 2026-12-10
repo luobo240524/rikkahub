@@ -34,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,6 +135,10 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
                     }
                 }
             }
+        }
+        scope.launch {
+            // TA 解锁窗口到期强制锁上：即使一直停留在应用内（没有新的窗口事件）也会被盖回验证层
+            AppLockGrantStore.grants.collect { pkg -> scheduleForceLock(pkg) }
         }
         scope.launch {
             AppLockVerifyBus.verified.collect { packageName ->
@@ -328,6 +333,19 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         } else {
             "PIN 错误，还可尝试 ${MAX_ATTEMPTS - failedAttempts} 次"
         }
+    }
+
+    private suspend fun scheduleForceLock(packageName: String) {
+        val expire = AppLockGrantStore.expiresAtMillis(packageName) ?: return
+        val wait = expire - SystemClock.elapsedRealtime()
+        if (wait > 0) delay(wait)
+        val settings = settingsStore.settingsFlow.value
+        if (settings.init || !settings.appLockEnabled || settings.appLockPinHash.isBlank()) return
+        if (packageName !in settings.appLockPackages) return
+        if (foregroundPackage != packageName) return
+        if (overlayPackage != null) return
+        if (AppLockGrantStore.isGranted(packageName)) return
+        showOverlay(packageName)
     }
 
     private fun grantUnlock(packageName: String) {

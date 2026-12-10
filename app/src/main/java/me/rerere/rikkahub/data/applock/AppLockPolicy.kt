@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.applock
 
 import android.os.SystemClock
+import kotlinx.coroutines.flow.MutableSharedFlow
 import java.util.concurrent.ConcurrentHashMap
 
 /** 每个已锁应用由谁解锁 */
@@ -26,10 +27,16 @@ object AppLockOwner {
 object AppLockGrantStore {
     private val expiresAt = ConcurrentHashMap<String, Long>()
 
+    /** 每次 TA 发放解锁窗口时发出包名；无障碍服务据此安排「到期强制锁上」 */
+    val grants = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
     fun grant(packageName: String, minutes: Int) {
         val safeMinutes = minutes.coerceIn(1, 30)
         expiresAt[packageName] = SystemClock.elapsedRealtime() + safeMinutes * 60_000L
+        grants.tryEmit(packageName)
     }
+
+    fun expiresAtMillis(packageName: String): Long? = expiresAt[packageName]
 
     fun isGranted(packageName: String): Boolean {
         val expire = expiresAt[packageName] ?: return false
