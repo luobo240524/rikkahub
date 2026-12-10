@@ -189,6 +189,8 @@ class SettingsStore(
         val APP_LOCK_PIN_LENGTH = intPreferencesKey("app_lock_pin_length")
         val APP_LOCK_OWNERS = stringPreferencesKey("app_lock_owners")
         val APP_LOCK_GRANTS = stringPreferencesKey("app_lock_grants")
+        val APP_LOCK_GRACE_SECONDS = intPreferencesKey("app_lock_grace_seconds")
+        val APP_LOCK_DEFAULT_MINUTES = stringPreferencesKey("app_lock_default_minutes")
 
         // 记忆变更提醒:用户改记忆后暂存的待注入通知,key=memoryId,value=变更描述(多行)
         val MEMORY_CHANGE_NOTICES = stringPreferencesKey("memory_change_notices")
@@ -271,6 +273,8 @@ class SettingsStore(
                 preferences[APP_LOCK_PIN_LENGTH] = settings.appLockPinLength
                 preferences[APP_LOCK_OWNERS] = JsonInstant.encodeToString(settings.appLockOwners)
                 preferences[APP_LOCK_GRANTS] = JsonInstant.encodeToString(settings.appLockGrants)
+                preferences[APP_LOCK_GRACE_SECONDS] = settings.appLockGraceSeconds
+                preferences[APP_LOCK_DEFAULT_MINUTES] = JsonInstant.encodeToString(settings.appLockDefaultMinutes)
                 preferences[MEMORY_CHANGE_NOTICES] = JsonInstant.encodeToString(settings.memoryChangeNotices)
                 preferences[LAUNCH_COUNT] = settings.launchCount
                 preferences[SPONSOR_ALERT_DISMISSED_AT] = settings.sponsorAlertDismissedAt
@@ -385,6 +389,10 @@ class SettingsStore(
                 } ?: emptyMap(),
                 appLockGrants = preferences[APP_LOCK_GRANTS]?.let {
                     JsonInstant.decodeFromString<Map<String, Long>>(it)
+                } ?: emptyMap(),
+                appLockGraceSeconds = (preferences[APP_LOCK_GRACE_SECONDS] ?: 30).coerceIn(0, 600),
+                appLockDefaultMinutes = preferences[APP_LOCK_DEFAULT_MINUTES]?.let {
+                    JsonInstant.decodeFromString<Map<String, Int>>(it)
                 } ?: emptyMap(),
                 memoryChangeNotices = preferences[MEMORY_CHANGE_NOTICES]?.let {
                     JsonInstant.decodeFromString<Map<String, String>>(it)
@@ -692,6 +700,10 @@ data class Settings(
     val appLockOwners: Map<String, String> = emptyMap(),
     // TA 发放的临时解锁窗口：包名 -> 到期 epoch 毫秒（持久化，重启/进程被杀后仍有效）
     val appLockGrants: Map<String, Long> = emptyMap(),
+    // 验证通过后再次回到同一应用免验证的宽限期（秒，0=每次验证）
+    val appLockGraceSeconds: Int = 30,
+    // 每应用 TA 默认解锁时长（分钟，TA 未显式指定时使用；缺省 5 分钟）
+    val appLockDefaultMinutes: Map<String, Int> = emptyMap(),
     val memoryChangeNotices: Map<String, String> = emptyMap(), // 用户改记忆后的待注入提醒,key=memoryId
     val launchCount: Int = 0,
     val sponsorAlertDismissedAt: Int = 0,

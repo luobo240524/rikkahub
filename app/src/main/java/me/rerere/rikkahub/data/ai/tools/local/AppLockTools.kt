@@ -177,7 +177,12 @@ internal fun buildAppLockRemoveTool(context: Context, settingsStore: SettingsSto
             val updated = withContext(Dispatchers.IO) {
                 settingsStore.update { settings ->
                     existed = packageName in settings.appLockPackages
-                    if (existed) settings.copy(appLockPackages = settings.appLockPackages - packageName)
+                    if (existed) settings.copy(
+                        appLockPackages = settings.appLockPackages - packageName,
+                        appLockOwners = settings.appLockOwners - packageName,
+                        appLockDefaultMinutes = settings.appLockDefaultMinutes - packageName,
+                        appLockGrants = settings.appLockGrants - packageName,
+                    )
                     else settings
                 }
                 settingsStore.settingsFlow.first()
@@ -215,14 +220,15 @@ internal fun buildAppLockUnlockTool(context: Context, settingsStore: SettingsSto
                 })
                 put("minutes", buildJsonObject {
                     put("type", "integer")
-                    put("description", "Unlock window in minutes (default 5, no upper limit)")
+                    put("description", "Unlock window in minutes (defaults to the app's configured default, then 5; no upper limit)")
                 })
             },
             required = listOf("package"),
         )
     },
     systemPrompt = { _, _ ->
-        "app_lock_unlock 给用户临时解锁某个已锁应用（时长自定、不设上限，默认 5 分钟；到期强制锁上——" +
+        "app_lock_unlock 给用户临时解锁某个已锁应用（默认用该应用的 TA 默认时长，再缺省 5 分钟；" +
+            "不设上限，到期强制锁上——" +
             "即使一直停留在应用里也会被立即盖回验证页）。" +
             "只有用户明确说「帮我开/解锁某个应用」时才调用；不要主动解锁，也不要把它当成绕过限制的手段。" +
             "若返回 assistant_not_authorized，说明该应用设的是「我」解锁，请让用户到 RikkaHub → App 锁 里把解锁方改成「TA」或「都可以」。"
@@ -232,9 +238,12 @@ internal fun buildAppLockUnlockTool(context: Context, settingsStore: SettingsSto
         if (packageName.isBlank()) {
             listOf(UIMessagePart.Text("""{"ok":false,"error":"missing package"}"""))
         } else {
-            val minutes = (((args as? JsonObject)?.get("minutes") as? JsonPrimitive)
-                ?.contentOrNull?.toIntOrNull() ?: 5).coerceAtLeast(1)
             val settings = withContext(Dispatchers.IO) { settingsStore.settingsFlow.first() }
+            // 未显式传 minutes 时用该应用的 TA 默认时长，再缺省 5 分钟；不设上限
+            val minutes = (((args as? JsonObject)?.get("minutes") as? JsonPrimitive)
+                ?.contentOrNull?.toIntOrNull()
+                ?: settings.appLockDefaultMinutes[packageName]
+                ?: 5).coerceAtLeast(1)
             val response = when {
                 !settings.appLockEnabled || settings.appLockPinHash.isBlank() -> buildJsonObject {
                     put("ok", false)

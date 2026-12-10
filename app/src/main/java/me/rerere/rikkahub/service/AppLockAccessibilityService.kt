@@ -61,9 +61,11 @@ import org.koin.core.component.inject
 class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
     companion object {
         private const val TAG = "AppLockService"
-        const val GRACE_MS = 30_000L
         const val MAX_ATTEMPTS = 5
         const val COOLDOWN_MS = 30_000L
+
+        /** 无障碍服务是否已连接（设置页用来区分「已开启但服务没运行」） */
+        val connected = MutableStateFlow(false)
 
         /** 无障碍服务是否已在系统设置中启用（设置页用来显示状态） */
         fun isEnabled(context: Context): Boolean {
@@ -92,6 +94,9 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
     /** 每包一个「到期强制锁上」任务；续期/撤销时替换或取消，互不阻塞 */
     private val forceLockJobs = mutableMapOf<String, Job>()
     private val forceLockDeadlines = mutableMapOf<String, Long>()
+
+    /** 上一次看到的授权表：用于识别「用户点了立即锁定」这种撤销事件 */
+    private var lastGrants: Map<String, Long> = emptyMap()
 
     /** 当前前台包名：同一应用内 Activity 切换不重复触发验证 */
     private var foregroundPackage: String? = null
@@ -123,7 +128,7 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
                     val last = lastUnlockAt[packageName]
                     val now = SystemClock.elapsedRealtime()
                     if (AppLockGrantStore.isGranted(settings.appLockGrants, packageName)) return
-                    if (last == null || now - last > GRACE_MS) {
+                    if (last == null || now - last > graceMs(settings)) {
                         showOverlay(packageName)
                     }
                 }
@@ -133,6 +138,7 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        connected.value = true
         screenOn.value = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         ContextCompat.registerReceiver(
             this,
@@ -145,6 +151,8 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         )
         scope.launch {
             settingsStore.settingsFlow.collect { settings ->
+                val revokedGrants = lastGrants.keys - settings.appLockGrants.keys
+                lastGrants = settings.appLockGrants
                 if (!settings.appLockEnabled || settings.appLockPinHash.isBlank()) {
                     removeOverlay()
                 } else {
@@ -157,6 +165,13 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
                 }
                 // 授权表是到期强制锁上的唯一事实来源：每次设置变化都对齐一次每包任务
                 reconcileForceLockJobs(settings)
+                // 用户点「立即锁定」：撤销授权后，若正停在该应用里要马上盖回验证层
+                val fg = foregroundPackage
+                if (fg != null && fg in revokedGrants && fg in settings.appLockPackages &&
+                    overlayPackage == null
+                ) {
+                    showOverlay(fg)
+                }
             }
         }
         scope.launch {
@@ -266,7 +281,7 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
 
         val now = SystemClock.elapsedRealtime()
         val lastUnlock = lastUnlockAt[packageName]
-        if (lastUnlock != null && now - lastUnlock <= GRACE_MS) {
+        if (lastUnlock != null && now - lastUnlock <= graceMs(settings)) {
             removeOverlay()
             return
         }
@@ -280,6 +295,7 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
     }
 
     override fun onDestroy() {
+        connected.value = false
         runCatching { unregisterReceiver(screenReceiver) }
         removeOverlay()
         scope.cancel()
@@ -296,10 +312,17 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         }.toSet()
     }.getOrDefault(emptySet())
 
-    private fun pastGrace(packageName: String, now: Long = SystemClock.elapsedRealtime()): Boolean {
+    private fun pastGrace(
+        packageName: String,
+        graceMs: Long,
+        now: Long = SystemClock.elapsedRealtime(),
+    ): Boolean {
         val last = lastUnlockAt[packageName]
-        return last == null || now - last > GRACE_MS
+        return last == null || now - last > graceMs
     }
+
+    private fun graceMs(settings: me.rerere.rikkahub.data.datastore.Settings): Long =
+        settings.appLockGraceSeconds.coerceIn(0, 600).toLong() * 1_000L
 
     /** 事件后延迟复检：被锁应用窗口仍可见（哪怕没收到它的事件）就盖回验证层 */
     private fun scheduleVisibleRecheck(delayMs: Long = 600L) {
@@ -316,7 +339,8 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         val settings = settingsStore.settingsFlow.value
         if (!isLockActive(settings)) return
         if (overlayPackage != null || foregroundPackage == packageName) return
-        val visible = visibleLockedPackages(settings.appLockPackages).filter { pastGrace(it) }
+        val visible = visibleLockedPackages(settings.appLockPackages)
+            .filter { pastGrace(it, graceMs(settings)) }
         val pkg = visible.firstOrNull { !AppLockGrantStore.isGranted(settings.appLockGrants, it) } ?: return
         showOverlay(pkg)
     }

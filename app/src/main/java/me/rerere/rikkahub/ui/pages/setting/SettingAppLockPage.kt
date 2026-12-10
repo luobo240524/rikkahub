@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.pages.setting
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,10 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -29,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +52,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.rerere.hugeicons.HugeIcons
@@ -57,6 +63,7 @@ import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.Lock
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.applock.AppLockCrypto
+import me.rerere.rikkahub.data.applock.AppLockGrantStore
 import me.rerere.rikkahub.data.applock.AppLockOwner
 import me.rerere.rikkahub.service.AppLockAccessibilityService
 import me.rerere.rikkahub.ui.applock.AppLockAppIcon
@@ -82,9 +89,19 @@ fun SettingAppLockPage(vm: SettingVM = koinViewModel()) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var accessibilityEnabled by remember { mutableStateOf(AppLockAccessibilityService.isEnabled(context)) }
+    val serviceConnected by AppLockAccessibilityService.connected.collectAsStateWithLifecycle()
     var showPinDialog by remember { mutableStateOf(false) }
+    var showGraceDialog by remember { mutableStateOf(false) }
     var enableAfterPin by remember { mutableStateOf(false) }
     var ownerDialogPackage by remember { mutableStateOf<String?>(null) }
+    // 「当前解锁」剩余分钟需要随时间走，每 30 秒刷新一次
+    var grantNowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            grantNowMs = System.currentTimeMillis()
+        }
+    }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     DisposableEffect(lifecycleOwner) {
@@ -183,6 +200,46 @@ fun SettingAppLockPage(vm: SettingVM = koinViewModel()) {
                             }
                         }
                     }
+                } else if (!serviceConnected) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = HugeIcons.AlertCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("App 锁服务未连接", fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "无障碍已开启，但服务没有运行，锁定暂时失效。荣耀等机型请把 RikkaHub 加入电池白名单，或重新开关一次无障碍服务。",
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                        }
+                                    },
+                                ) {
+                                    Text("去检查")
+                                }
+                            }
+                        }
+                    }
                 } else {
                     CardGroup(modifier = Modifier.padding(horizontal = 8.dp)) {
                         item(
@@ -226,10 +283,64 @@ fun SettingAppLockPage(vm: SettingVM = koinViewModel()) {
                         },
                     )
                     item(
+                        onClick = { showGraceDialog = true },
                         headlineContent = { Text("宽限期") },
-                        supportingContent = { Text("验证后 30 秒内回到同一应用不再验证") },
-                        trailingContent = { Text("30 秒") },
+                        supportingContent = {
+                            Text(
+                                if (settings.appLockGraceSeconds == 0) {
+                                    "每次切回同一应用都立即重新验证"
+                                } else {
+                                    "验证后 ${settings.appLockGraceSeconds} 秒内回到同一应用不再验证"
+                                }
+                            )
+                        },
+                        trailingContent = {
+                            Text(
+                                if (settings.appLockGraceSeconds == 0) "每次验证"
+                                else "${settings.appLockGraceSeconds} 秒"
+                            )
+                        },
                     )
+                }
+            }
+
+            val activeGrants = settings.appLockGrants.filterValues { it > grantNowMs }
+            if (activeGrants.isNotEmpty()) {
+                item("active_grants") {
+                    CardGroup(
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                        title = { Text("当前解锁 · ${activeGrants.size} 个") },
+                    ) {
+                        activeGrants.toSortedMap().forEach { (packageName, _) ->
+                            item(
+                                headlineContent = { Text(rememberAppLabel(packageName)) },
+                                supportingContent = {
+                                    Text(
+                                        "剩余 ${
+                                            AppLockGrantStore.remainingMinutes(
+                                                settings.appLockGrants, packageName, grantNowMs
+                                            )
+                                        } 分钟 · TA 解锁",
+                                        fontSize = 12.sp,
+                                    )
+                                },
+                                leadingContent = { AppLockAppIcon(packageName) },
+                                trailingContent = {
+                                    TextButton(
+                                        onClick = {
+                                            vm.updateSettings(
+                                                settings.copy(
+                                                    appLockGrants = settings.appLockGrants - packageName
+                                                )
+                                            )
+                                        },
+                                    ) {
+                                        Text("立即锁定")
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -240,11 +351,16 @@ fun SettingAppLockPage(vm: SettingVM = koinViewModel()) {
                 ) {
                     settings.appLockPackages.sorted().forEach { packageName ->
                         val owner = AppLockOwner.of(settings.appLockOwners, packageName)
+                        val defaultMinutes = settings.appLockDefaultMinutes[packageName] ?: 5
                         item(
                             onClick = { ownerDialogPackage = packageName },
                             headlineContent = { Text(rememberAppLabel(packageName)) },
                             supportingContent = {
-                                Text(packageName, fontSize = 11.sp)
+                                Text(
+                                    if (owner == AppLockOwner.USER) packageName
+                                    else "$packageName · 默认 $defaultMinutes 分钟",
+                                    fontSize = 11.sp,
+                                )
                             },
                             leadingContent = { AppLockAppIcon(packageName) },
                             trailingContent = {
@@ -267,6 +383,8 @@ fun SettingAppLockPage(vm: SettingVM = koinViewModel()) {
                                                 settings.copy(
                                                     appLockPackages = settings.appLockPackages - packageName,
                                                     appLockOwners = settings.appLockOwners - packageName,
+                                                    appLockDefaultMinutes = settings.appLockDefaultMinutes - packageName,
+                                                    appLockGrants = settings.appLockGrants - packageName,
                                                 )
                                             )
                                         }
@@ -324,14 +442,31 @@ fun SettingAppLockPage(vm: SettingVM = koinViewModel()) {
         )
     }
 
+    if (showGraceDialog) {
+        GraceDialog(
+            current = settings.appLockGraceSeconds,
+            onSave = { seconds ->
+                vm.updateSettings(settings.copy(appLockGraceSeconds = seconds))
+                showGraceDialog = false
+            },
+            onDismiss = { showGraceDialog = false },
+        )
+    }
+
     ownerDialogPackage?.let { packageName ->
         UnlockOwnerDialog(
             packageName = packageName,
-            current = AppLockOwner.of(settings.appLockOwners, packageName),
-            onSelect = { owner ->
+            currentOwner = AppLockOwner.of(settings.appLockOwners, packageName),
+            currentDefaultMinutes = settings.appLockDefaultMinutes[packageName] ?: 5,
+            onSave = { owner, minutes ->
                 vm.updateSettings(
                     settings.copy(
-                        appLockOwners = settings.appLockOwners + (packageName to owner)
+                        appLockOwners = settings.appLockOwners + (packageName to owner),
+                        appLockDefaultMinutes = if (owner == AppLockOwner.USER) {
+                            settings.appLockDefaultMinutes - packageName
+                        } else {
+                            settings.appLockDefaultMinutes + (packageName to minutes)
+                        },
                     )
                 )
                 ownerDialogPackage = null
@@ -342,35 +477,41 @@ fun SettingAppLockPage(vm: SettingVM = koinViewModel()) {
 }
 
 @Composable
-private fun UnlockOwnerDialog(
-    packageName: String,
-    current: String,
-    onSelect: (String) -> Unit,
+private fun GraceDialog(
+    current: Int,
+    onSave: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val options = listOf(
-        AppLockOwner.USER to ("我自己解锁" to "打开时显示 PIN 键盘；TA 不能代开"),
-        AppLockOwner.ASSISTANT to ("交给 TA 解锁" to "打开时提示回 RikkaHub 找 TA；TA 解锁后可在 TA 设定的时限内进入"),
-        AppLockOwner.BOTH to ("我和 TA 都可以" to "PIN 与 TA 的临时解锁窗口都能进"),
+        0 to ("不设宽限" to "每次切回同一应用都立即验证"),
+        15 to ("15 秒" to "短暂切换后回来不重复验证"),
+        30 to ("30 秒" to "默认，兼顾顺手与安全"),
+        60 to ("60 秒" to "频繁在两个应用间来回时更省事"),
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("解锁方 · ${rememberAppLabel(packageName)}") },
+        title = { Text("宽限期") },
         text = {
             Column {
+                Text(
+                    "验证通过后，切回同一应用不再验证的时长。",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
                 options.forEach { (value, texts) ->
                     val (title, description) = texts
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelect(value) }
+                            .clickable { onSave(value) }
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
                             selected = current == value,
-                            onClick = { onSelect(value) },
+                            onClick = { onSave(value) },
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(title, fontSize = 15.sp)
@@ -386,6 +527,95 @@ private fun UnlockOwnerDialog(
             }
         },
         confirmButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
+}
+
+@Composable
+private fun UnlockOwnerDialog(
+    packageName: String,
+    currentOwner: String,
+    currentDefaultMinutes: Int,
+    onSave: (String, Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var owner by remember(packageName) { mutableStateOf(currentOwner) }
+    var minutes by remember(packageName) { mutableStateOf(currentDefaultMinutes) }
+    val options = listOf(
+        AppLockOwner.USER to ("我自己解锁" to "打开时显示 PIN 键盘；TA 不能代开"),
+        AppLockOwner.ASSISTANT to ("交给 TA 解锁" to "打开时提示回 RikkaHub 找 TA；TA 解锁后可在 TA 设定的时限内进入"),
+        AppLockOwner.BOTH to ("我和 TA 都可以" to "PIN 与 TA 的临时解锁窗口都能进"),
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("解锁方式 · ${rememberAppLabel(packageName)}") },
+        text = {
+            Column {
+                options.forEach { (value, texts) ->
+                    val (title, description) = texts
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { owner = value }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = owner == value,
+                            onClick = { owner = value },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(title, fontSize = 15.sp)
+                            Text(
+                                text = description,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (owner != AppLockOwner.USER) {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    Text(
+                        "TA 默认解锁时长",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        "TA 调用解锁但没指定时长时使用；也可以每次让 TA 现设。",
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(5, 15, 30, 60, 120).forEach { value ->
+                            FilterChip(
+                                selected = minutes == value,
+                                onClick = { minutes = value },
+                                label = {
+                                    Text(if (value >= 60) "${value / 60} 小时" else "$value 分钟")
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(owner, minutes) }) { Text("完成") }
+        },
+        dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消") }
         },
     )
