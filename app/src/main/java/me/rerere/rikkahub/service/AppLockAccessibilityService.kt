@@ -14,6 +14,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
@@ -34,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -78,6 +80,9 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
 
     private var overlayView: OverlayComposeView? = null
     private var overlayPackage: String? = null
+
+    /** 可见性复检任务：防 ROM 漏发窗口事件（从最近任务/小窗/分屏打开时可能收不到被锁应用的事件） */
+    private var visibleRecheckJob: Job? = null
 
     /** 当前前台包名：同一应用内 Activity 切换不重复触发验证 */
     private var foregroundPackage: String? = null
@@ -189,7 +194,11 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
 
         if (isLauncherPackage(this, packageName)) {
             foregroundPackage = packageName
-            removeOverlay()
+            // 分屏/小窗：被锁应用可能仍在另一个窗口可见——可见就不撤层
+            if (visibleLockedPackages(settings.appLockPackages).isEmpty()) {
+                removeOverlay()
+            }
+            scheduleVisibleRecheck()
             return
         }
         // 系统 UI / 输入法弹层不改变锁定状态，也不触发新验证
@@ -198,8 +207,12 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         if (packageName !in settings.appLockPackages) {
             if (packageName != foregroundPackage) {
                 foregroundPackage = packageName
-                removeOverlay()
+                // 分屏/小窗：被锁应用可能仍在另一个窗口可见——可见就不撤层，防从旁窗绕过
+                if (visibleLockedPackages(settings.appLockPackages).isEmpty()) {
+                    removeOverlay()
+                }
             }
+            scheduleVisibleRecheck()
             return
         }
 
@@ -220,6 +233,7 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         }
         if (packageName == overlayPackage) return
         showOverlay(packageName)
+        scheduleVisibleRecheck()
     }
 
     override fun onInterrupt() {
@@ -231,6 +245,33 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
         removeOverlay()
         scope.cancel()
         super.onDestroy()
+    }
+
+    /** 当前屏幕上可见的被锁应用包名（分屏/小窗/自由窗口下被锁应用可能与其他应用同屏） */
+    private fun visibleLockedPackages(locked: Set<String>): Set<String> = runCatching {
+        windows.mapNotNull { w ->
+            val pkg = w.packageName?.toString()
+            if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION && pkg != null && pkg in locked) pkg else null
+        }.toSet()
+    }.getOrDefault(emptySet())
+
+    private fun pastGrace(packageName: String, now: Long = SystemClock.elapsedRealtime()): Boolean {
+        val last = lastUnlockAt[packageName]
+        return last == null || now - last > GRACE_MS
+    }
+
+    /** 事件后延迟复检：被锁应用窗口仍可见（哪怕没收到它的事件）就盖回验证层；用户在 RikkaHub 里找 TA 解锁时不打扰 */
+    private fun scheduleVisibleRecheck(delayMs: Long = 600L) {
+        visibleRecheckJob?.cancel()
+        visibleRecheckJob = scope.launch {
+            delay(delayMs)
+            val settings = settingsStore.settingsFlow.value
+            if (settings.init || !settings.appLockEnabled || settings.appLockPinHash.isBlank()) return@launch
+            if (overlayPackage != null || foregroundPackage == packageName) return@launch
+            val visible = visibleLockedPackages(settings.appLockPackages).filter { pastGrace(it) }
+            val pkg = visible.firstOrNull { !AppLockGrantStore.isGranted(it) } ?: return@launch
+            showOverlay(pkg)
+        }
     }
 
     private fun showOverlay(packageName: String) {
