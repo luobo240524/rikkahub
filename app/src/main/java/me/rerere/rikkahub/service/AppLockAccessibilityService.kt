@@ -250,8 +250,10 @@ class AppLockAccessibilityService : AccessibilityService(), KoinComponent {
     /** 当前屏幕上可见的被锁应用包名（分屏/小窗/自由窗口下被锁应用可能与其他应用同屏） */
     private fun visibleLockedPackages(locked: Set<String>): Set<String> = runCatching {
         windows.mapNotNull { w ->
-            val pkg = w.packageName?.toString()
-            if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION && pkg != null && pkg in locked) pkg else null
+            // 窗口本身没有包名 API（AccessibilityWindowInfo 无 getPackageName），取根节点的包名（只读归属包，不读内容）
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@mapNotNull null
+            val pkg = runCatching { w.root?.packageName?.toString() }.getOrNull()
+            if (pkg != null && pkg in locked) pkg else null
         }.toSet()
     }.getOrDefault(emptySet())
 
