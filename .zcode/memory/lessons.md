@@ -72,3 +72,7 @@ status: active
 - [2026-12-09] **悬浮层必须随包名切换撤掉** — 切回 RikkaHub 自身包名找 TA 解锁时要 `removeOverlay` 并更新 `foregroundPackage`;拉指纹期间(悬浮层已撤)不能更新 `foregroundPackage`,否则成功回调匹配失败。
 - [2026-12-09] **唤醒去重与「终态不复活」的顺序** — `markCancelledExactNote` 要在 fromWake 检查前执行但 `exceptTaskKey=本次 key`;否则同 key 被标 CANCELLED,合法接力被误判成用户取消。
 - [2026-12-09] **设置 PIN 不要无条件开总开关** — 从「PIN 码」行进入设置时保持原开关状态,只有从总开关进入才在设置完成后启用。
+- [2026-12-10] **只放开时长不做持久化=假无限** — GrantStore 原是内存态,TA 设 1 天,进程被杀就失效;放开上限必须同时持久化到 Settings(wall clock)。
+- [2026-12-10] **`grants.collect { scheduleForceLock }` 串行阻塞** — `scheduleForceLock` 内 `delay` 会挂起整个 collector,长窗口堵住其他应用的到期任务;改为每包独立 Job。
+- [2026-12-10] **2 秒无条件轮询耗电** — 熄屏/功能关闭时也在跑;改成挂起 + 自适应间隔(锁定前台 2s、其余 5s),熄屏 receiver 撤层、亮屏重验。
+- [2026-12-10] **撤销授权与普通设置变化要区分** — 用 `lastGrants` 差集识别「立即重锁」,否则任意设置写入都会把正在用的用户锁回去。
