@@ -27,28 +27,28 @@ private fun jsonStr(args: JsonObject, key: String): String =
 private fun jsonStrList(args: JsonObject, key: String): List<String> =
     (args[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
 
-/** 「周一/星期三/Sunday/Mon」等写法统一映射到 AlarmClock 周常量；无法识别返回 null */
-private fun weekdayConstant(raw: String): String? {
+/** 「周一/星期三/Sunday/Mon」等写法统一映射到 java.util.Calendar 周常量；无法识别返回 null */
+private fun weekdayConstant(raw: String): Int? {
     val text = raw.trim().lowercase(Locale.ROOT)
     val prefix = mapOf(
-        "mon" to AlarmClock.MONDAY,
-        "tue" to AlarmClock.TUESDAY,
-        "wed" to AlarmClock.WEDNESDAY,
-        "thu" to AlarmClock.THURSDAY,
-        "fri" to AlarmClock.FRIDAY,
-        "sat" to AlarmClock.SATURDAY,
-        "sun" to AlarmClock.SUNDAY,
+        "mon" to Calendar.MONDAY,
+        "tue" to Calendar.TUESDAY,
+        "wed" to Calendar.WEDNESDAY,
+        "thu" to Calendar.THURSDAY,
+        "fri" to Calendar.FRIDAY,
+        "sat" to Calendar.SATURDAY,
+        "sun" to Calendar.SUNDAY,
     )
     for ((p, c) in prefix) if (text.startsWith(p)) return c
     val cn = mapOf(
-        '一' to AlarmClock.MONDAY,
-        '二' to AlarmClock.TUESDAY,
-        '三' to AlarmClock.WEDNESDAY,
-        '四' to AlarmClock.THURSDAY,
-        '五' to AlarmClock.FRIDAY,
-        '六' to AlarmClock.SATURDAY,
-        '日' to AlarmClock.SUNDAY,
-        '天' to AlarmClock.SUNDAY,
+        '一' to Calendar.MONDAY,
+        '二' to Calendar.TUESDAY,
+        '三' to Calendar.WEDNESDAY,
+        '四' to Calendar.THURSDAY,
+        '五' to Calendar.FRIDAY,
+        '六' to Calendar.SATURDAY,
+        '日' to Calendar.SUNDAY,
+        '天' to Calendar.SUNDAY,
     )
     return cn.entries.firstOrNull { text.contains(it.key) }?.value
 }
