@@ -12,8 +12,8 @@ import me.rerere.rikkahub.data.model.MemoryFile
  * 三条命中通道,都不调模型、不改写入格式、不动数据库:
  *  1. **正文**:用户话里的一段字串出现在条目正文里(最长公共子串,每个字 10 分);
  *  2. **别名**:命中文件 frontmatter 的 `aliases`(「我妈」→ /people/mom.md),整份文件的条目算相关;
- *     `/people/`、`/areas/` 下没有写 aliases 的老文件,标题(title,界面上显示的名字)也算别名——
- *     这两个目录的标题本来就是用户平时的叫法,不需要补数据就能生效;
+ *     `/people/`、`/areas/`、`/topics/`(含子文件夹)下没有写 aliases 的老文件,标题(title,界面上
+ *     显示的名字)也算别名——这些目录的标题本来就是用户平时的叫法或会问起的主题词,不需要补数据就能生效;
  *  3. **描述**:命中文件 `description`(主题级线索),权重最低,只作补充。
  *
  * 查询窗口取最近 [MAX_QUERIES] 条用户消息并按新近度衰减,避免话题切换后旧话题把无关条目带进来。
@@ -81,10 +81,12 @@ internal object MemoryRecall {
     private val PINNED_PATHS = setOf(MemoryFile.PROFILE_PATH, MemoryFile.PREFERENCES_PATH)
 
     /**
-     * 这些目录下的文件标题本身就是用户会说的称呼(「我妈」「二改项目」),缺 aliases 时拿它兜底。
-     * 只限这两个目录:topics 的标题偏主题词,当别名用命中面太宽。
+     * 这些人情/主题目录下的文件标题本身就是用户会说的称呼(「我妈」「二改项目」),缺 aliases 时拿它兜底。
+     * topics 及子文件夹也纳入:话题标题(「投资」「工作」)是用户问起的主题词,靠标题召回比漏召回更划算。
      */
-    private val TITLE_ALIAS_DIRECTORIES = setOf("/people", "/areas")
+    private fun isTitleAliasDirectory(directory: String): Boolean =
+        directory == "/people" || directory == "/areas" ||
+            directory == "/topics" || directory.startsWith("/topics/")
 
     /** 纯虚词命中,不算相关 */
     private val FUNCTION_CHARS = "的了是我你他她它这那有和就都很也还说在吗呢吧啊么什没不才把被给让对从到为以及或但而".toSet()
@@ -229,10 +231,10 @@ internal object MemoryRecall {
         return matched.any { it !in FUNCTION_CHARS }
     }
 
-    /** 参与别名通道的字符串:显式 aliases,加上 /people、/areas 的标题兜底(重复的只留一份) */
+    /** 参与别名通道的字符串:显式 aliases,加上 people/areas/topics 的标题兜底(重复的只留一份) */
     private fun recallAliases(file: MemoryFile): List<String> {
         val explicit = file.aliases.map { it.trim() }.filter { it.isNotEmpty() }
-        if (file.directory !in TITLE_ALIAS_DIRECTORIES) return explicit
+        if (!isTitleAliasDirectory(file.directory)) return explicit
         val title = file.title.trim()
         if (title.isEmpty() || explicit.any { it.equals(title, ignoreCase = true) }) return explicit
         return explicit + title

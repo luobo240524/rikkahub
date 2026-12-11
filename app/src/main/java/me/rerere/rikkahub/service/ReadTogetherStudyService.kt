@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import me.rerere.ai.core.ReasoningLevel
+import me.rerere.ai.core.TokenUsage
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.ui.UIMessage
 import me.rerere.common.android.Logging
@@ -31,6 +32,7 @@ import me.rerere.rikkahub.data.readtogether.ReadTogetherRepository
 import me.rerere.rikkahub.data.readtogether.SkillProposal
 import me.rerere.rikkahub.data.readtogether.StudyMemory
 import me.rerere.rikkahub.data.readtogether.StudyPayload
+import me.rerere.rikkahub.data.readtogether.StudyProgress
 import me.rerere.rikkahub.data.readtogether.StudyResultParser
 import me.rerere.rikkahub.data.readtogether.StudySkill
 import me.rerere.rikkahub.data.repository.MemoryRepository
@@ -127,6 +129,7 @@ class ReadTogetherStudyService(
             var done = 0
             var failed = 0
             _state.value = _state.value.copy(total = chapters.size)
+            saveStudyProgress(bookId, done = 0, total = chapters.size, failed = 0, lastChapterIndex = -1, finished = false)
             for (chapter in chapters) {
                 if (cancelRequested) break
                 val hash = readTogether.chapterSourceHash(bookId, chapter.index)
@@ -134,6 +137,7 @@ class ReadTogetherStudyService(
                 if (hash.isNotBlank() && existing?.sourceHash == hash) {
                     done++
                     _state.value = _state.value.copy(done = done, chapterIndex = chapter.index, chapterTitle = chapter.title)
+                    saveStudyProgress(bookId, done, chapters.size, failed, chapter.index, finished = false)
                     continue
                 }
                 try {
@@ -148,6 +152,7 @@ class ReadTogetherStudyService(
                 }
                 done++
                 _state.value = _state.value.copy(done = done)
+                saveStudyProgress(bookId, done, chapters.size, failed, chapter.index, finished = false)
             }
             if (!cancelRequested && done > 0) {
                 runCatching { mergeBook(settings, assistant, bookId) }
@@ -161,6 +166,34 @@ class ReadTogetherStudyService(
                 },
                 done = done,
                 total = chapters.size,
+            )
+            saveStudyProgress(
+                bookId, done, chapters.size, failed,
+                lastChapterIndex = chapters.lastOrNull()?.index ?: -1,
+                finished = !cancelRequested,
+            )
+        }
+    }
+
+    private fun saveStudyProgress(
+        bookId: String,
+        done: Int,
+        total: Int,
+        failed: Int,
+        lastChapterIndex: Int,
+        finished: Boolean,
+    ) {
+        runCatching {
+            readTogether.saveStudyProgress(
+                bookId,
+                StudyProgress(
+                    done = done,
+                    total = total,
+                    failed = failed,
+                    lastChapterIndex = lastChapterIndex,
+                    updatedAt = System.currentTimeMillis(),
+                    finished = finished,
+                ),
             )
         }
     }
@@ -270,7 +303,12 @@ class ReadTogetherStudyService(
         if (payload == null || StudyResultParser.isEmpty(payload)) {
             error("TA 这次没整理出内容，请再试一次")
         }
-        persist(assistant, bookId, book.title, chapter, hash, modelName = model.displayName, payload = payload)
+        persist(
+            assistant, bookId, book.title, chapter, hash,
+            modelName = model.displayName,
+            usage = result.usage,
+            payload = payload,
+        )
     }
 
     private suspend fun pickModel(settings: Settings, assistant: Assistant, useChatModel: Boolean) =
@@ -291,6 +329,7 @@ class ReadTogetherStudyService(
         chapter: ChapterMeta,
         hash: String,
         modelName: String,
+        usage: TokenUsage?,
         payload: StudyPayload,
     ) {
         val now = System.currentTimeMillis()
@@ -311,6 +350,10 @@ class ReadTogetherStudyService(
                     tone = recap.tone.trim(),
                     createdAt = now,
                     model = modelName,
+                    promptTokens = usage?.promptTokens ?: 0,
+                    completionTokens = usage?.completionTokens ?: 0,
+                    cachedTokens = usage?.cachedTokens ?: 0,
+                    totalTokens = usage?.totalTokens ?: 0,
                 ),
             )
         }
@@ -415,6 +458,11 @@ class ReadTogetherStudyService(
                     title = "全书总览",
                     content = parsed.summary.trim().take(3000),
                     author = "ai",
+                    model = model.displayName,
+                    promptTokens = result.usage?.promptTokens ?: 0,
+                    completionTokens = result.usage?.completionTokens ?: 0,
+                    cachedTokens = result.usage?.cachedTokens ?: 0,
+                    totalTokens = result.usage?.totalTokens ?: 0,
                 ),
             )
         }

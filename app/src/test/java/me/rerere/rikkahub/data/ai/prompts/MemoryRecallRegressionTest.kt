@@ -7,9 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 召回回归：拿一份「普通用户的老记忆」（people/areas 都没写 aliases、topics 只有 description）
+ * 召回回归：拿一份「普通用户的老记忆」（people/areas 都没写 aliases，topics 只有 description）
  * 配一组真实问法，锁住三件事：
- *  1. `/people`、`/areas` 的标题能当别名召回（老文件不必补数据）；
+ *  1. `/people`、`/areas`、`/topics`（含子文件夹）的标题能当别名召回（老文件不必补数据）；
  *  2. 两个汉字的正文实体词（定投/香菜/开会）能召回；
  *  3. 日常口语、指代词、填充词不要误召回。
  *
@@ -133,10 +133,23 @@ class MemoryRecallRegressionTest {
     }
 
     @Test
-    fun `topics 的标题不当别名用,避免主题词过宽命中`() {
-        // /topics/food.md 的标题是「饮食」;用户问"饮食"才靠正文/描述命中,不是靠标题别名
-        val hit = MemoryRecall.recall(listOf(store.first { it.path == "/topics/food.md" }), "桂花糕好吃吗")
-        assertTrue(hit.isEmpty())
+    fun `topics 的标题也能当别名召回`() {
+        // 话题标题(「饮食」)本身就是用户会问的主题词,people/areas 之外也要走标题兜底
+        val food = store.first { it.path == "/topics/food.md" }
+        val hit = MemoryRecall.recall(listOf(food), "饮食上有什么忌口").first()
+        assertEquals("/topics/food.md", hit.path)
+        assertEquals("饮食", hit.matchedAlias)
+    }
+
+    @Test
+    fun `topics 子文件夹同样走标题兜底`() {
+        val sub = file(
+            "/topics/health/diet.md", "饮食",
+            "- [stated] 不吃香菜",
+        )
+        val hit = MemoryRecall.recall(listOf(sub), "饮食要注意什么").first()
+        assertEquals("/topics/health/diet.md", hit.path)
+        assertEquals("饮食", hit.matchedAlias)
     }
 
     @Test

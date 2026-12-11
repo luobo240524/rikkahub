@@ -64,6 +64,8 @@ class ReadTogetherRepository(private val context: Context) {
 
     private fun skillProposalsFile(bookId: String) = File(bookDir(bookId), "skill_proposals.json")
 
+    private fun studyProgressFile(bookId: String) = File(bookDir(bookId), "study_progress.json")
+
     /** 新产物 JSON 统一走临时文件+rename,避免写一半损坏;失败回退直写 */
     private fun writeAtomically(file: File, content: String) {
         runCatching {
@@ -109,8 +111,11 @@ class ReadTogetherRepository(private val context: Context) {
 
     // ---------- 导入与解析 ----------
 
-    /** 从 SAF uri 导入并解析;失败抛异常(带中文原因) */
-    suspend fun import(uri: Uri): BookMeta = withContext(Dispatchers.IO) {
+    /** 从 SAF uri 导入并解析;失败抛异常(带中文原因)。pdfPagesPerChapter 仅影响 PDF 分章粒度(默认 10 页) */
+    suspend fun import(
+        uri: Uri,
+        pdfPagesPerChapter: Int = ReadTogetherChaptering.PAGE_BLOCK,
+    ): BookMeta = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val displayName = queryDisplayName(uri)
         val mime = resolver.getType(uri).orEmpty()
@@ -128,7 +133,7 @@ class ReadTogetherRepository(private val context: Context) {
             } ?: error("无法读取所选文件")
 
             val parsed = when (format) {
-                "pdf" -> parsePdf(tmp)
+                "pdf" -> parsePdf(tmp, pdfPagesPerChapter)
                 "epub" -> parseEpub(tmp)
                 else -> parseTxt(tmp, displayName)
             }
@@ -248,7 +253,7 @@ class ReadTogetherRepository(private val context: Context) {
         }
     }
 
-    private fun parsePdf(file: File): ParsedBook {
+    private fun parsePdf(file: File, pagesPerChapter: Int = ReadTogetherChaptering.PAGE_BLOCK): ParsedBook {
         val doc = com.tom_roush.pdfbox.pdmodel.PDDocument.load(file)
         try {
             val stripper = com.tom_roush.pdfbox.text.PDFTextStripper()
@@ -268,8 +273,11 @@ class ReadTogetherRepository(private val context: Context) {
             val info = doc.documentInformation
             val title = info.title?.trim().orEmpty()
             val author = info.author?.trim().orEmpty()
-            // PDF 不读书签,先每 10 页一章;页号是应用内过滤空白页后的页序
-            return ParsedBook(title, author, pages, ReadTogetherChaptering.pageBlockChapters(pages.size))
+            // PDF 不读书签,按调用方粒度分章(默认 10 页);页号是应用内过滤空白页后的页序
+            return ParsedBook(
+                title, author, pages,
+                ReadTogetherChaptering.pageBlockChapters(pages.size, pagesPerChapter),
+            )
         } finally {
             doc.close()
         }
@@ -396,6 +404,20 @@ class ReadTogetherRepository(private val context: Context) {
     fun updateSkillProposalStatus(bookId: String, proposalId: String, status: String) {
         val next = listSkillProposals(bookId).map { if (it.id == proposalId) it.copy(status = status) else it }
         writeAtomically(skillProposalsFile(bookId), json.encodeToString(next))
+    }
+
+    // ---------- 整本学习进度(断点续跑展示) ----------
+
+    @Synchronized
+    fun getStudyProgress(bookId: String): StudyProgress? {
+        val file = studyProgressFile(bookId)
+        if (!file.exists()) return null
+        return runCatching { json.decodeFromString<StudyProgress>(file.readText()) }.getOrNull()
+    }
+
+    @Synchronized
+    fun saveStudyProgress(bookId: String, progress: StudyProgress) {
+        writeAtomically(studyProgressFile(bookId), json.encodeToString(progress))
     }
 
     private inline fun <reified T> readList(file: File): List<T> {

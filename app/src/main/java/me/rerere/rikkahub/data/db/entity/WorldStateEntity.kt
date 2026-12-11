@@ -25,6 +25,8 @@ data class WorldStateEntity(
     val lastNotifiedAt: Long = 0, // 用户世界动作已注入告知助手的位点(该时刻之后的用户动作下一轮才报)
     @ColumnInfo("compost", defaultValue = "2")
     val compost: Int = 2, // 堆肥袋数:剪花/归土 +1,施肥 -1
+    @ColumnInfo("garden_difficulty", defaultValue = "'standard'")
+    val gardenDifficulty: String = "standard", // 花园难度:standard/casual(见 WorldConstants.GardenDifficulty)
     @ColumnInfo("updated_at")
     val updatedAt: Long,
 )

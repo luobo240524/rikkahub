@@ -29,7 +29,7 @@ object GardenEngine {
         val justBloomed: Boolean, // 这次结算刚好长满(还没开过的花)
     )
 
-    /** 推进 hours 小时。growHours = 该花种播种到盛放的小时数 */
+    /** 推进 hours 小时。growHours = 该花种播种到盛放的小时数;profile 为花园难度倍率(默认标准) */
     fun settle(
         growth: Int,
         thirst: Int,
@@ -39,9 +39,11 @@ object GardenEngine {
         bloomAt: Long,
         growHours: Int,
         hours: Float,
+        profile: WorldConstants.GardenProfile = WorldConstants.gardenProfile(null),
     ): Settle {
         val h = hours.coerceAtLeast(0f)
-        val dryIn = (WorldConstants.THIRST_MAX - thirst).coerceAtLeast(0).toFloat() / WorldConstants.THIRST_PER_HOUR
+        val thirstPerHour = WorldConstants.THIRST_PER_HOUR * profile.thirstRate
+        val dryIn = (WorldConstants.THIRST_MAX - thirst).coerceAtLeast(0).toFloat() / thirstPerHour
         val wateredHours = min(h, dryIn)
         val dryHours = (h - dryIn).coerceAtLeast(0f)
         val speed = (if (hasPest) 0.5f else 1f) * (if (hasWeed) 0.7f else 1f)
@@ -49,12 +51,12 @@ object GardenEngine {
         var justBloomed = false
         if (bloomAt <= 0L) {
             // 四舍五入而不是截断:虫草叠加时 0.5×0.7 的浮点误差会把 175 截成 174
-            nextGrowth = (nextGrowth + wateredHours * speed * GROWTH_MAX / growHours.coerceAtLeast(1)).roundToInt()
+            nextGrowth = (nextGrowth + wateredHours * speed * profile.growRate * GROWTH_MAX / growHours.coerceAtLeast(1)).roundToInt()
                 .coerceIn(0, GROWTH_MAX)
             justBloomed = nextGrowth >= GROWTH_MAX
         }
-        val nextThirst = (thirst + h * WorldConstants.THIRST_PER_HOUR).toInt().coerceIn(0, WorldConstants.THIRST_MAX)
-        val nextQuality = (quality - 0.5f * dryHours - (if (hasPest) 0.25f * h else 0f)).roundToInt()
+        val nextThirst = (thirst + h * thirstPerHour).toInt().coerceIn(0, WorldConstants.THIRST_MAX)
+        val nextQuality = (quality - profile.qualityDryRate * dryHours - (if (hasPest) profile.qualityPestRate * h else 0f)).roundToInt()
             .coerceIn(0, WorldConstants.QUALITY_MAX)
         return Settle(nextGrowth, nextThirst, nextQuality, justBloomed)
     }

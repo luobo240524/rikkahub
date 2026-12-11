@@ -162,6 +162,7 @@ class WorldJsBridge(
                     plants = toPagePlants(repository.fetchPlantsWithDecay(assistantId)),
                     logs = toPageLogs(repository.observeGardenLog(assistantId).first()),
                     compost = repository.currentCompost(assistantId),
+                    difficulty = repository.getGardenDifficulty(assistantId),
                     vase = vase,
                     taBouquet = bouquet,
                     album = album,
@@ -510,6 +511,15 @@ class WorldJsBridge(
         runCatching {
             repository.saveWall(assistantId, wallKey.takeIf { it.isNotEmpty() }, decoKey.takeIf { it.isNotEmpty() })
             buildState("cover")
+        }.getOrElse { err(it) }
+    }
+
+    /** 花园难度切换(standard/casual),返回最新花园状态 */
+    @JavascriptInterface
+    fun setGardenDifficulty(difficulty: String): String = runBlocking {
+        runCatching {
+            repository.setGardenDifficulty(assistantId, difficulty)
+            buildState("garden")
         }.getOrElse { err(it) }
     }
 

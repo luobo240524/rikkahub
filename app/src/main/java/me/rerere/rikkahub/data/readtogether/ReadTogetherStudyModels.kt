@@ -22,6 +22,11 @@ data class ChapterDigest(
     val tone: String = "",
     val createdAt: Long = 0,
     val model: String = "",
+    /** 本次摘要的 token 用量(费用预估/统计用;旧数据为 0) */
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val cachedTokens: Int = 0,
+    val totalTokens: Int = 0,
 )
 
 /** TA/用户的一条读书笔记(kind: knowledge / insight / book_summary) */
@@ -36,6 +41,12 @@ data class ReadNote(
     val tags: List<String> = emptyList(),
     val author: String = "ai",
     val createdAt: Long = 0,
+    /** 整本总览等笔记的模型与用量(旧数据为空/0) */
+    val model: String = "",
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val cachedTokens: Int = 0,
+    val totalTokens: Int = 0,
 )
 
 /** TA 起草、等用户确认的技能提案 */
@@ -98,4 +109,18 @@ data class StudyPayload(
 data class BookMergePayload(
     val summary: String = "",
     val memory: StudyMemory? = null,
+)
+
+/**
+ * 整本学习进度(按书存 <bookId>/study_progress.json)。
+ * 断点续跑只用于展示与恢复按钮:真正的跳过依据仍是每章 digest 的 sourceHash。
+ */
+@Serializable
+data class StudyProgress(
+    val done: Int = 0,
+    val total: Int = 0,
+    val failed: Int = 0,
+    val lastChapterIndex: Int = -1,
+    val updatedAt: Long = 0,
+    val finished: Boolean = false,
 )

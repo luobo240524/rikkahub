@@ -181,6 +181,7 @@ data class GardenState(
     val plants: List<PagePlant>,
     val logs: List<PageLog>,
     val compost: Int = 0, // 堆肥袋数
+    val difficulty: String = "standard", // 花园难度 standard/casual
     val vase: List<PageFlower> = emptyList(), // 花瓶里还没送出的
     val taBouquet: PageBouquet? = null, // TA 最近送的一束(收起态也常驻展示)
     val album: List<PageAlbum> = emptyList(),

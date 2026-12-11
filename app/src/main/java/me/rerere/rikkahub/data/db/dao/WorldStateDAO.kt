@@ -29,4 +29,8 @@ interface WorldStateDAO {
     /** 堆肥原子增减(可负);无行时由仓库层先建行。返回受影响行数 */
     @Query("UPDATE world_state SET compost = compost + :delta, updated_at = :now WHERE subject = :assistantId")
     suspend fun addCompost(assistantId: String, delta: Int, now: Long): Int
+
+    /** 花园难度(standard/casual);无行时由仓库层先建行 */
+    @Query("UPDATE world_state SET garden_difficulty = :difficulty, updated_at = :now WHERE subject = :assistantId")
+    suspend fun setGardenDifficulty(assistantId: String, difficulty: String, now: Long): Int
 }

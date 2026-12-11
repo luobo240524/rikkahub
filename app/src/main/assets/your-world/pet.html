@@ -497,14 +497,25 @@
 
   /* ── 壁纸取色兜底(同其他页)── */
   const imgCache = {};
-  function loadImage(url) {
-    return new Promise(function (res, rej) {
-      if (imgCache[url]) return res(imgCache[url]);
+  const imgPending = {};
+  function loadImage(url, retried) {
+    if (imgCache[url]) return Promise.resolve(imgCache[url]);
+    if (imgPending[url]) return imgPending[url];
+    imgPending[url] = new Promise(function (res, rej) {
       const im = new Image();
-      im.onload = function () { imgCache[url] = im; res(im); };
-      im.onerror = rej;
+      im.onload = function () { delete imgPending[url]; imgCache[url] = im; res(im); };
+      im.onerror = function () {
+        delete imgPending[url];
+        /* 网络抖动时给一次重试,避免物种 dot/脸永久空白 */
+        if (!retried) {
+          setTimeout(function () { loadImage(url, true).then(res, rej); }, 400);
+        } else {
+          rej(new Error('image load failed: ' + url));
+        }
+      };
       im.src = url;
     });
+    return imgPending[url];
   }
 
   const scv = document.createElement('canvas');
@@ -820,10 +831,15 @@
     renderDots();
     renderMini();
     const p = PETS[activeIdx];
-    const d = frameSize(SPECIES[p.sp].file);
+    const sp = SPECIES[p.sp];
+    const file = sheetFile(sp, p);
+    const d = frameSize(file);
     if (d) {
       renderFace(document.getElementById('face-mini'), p, 170);
       paintActive(document.getElementById('spr-full'));
+    } else {
+      /* 新领养/换宠物时图集还没解码完:补载一次再重绘,不再空等 30s 轮询 */
+      prepSheet(file).then(renderAll).catch(function () {});
     }
     document.getElementById('actFeedLbl').textContent = p.sp === 'egg' ? '暖蛋' : '喂食';
     document.getElementById('actPlayLbl').textContent = p.sp === 'egg' ? '摇蛋' : '玩耍';
@@ -1144,30 +1160,36 @@
 
   /* ── 壁纸栏 ── */
   const rail = document.getElementById('thumbs');
-  WALLS.forEach(function (w, idx) {
-    const d = document.createElement('div');
-    d.className = 'thumb' + (idx === 0 ? ' active' : '');
-    d.innerHTML = '<div class="pic" style="background-image:url(' + w.url + ')"></div><div class="name">' + w.label + '</div>';
-    d.onclick = function () {
-      document.querySelectorAll('.thumb').forEach(function (t) { t.classList.remove('active'); });
-      d.classList.add('active');
-      applyWall(w);
-    };
-    rail.appendChild(d);
-  });
+  /* App 模式 .rail 隐藏,不必预先解码 7 张壁纸缩略图(首屏省 1.7MB);浏览器预览保持原样 */
+  if (!window.AndroidWorld) {
+    WALLS.forEach(function (w, idx) {
+      const d = document.createElement('div');
+      d.className = 'thumb' + (idx === 0 ? ' active' : '');
+      d.innerHTML = '<div class="pic" style="background-image:url(' + w.url + ')"></div><div class="name">' + w.label + '</div>';
+      d.onclick = function () {
+        document.querySelectorAll('.thumb').forEach(function (t) { t.classList.remove('active'); });
+        d.classList.add('active');
+        applyWall(w);
+      };
+      rail.appendChild(d);
+    });
+  }
 
   /* ── 启动 ── */
   (async function boot() {
-    /* 等全部物种贴图解码完再首帧:只 await 初始 PETS 会让后加入的物种(如月团)
-       首屏 dot 空白,直到 30s 轮询/点击触发 renderAll 才补画 */
-    await Promise.all(Object.keys(SPECIES).reduce(function (list, k) {
-      const sp = SPECIES[k];
-      list.push(prepSheet(sp.file).catch(function () {}));
-      if (sp.adultFile) list.push(prepSheet(sp.adultFile).catch(function () {}));
-      return list;
-    }, []));
-    renderAll();
-    setPose('idle');
+    /* 首屏只等现有宠物实际用到的图集(按 stage 选 base/adult,去重);
+       其余物种、成年体、壁纸缩略图不再抢首屏,新增宠物时由 renderAll 补载 */
+    await new Promise(function (r) { setTimeout(r, 0); }); /* 等桥接层注入真 PETS */
+    const files = [];
+    PETS.forEach(function (p) {
+      const sp = SPECIES[p.sp];
+      if (!sp) return;
+      const f = sheetFile(sp, p);
+      if (f && files.indexOf(f) < 0) files.push(f);
+    });
+    await Promise.all(files.map(function (f) { return prepSheet(f).catch(function () {}); }));
+    if (PETS.length) renderAll();
+    if (PETS.length) setPose('idle');
     applyWall(WALLS[0]);
   })();
 </script>

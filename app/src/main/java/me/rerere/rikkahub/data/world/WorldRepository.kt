@@ -174,6 +174,8 @@ class WorldRepository(
      */
     suspend fun fetchPlantsWithDecay(assistantId: String): List<WorldPlantEntity> {
         val now = System.currentTimeMillis()
+        val difficulty = stateDao.get(assistantId)?.gardenDifficulty
+        val profile = WorldConstants.gardenProfile(difficulty)
         val result = mutableListOf<WorldPlantEntity>()
         for (p in plantDao.getByAssistant(assistantId)) {
             val anchor = maxOf(p.settledAt, p.lastCareAt)
@@ -189,12 +191,14 @@ class WorldRepository(
                 bloomAt = p.bloomAt,
                 growHours = WorldConstants.FLOWERS[p.species]?.growHours ?: 96,
                 hours = hours,
+                profile = profile,
             )
             var pest = p.hasPest
             var weed = p.hasWeed
             if (hours > 0f && careHours > WorldConstants.PEST_AFTER_HOURS) {
-                if (!pest) pest = seedRandom(p.id, now / GardenEngine.HOUR_MS) < WorldConstants.PEST_CHANCE
-                if (!weed) weed = seedRandom(p.id + 1, now / GardenEngine.HOUR_MS) < WorldConstants.PEST_CHANCE
+                val chance = WorldConstants.PEST_CHANCE * profile.pestChanceRate
+                if (!pest) pest = seedRandom(p.id, now / GardenEngine.HOUR_MS) < chance
+                if (!weed) weed = seedRandom(p.id + 1, now / GardenEngine.HOUR_MS) < chance
             }
             val justBloomed = s.justBloomed
             val updated = p.copy(
@@ -819,6 +823,23 @@ class WorldRepository(
 
     suspend fun getState(assistantId: String): WorldStateEntity? = stateDao.get(assistantId)
 
+    suspend fun getGardenDifficulty(assistantId: String): String =
+        stateDao.get(assistantId)?.gardenDifficulty ?: WorldConstants.GardenDifficulty.STANDARD.key
+
+    /** 花园难度切换(standard/casual);无行时先建行。切换后下一次 decay-on-read 立即按新档结算 */
+    suspend fun setGardenDifficulty(assistantId: String, difficulty: String) {
+        val key = WorldConstants.gardenDifficulty(difficulty).key
+        val now = System.currentTimeMillis()
+        if (stateDao.setGardenDifficulty(assistantId, key, now) > 0) return
+        stateDao.upsert(
+            WorldStateEntity(
+                subject = assistantId,
+                gardenDifficulty = key,
+                updatedAt = now,
+            )
+        )
+    }
+
     /** 封面壁纸/花线款式持久化(部分更新,粮仓计数不动) */
     suspend fun saveWall(assistantId: String, wallKey: String?, decoKey: String?) {
         val existing = stateDao.get(assistantId)
@@ -830,6 +851,7 @@ class WorldRepository(
                 decoKey = decoKey ?: existing?.decoKey.orEmpty(),
                 lastNotifiedAt = existing?.lastNotifiedAt ?: 0L,
                 compost = existing?.compost ?: WorldConstants.COMPOST_INITIAL, // 部分更新:堆肥不能被默认值冲掉
+                gardenDifficulty = existing?.gardenDifficulty ?: WorldConstants.GardenDifficulty.STANDARD.key,
                 updatedAt = System.currentTimeMillis(),
             )
         )

@@ -241,6 +241,15 @@ internal fun buildWorldReadTool(
                                 })
                                 if (plants.size < 4) appendLine("空盆 ${4 - plants.size} 个(可以 sow 播种)")
                                 appendLine("【堆肥】$compost 袋(施肥消耗,剪花/归土可得)")
+                                val gardenDifficulty = WorldConstants.gardenDifficulty(repository.getGardenDifficulty(assistantId))
+                                appendLine(
+                                    "【花园难度】${gardenDifficulty.label}" +
+                                        if (gardenDifficulty == WorldConstants.GardenDifficulty.CASUAL) {
+                                            "(休闲:开花更快、更耐旱、虫草更少)"
+                                        } else {
+                                            "(标准)"
+                                        }
+                                )
                                 appendLine(
                                     "【花瓶】$vaseSize 支没送出" + (if (vaseSize > 0) "(可以 give_flowers 扎成束送给对方)" else "(剪花后才会有)") +
                                         ";【押花册】已收集 $albumKinds 种 / 共 ${WorldConstants.FLOWERS.size} 种"

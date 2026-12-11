@@ -156,13 +156,13 @@ object ReadTogetherChaptering {
      * 旧书/无章节信息兜底:扫每页首行找标题;有标题按标题切,没有就每 10 页一块。
      * 原文件导入后已删除,只能基于已存页文本重建。
      */
-    fun inferChaptersFromPages(pages: List<String>): List<ChapterMeta> {
+    fun inferChaptersFromPages(pages: List<String>, pageBlock: Int = PAGE_BLOCK): List<ChapterMeta> {
         if (pages.isEmpty()) return emptyList()
         val starts = pages.mapIndexedNotNull { i, text ->
             val firstLine = text.lineSequence().firstOrNull().orEmpty()
             if (isHeading(firstLine)) i + 1 else null
         }
-        if (starts.isEmpty()) return pageBlockChapters(pages.size)
+        if (starts.isEmpty()) return pageBlockChapters(pages.size, pageBlock)
         val chapters = mutableListOf<ChapterMeta>()
         if (starts.first() > 1) {
             chapters.add(ChapterMeta(0, "开篇", 1, starts.first() - 1))

@@ -151,6 +151,40 @@ object WorldConstants {
     const val VASE_GIFT_MAX = Int.MAX_VALUE // TA 送花也不限支数(与用户手选同口径,数量上限=花瓶里实际切花数)
     const val GIFT_NOTE_MAX = 80 // 花卡祝福语上限(页面与 TA 工具同口径)
 
+    // ---------- 花园难度(每助手一行 world_state.garden_difficulty,默认标准) ----------
+
+    enum class GardenDifficulty(val key: String, val label: String) {
+        STANDARD("standard", "标准"),
+        CASUAL("casual", "休闲"),
+    }
+
+    /** 难度倍率:标准档全为默认值;休闲档只放缓消耗,不改阶段阈值/盛放窗口 */
+    data class GardenProfile(
+        val growRate: Float = 1f, // 生长速度倍率
+        val thirstRate: Float = 1f, // 口渴度增速倍率
+        val pestChanceRate: Float = 1f, // 生虫/长草概率倍率
+        val qualityDryRate: Float = 0.5f, // 干透时品质每小时衰减
+        val qualityPestRate: Float = 0.25f, // 带虫时品质每小时衰减
+    )
+
+    val GARDEN_PROFILES = mapOf(
+        GardenDifficulty.STANDARD to GardenProfile(),
+        // 2026-12-11 批次 4 暂定值:生长/渴速 ×0.6、虫草概率 ×0.4、品质衰减同步放缓;数值集中在这里,好调
+        GardenDifficulty.CASUAL to GardenProfile(
+            growRate = 0.6f,
+            thirstRate = 0.6f,
+            pestChanceRate = 0.4f,
+            qualityDryRate = 0.3f,
+            qualityPestRate = 0.15f,
+        ),
+    )
+
+    fun gardenDifficulty(key: String?): GardenDifficulty =
+        GardenDifficulty.entries.firstOrNull { it.key == key } ?: GardenDifficulty.STANDARD
+
+    fun gardenProfile(key: String?): GardenProfile =
+        GARDEN_PROFILES.getValue(gardenDifficulty(key))
+
     // 花园动作名(garden_log.action;冷却查询与 TA 活动判定按它比对)
     const val ACT_SOW = "sow"
     const val ACT_WATER = "water"
