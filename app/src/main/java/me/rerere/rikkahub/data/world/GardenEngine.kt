@@ -51,7 +51,8 @@ object GardenEngine {
         var justBloomed = false
         if (bloomAt <= 0L) {
             // 四舍五入而不是截断:虫草叠加时 0.5×0.7 的浮点误差会把 175 截成 174
-            nextGrowth = (nextGrowth + wateredHours * speed * profile.growRate * GROWTH_MAX / growHours.coerceAtLeast(1)).roundToInt()
+            val effectiveGrowHours = growHours.coerceAtLeast(1) * profile.growHoursRate
+            nextGrowth = (nextGrowth + wateredHours * speed * GROWTH_MAX / effectiveGrowHours.coerceAtLeast(1f)).roundToInt()
                 .coerceIn(0, GROWTH_MAX)
             justBloomed = nextGrowth >= GROWTH_MAX
         }

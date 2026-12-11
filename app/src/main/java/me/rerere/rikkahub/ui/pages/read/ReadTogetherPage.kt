@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -93,6 +95,7 @@ import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.files.SkillManager
 import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.readtogether.ChapterDigest
 import me.rerere.rikkahub.data.readtogether.ChapterMeta
 import me.rerere.rikkahub.data.readtogether.ReadTogetherRepository
 import me.rerere.rikkahub.data.readtogether.SkillProposal
@@ -110,6 +113,61 @@ import me.rerere.rikkahub.ui.pages.discover.discoverPageBackground
 import me.rerere.rikkahub.ui.pages.discover.rememberDiscoverTheme
 import me.rerere.rikkahub.utils.plus
 import org.koin.compose.koinInject
+import java.util.Locale
+
+/**
+ * 整本学习费用估算(纯计算,不读盘):输入按页数 × 900 字、单章封顶 1.6 万字;
+ * 输出优先用已读章节的实际 completionTokens 平均,没有历史时按 1200/章。
+ */
+private data class StudyCostEstimate(
+    val pendingChapters: Int,
+    val calls: Int,
+    val inputChars: Int,
+    val outputTokens: Int,
+    val inputPricePerM: Double,
+    val outputPricePerM: Double,
+) {
+    val hasPrice: Boolean get() = inputPricePerM > 0.0 || outputPricePerM > 0.0
+    val inputCost: Double get() = inputChars / 1_000_000.0 * inputPricePerM
+    val outputCost: Double get() = outputTokens / 1_000_000.0 * outputPricePerM
+    val totalCost: Double get() = inputCost + outputCost
+}
+
+private fun estimateStudyCost(
+    chapters: List<ChapterMeta>,
+    digests: List<ChapterDigest>,
+    inputPricePerM: Double,
+    outputPricePerM: Double,
+): StudyCostEstimate {
+    val pending = (chapters.size - digests.size).coerceAtLeast(0)
+    val avgChars = if (chapters.isEmpty()) 0 else chapters.map { ch ->
+        ((ch.endPage - ch.startPage + 1) * 900).coerceIn(0, 16_000)
+    }.average().toInt()
+    // 整本合并一次:输入上限 1.4 万字
+    val mergeInput = if (digests.isNotEmpty()) 14_000 else 0
+    val inputChars = avgChars * pending + mergeInput
+    val doneUsage = digests.filter { it.completionTokens > 0 }
+    val avgOut = if (doneUsage.isNotEmpty()) {
+        doneUsage.map { it.completionTokens }.average().toInt().coerceAtLeast(200)
+    } else {
+        1200
+    }
+    val outputTokens = avgOut * (pending + if (digests.isNotEmpty()) 1 else 0)
+    return StudyCostEstimate(
+        pendingChapters = pending,
+        calls = pending + if (digests.isNotEmpty()) 1 else 0,
+        inputChars = inputChars,
+        outputTokens = outputTokens,
+        inputPricePerM = inputPricePerM,
+        outputPricePerM = outputPricePerM,
+    )
+}
+
+private fun formatCountWan(n: Int): String =
+    if (n >= 10_000) String.format(Locale.US, "%.1f 万", n / 10_000.0) else n.toString()
+
+private fun formatPriceInput(v: Double): String =
+    if (v > 0 && v == v.toLong().toDouble()) v.toLong().toString() else if (v > 0) v.toString() else ""
 
 /**
  * 共同阅读(发现页风格,复用 7 套主题):
@@ -150,7 +208,7 @@ fun ReadTogetherPage() {
             scope.launch {
                 importing = true
                 importError = null
-                runCatching { repo.import(uri) }
+                runCatching { repo.import(uri, settings.displaySetting.readPdfPagesPerChapter) }
                     .onSuccess {
                         reload()
                         openBookId = it.id
@@ -807,6 +865,96 @@ private fun BookReader(
                         }
                     }
                 }
+                Spacer(Modifier.height(16.dp))
+                Text("PDF 分章粒度", style = MaterialTheme.typography.labelMedium, color = theme.sub)
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    listOf(5, 10, 20).forEach { n ->
+                        val selected = settings.displaySetting.readPdfPagesPerChapter == n
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (selected) readPalette.accent else theme.chipBg,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (selected) readPalette.accent else (theme.divider ?: theme.sub.copy(alpha = 0.3f)),
+                            ),
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .clickable {
+                                    scope.launch {
+                                        settingsStore.update {
+                                            it.copy(
+                                                displaySetting = it.displaySetting.copy(readPdfPagesPerChapter = n)
+                                            )
+                                        }
+                                    }
+                                },
+                        ) {
+                            Text(
+                                "$n 页",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (selected) Color.White else theme.text,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "只影响新导入的 PDF；已导入的书不变",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = theme.sub,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+
+                Spacer(Modifier.height(16.dp))
+                Text("共读单价（元 / 百万 token）", style = MaterialTheme.typography.labelMedium, color = theme.sub)
+                Spacer(Modifier.height(6.dp))
+                var inputPriceText by remember {
+                    mutableStateOf(formatPriceInput(settings.displaySetting.studyInputPricePerM))
+                }
+                var outputPriceText by remember {
+                    mutableStateOf(formatPriceInput(settings.displaySetting.studyOutputPricePerM))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = inputPriceText,
+                        onValueChange = { text ->
+                            inputPriceText = text.filter { it.isDigit() || it == '.' }.take(10)
+                            val v = inputPriceText.toDoubleOrNull() ?: 0.0
+                            scope.launch {
+                                settingsStore.update {
+                                    it.copy(displaySetting = it.displaySetting.copy(studyInputPricePerM = v))
+                                }
+                            }
+                        },
+                        label = { Text("输入单价") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = outputPriceText,
+                        onValueChange = { text ->
+                            outputPriceText = text.filter { it.isDigit() || it == '.' }.take(10)
+                            val v = outputPriceText.toDoubleOrNull() ?: 0.0
+                            scope.launch {
+                                settingsStore.update {
+                                    it.copy(displaySetting = it.displaySetting.copy(studyOutputPricePerM = v))
+                                }
+                            }
+                        },
+                        label = { Text("输出单价") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text(
+                    "填 0 或不填 = 不显示金额，只显示调用次数与字数",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = theme.sub,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
     }
@@ -1189,6 +1337,25 @@ private fun BookReader(
         val hasDigest = remember(showStudySheet, studyState.epoch, currentChapter?.index) {
             currentChapter?.let { repo.getDigest(book.id, it.index) != null } == true
         }
+        val studyDigests = remember(showStudySheet, studyState.epoch, noteRefresh) {
+            repo.listDigests(book.id)
+        }
+        val studyProgress = remember(showStudySheet, studyState.epoch, noteRefresh) {
+            repo.getStudyProgress(book.id)
+        }
+        val cost = remember(
+            chapters,
+            studyDigests,
+            settings.displaySetting.studyInputPricePerM,
+            settings.displaySetting.studyOutputPricePerM,
+        ) {
+            estimateStudyCost(
+                chapters,
+                studyDigests,
+                settings.displaySetting.studyInputPricePerM,
+                settings.displaySetting.studyOutputPricePerM,
+            )
+        }
         ModalBottomSheet(onDismissRequest = { showStudySheet = false }) {
             Column(
                 Modifier
@@ -1203,6 +1370,53 @@ private fun BookReader(
                     color = theme.sub,
                 )
                 Spacer(Modifier.height(12.dp))
+
+                if (studyDigests.isNotEmpty() || cost.pendingChapters > 0) {
+                    Surface(
+                        color = theme.cellBg,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "已读 ${studyDigests.size} / ${chapters.size} 章",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = theme.text,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (cost.pendingChapters > 0) {
+                                    Text(
+                                        "还剩 ${cost.pendingChapters} 章",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = theme.sub,
+                                    )
+                                }
+                            }
+                            val lastStudied = studyProgress?.lastChapterIndex?.takeIf { it >= 0 }
+                                ?: studyDigests.maxOfOrNull { it.chapterIndex }
+                            if (cost.pendingChapters > 0 && lastStudied != null) {
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    "上次读到第 ${lastStudied + 1} 章，可以接着读",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = theme.sub,
+                                )
+                            }
+                            if (cost.pendingChapters > 0) {
+                                Spacer(Modifier.height(4.dp))
+                                TextButton(
+                                    onClick = {
+                                        showStudySheet = false
+                                        studyService.studyBook(book.id, assistant.id)
+                                    },
+                                    enabled = !studyState.running,
+                                ) { Text("继续读（还剩 ${cost.pendingChapters} 章）") }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
 
                 if (studyState.running && studyState.bookId == book.id) {
                     Surface(
@@ -1257,26 +1471,91 @@ private fun BookReader(
                     theme = theme,
                     icon = "📚",
                     title = "读整本",
-                    desc = "共 ${chapters.size} 章 · 用快速模型逐章读,读完再合并总览",
-                    tag = "≈${chapters.size + 1} 次",
+                    desc = "共 ${chapters.size} 章 · 待读 ${cost.pendingChapters} 章 · 用快速模型逐章读,读完再合并总览",
+                    tag = "≈${cost.calls} 次",
                     enabled = !studyState.running && chapters.isNotEmpty(),
                 ) {
                     showStudySheet = false
                     showBookCostDialog = true
+                }
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    color = theme.cellBg,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Text("费用预估", style = MaterialTheme.typography.labelMedium, color = theme.name)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "预计调用 ${cost.calls} 次 · 输入上限 ≈ ${formatCountWan(cost.inputChars)}字 · 输出 ≈ ${formatCountWan(cost.outputTokens)}字",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = theme.sub,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        if (cost.hasPrice) {
+                            Text(
+                                "预估 ¥${String.format(Locale.US, "%.2f", cost.totalCost)}" +
+                                    "（输入 ¥${String.format(Locale.US, "%.2f", cost.inputCost)} + " +
+                                    "输出 ¥${String.format(Locale.US, "%.2f", cost.outputCost)}）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = theme.text,
+                            )
+                        } else {
+                            Text(
+                                "未设置单价，只显示次数与字数；可在阅读设置里填输入/输出单价（元/百万 token）。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = theme.sub,
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
     if (showBookCostDialog) {
+        val dialogDigests = remember(showBookCostDialog, studyState.epoch) { repo.listDigests(book.id) }
+        val dialogCost = remember(
+            chapters,
+            dialogDigests,
+            settings.displaySetting.studyInputPricePerM,
+            settings.displaySetting.studyOutputPricePerM,
+        ) {
+            estimateStudyCost(
+                chapters,
+                dialogDigests,
+                settings.displaySetting.studyInputPricePerM,
+                settings.displaySetting.studyOutputPricePerM,
+            )
+        }
         AlertDialog(
             onDismissRequest = { showBookCostDialog = false },
             title = { Text("读完整本《${book.title}》?") },
             text = {
-                Text(
-                    "共 ${chapters.size} 章,大约 ${chapters.size + 1} 次快速模型调用;" +
-                        "已经读过且正文没变的章节会跳过,中途可以停止。",
-                )
+                Column {
+                    Text(
+                        "共 ${chapters.size} 章，待读 ${dialogCost.pendingChapters} 章，" +
+                            "大约 ${dialogCost.calls} 次快速模型调用。",
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "输入上限 ≈ ${formatCountWan(dialogCost.inputChars)} 字 · " +
+                            "输出 ≈ ${formatCountWan(dialogCost.outputTokens)} 字",
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    if (dialogCost.hasPrice) {
+                        Text(
+                            "预估费用 ¥${String.format(Locale.US, "%.2f", dialogCost.totalCost)}" +
+                                "（输入 ¥${String.format(Locale.US, "%.2f", dialogCost.inputCost)} + " +
+                                "输出 ¥${String.format(Locale.US, "%.2f", dialogCost.outputCost)}）",
+                        )
+                    } else {
+                        Text("未设置单价，只显示次数与字数；可在阅读设置里填。")
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("已经读过且正文没变的章节会跳过，中途可以停止。")
+                }
             },
             confirmButton = {
                 TextButton(onClick = {

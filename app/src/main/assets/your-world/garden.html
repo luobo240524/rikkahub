@@ -62,7 +62,7 @@
     color: var(--c-enter, #7A8CAE); opacity: .85; margin-top: 4px; }
   /* 收起态只藏花圃与园务键;花瓶卡和小园日记两态都在,页面不空 */
   #zone.open .gardenmini { display: none; }
-  #zone:not(.open) .bed, #zone:not(.open) .acts, #zone:not(.open) .acthint, #zone:not(.open) .foldrow { display: none; }
+  #zone:not(.open) .bed, #zone:not(.open) .acts, #zone:not(.open) .acthint, #zone:not(.open) .diffrow, #zone:not(.open) .foldrow { display: none; }
 
   /* ── 花圃 ── */
   .bed { margin: 14px 24px 0; background: var(--panelbg, rgba(255,255,255,.62));
@@ -114,6 +114,19 @@
   .acthint { text-align: center; font-size: 10.5px; letter-spacing: 1.5px; margin-top: 7px;
     color: var(--c-enter, #7A8CAE); text-shadow: var(--sh-wel, 0 1px 8px rgba(255,255,255,.55)); min-height: 14px; padding: 0 24px; }
   .acthint.warn { color: #A06840; }
+
+  /* ── 花园难度(标准/休闲) ── */
+  .diffrow { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin: 9px 24px 0; padding: 6px 12px; border-radius: 999px;
+    background: var(--paper, rgba(255,255,255,.5)); border: 1px solid rgba(52,66,96,.16);
+    position: relative; z-index: 2; }
+  .difflab { font-size: 11px; letter-spacing: 1px; color: #5B7FB8; }
+  .difflab small { display: block; font-size: 9px; letter-spacing: 0; color: #8194B4; margin-top: 1px; }
+  .seg { display: inline-flex; background: rgba(52,66,96,.08); border-radius: 999px; padding: 2px; }
+  .segb { border: 0; background: transparent; color: #8194B4; font-family: inherit; font-size: 11px;
+    letter-spacing: .5px; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+  .segb.on { background: var(--paper2, #F6F9FE); color: #3E4E6E; box-shadow: 0 1px 4px rgba(52,66,96,.18); }
+  .diffdesc { font-size: 12px; line-height: 1.9; color: #5B7FB8; padding: 8px 4px 2px; }
 
   /* ── 花瓶条:TA 送的花 + 花瓶/押花册入口 ── */
   .vasecard { margin: 10px 24px 0; background: var(--paper, #F6F9FE); border-radius: 16px;
@@ -398,6 +411,15 @@
       </div>
       <div class="acthint" id="acthint">浇水解渴 · 施肥催长 · 花开两天内要剪</div>
 
+      <!-- 花园难度:当前助手独立,切换立即生效 -->
+      <div class="diffrow" id="diffrow">
+        <span class="difflab">花园难度<small>当前助手的花园 · 随时可切</small></span>
+        <span class="seg" id="diffSeg">
+          <button class="segb" data-d="casual">休闲</button>
+          <button class="segb on" data-d="standard">标准</button>
+        </span>
+      </div>
+
       <!-- 花瓶条 -->
       <div class="vasecard">
         <div class="vasewrap" id="vaseart"></div>
@@ -455,9 +477,22 @@
     </div>
   </div>
 
+  <!-- 花园难度切换确认 -->
+  <div class="overlay" id="ovDiff">
+    <div class="sheet" style="top: 150px;">
+      <button class="sclose" id="diffClose">✕</button>
+      <div class="skw" id="diffTitle">切到「休闲」？</div>
+      <div class="ssub">- garden pace -</div>
+      <div class="diffdesc" id="diffDesc"></div>
+      <div class="sbtns">
+        <button class="sbtn plain" id="diffCancel">再想想</button>
+        <button class="sbtn primary" id="diffConfirm">切到休闲</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 花瓶 · 押花册 -->
-  <div class="overlay" id="ovVase">
-    <div class="sheet" style="top: 84px;">
+  <div class="overlay" id="ovVase">    <div class="sheet" style="top: 84px;">
       <button class="sclose" id="vaseClose">✕</button>
       <div class="skw">花瓶 · 押花册</div>
       <div class="ssub">- vase &amp; herbarium -</div>
@@ -556,6 +591,15 @@
   const STAGE_KEY = ['seed', 'sprout', 'seedling', 'young', 'bud', 'bloom', 'wilt']; // stage 0~5 六段,6 凋谢
   function plantArt(sp, stage) { return 'assets/flowers/' + sp + '-' + STAGE_KEY[stage] + '.webp'; }
   function headArt(sp) { return 'assets/flowers/' + sp + '-head.webp'; }
+  /* 难度影响开花时间:休闲档按 0.6 折算展示(真值在原生 GardenProfile) */
+  function speciesDays(k) {
+    const s = SPECIES[k];
+    if (!s) return '';
+    const d = parseFloat(s.days);
+    if (!isFinite(d)) return s.days;
+    const v = ST.difficulty === 'casual' ? d * 0.6 : d;
+    return (Math.round(v * 10) / 10).toString();
+  }
 
   /* 助手名/用户昵称(全局变量):页面文案复用真实称呼,不用代词;实机由 applyState 覆写 */
   var TA_NAME = 'TA';
@@ -590,6 +634,7 @@
     plants: DEMO_PLANTS.slice(),
     logs: DEMO_LOGS.slice(),
     compost: 2,
+    difficulty: 'standard',
     vase: [
       { id: 11, sp: 'tul', tier: 3, who: '你', me: true, time: '今天 09:02' },
       { id: 12, sp: 'ros', tier: 2, who: 'TA', me: false, time: '昨天 21:15' },
@@ -977,6 +1022,13 @@
     renderBed();
     renderVaseCard();
     renderLog();
+    renderDiff();
+  }
+
+  function renderDiff() {
+    document.querySelectorAll('#diffSeg .segb').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.d === ST.difficulty);
+    });
   }
 
   /* ── 提示 ── */
@@ -1003,6 +1055,7 @@
 
   /* ── 弹层通用 ── */
   const ovDetail = document.getElementById('ovDetail');
+  const ovDiff = document.getElementById('ovDiff');
   const ovSeed = document.getElementById('ovSeed');
   const ovVase = document.getElementById('ovVase');
   const ovGift = document.getElementById('ovGift');
@@ -1020,6 +1073,7 @@
   }
   function closeAll() {
     ovDetail.classList.remove('show');
+    ovDiff.classList.remove('show');
     ovSeed.classList.remove('show');
     ovVase.classList.remove('show');
     ovGift.classList.remove('show');
@@ -1027,7 +1081,7 @@
     ovBook.classList.remove('show');
     ovGcard.classList.remove('show');
   }
-  [ovDetail, ovSeed, ovVase, ovBook].forEach(function (ov) {
+  [ovDetail, ovDiff, ovSeed, ovVase, ovBook].forEach(function (ov) {
     ov.addEventListener('click', function (ev) { if (ev.target === ov) closeAll(); });
   });
   // 花卡点卡片外面收起,回到下面的押花册
@@ -1045,6 +1099,54 @@
   document.getElementById('giftClose').onclick = function () { ovGift.classList.remove('show'); };
   document.getElementById('cardClose').onclick = function () { ovCard.classList.remove('show'); };
   document.getElementById('gcardClose').onclick = function () { ovGcard.classList.remove('show'); };
+
+  /* ── 花园难度切换 ── */
+  let pendingDiff = null;
+  const DIFF_INFO = {
+    casual: {
+      title: '切到「休闲」？',
+      desc: '正在种的花会立刻按休闲档结算：开花时间约 0.6 倍、水分约 42 小时才干透、虫草更少。之后随时可以切回标准档，数值不会回退。',
+      confirm: '切到休闲',
+    },
+    standard: {
+      title: '切回「标准」？',
+      desc: '正在种的花会立刻按标准档结算：开花时间、口渴与虫草恢复原节奏。之后随时可以再切到休闲档。',
+      confirm: '切回标准',
+    },
+  };
+  document.querySelectorAll('#diffSeg .segb').forEach(function (b) {
+    b.onclick = function () {
+      const d = b.dataset.d;
+      if (!d || d === ST.difficulty) return;
+      pendingDiff = d;
+      const info = DIFF_INFO[d];
+      document.getElementById('diffTitle').textContent = info.title;
+      document.getElementById('diffDesc').textContent = info.desc;
+      document.getElementById('diffConfirm').textContent = info.confirm;
+      ovDiff.classList.add('show');
+    };
+  });
+  function hideDiff() {
+    ovDiff.classList.remove('show');
+    pendingDiff = null;
+  }
+  document.getElementById('diffClose').onclick = hideDiff;
+  document.getElementById('diffCancel').onclick = hideDiff;
+  document.getElementById('diffConfirm').onclick = function () {
+    if (!pendingDiff) return;
+    const target = pendingDiff;
+    pendingDiff = null;
+    ovDiff.classList.remove('show');
+    let st = null;
+    try { st = JSON.parse(AW.setGardenDifficulty(target)); } catch (e) { /* 桥没回话 */ }
+    if (st && !st.error) {
+      applyState(st);
+      renderAll();
+      flash(target === 'casual' ? '已切到休闲档 · 花开更快、更省心' : '已切回标准档');
+    } else {
+      flash('切换失败,再试一次');
+    }
+  };
 
   /* 操作后:拉最新状态 → 重渲 → 失败原因给提示 */
   function afterOp(json, okMsg) {
@@ -1189,7 +1291,7 @@
         headImg(k, 50, 52) +
         '<div class="sn">' + s.name + '</div>' +
         '<div class="sf">「' + s.fl + '」</div>' +
-        '<div class="st">' + s.days + ' 天开花 · ' + s.kind + '</div></div>';
+        '<div class="st">' + speciesDays(k) + ' 天开花 · ' + s.kind + '</div></div>';
     }).join('');
     document.querySelectorAll('.seedcard').forEach(function (el) {
       el.onclick = function () {
@@ -1421,6 +1523,7 @@
     sow: function () { return JSON.stringify(ST); },
     replant: function () { return JSON.stringify(ST); },
     giftToTa: function () { return JSON.stringify(ST); },
+    setGardenDifficulty: function (d) { ST.difficulty = d; return JSON.stringify(ST); },
     back: function () {}, nav: function () {},
   };
   function applyState(st) {
@@ -1431,6 +1534,7 @@
     if (st.plants && st.plants.length) ST.plants = st.plants;
     if (st.logs) ST.logs = st.logs;
     if (typeof st.compost === 'number') ST.compost = st.compost;
+    if (st.difficulty === 'casual' || st.difficulty === 'standard') ST.difficulty = st.difficulty;
     if (st.vase) ST.vase = st.vase;
     ST.taBouquet = st.taBouquet || null;
     if (st.album) ST.album = st.album;

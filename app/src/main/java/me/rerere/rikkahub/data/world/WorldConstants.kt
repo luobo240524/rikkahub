@@ -160,7 +160,7 @@ object WorldConstants {
 
     /** 难度倍率:标准档全为默认值;休闲档只放缓消耗,不改阶段阈值/盛放窗口 */
     data class GardenProfile(
-        val growRate: Float = 1f, // 生长速度倍率
+        val growHoursRate: Float = 1f, // 开花所需时间倍率(0.6 = 快 40%)
         val thirstRate: Float = 1f, // 口渴度增速倍率
         val pestChanceRate: Float = 1f, // 生虫/长草概率倍率
         val qualityDryRate: Float = 0.5f, // 干透时品质每小时衰减
@@ -169,9 +169,9 @@ object WorldConstants {
 
     val GARDEN_PROFILES = mapOf(
         GardenDifficulty.STANDARD to GardenProfile(),
-        // 2026-12-11 批次 4 暂定值:生长/渴速 ×0.6、虫草概率 ×0.4、品质衰减同步放缓;数值集中在这里,好调
+        // 2026-12-11 批次 4 暂定值:开花时间/渴速 ×0.6、虫草概率 ×0.4、品质衰减同步放缓;数值集中在这里,好调
         GardenDifficulty.CASUAL to GardenProfile(
-            growRate = 0.6f,
+            growHoursRate = 0.6f,
             thirstRate = 0.6f,
             pestChanceRate = 0.4f,
             qualityDryRate = 0.3f,
