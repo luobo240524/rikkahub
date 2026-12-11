@@ -101,3 +101,4 @@ status: active
 - [2026-12-10] **共读/唤醒台账纳入备份** — `read_together`（递归）与 `wake_ledger` 加入 BackupManager 与还原白名单，换机不丢。
 - [2026-12-10] **时间轴按天分页 + 类型筛选** — 首屏 14 天，「加载更早」每次前推 14 天；选中窗口外旧日期自动扩窗；类型 chips 八类（全部/碎碎念/留灯/信件/朋友圈/打卡/心里话/提醒）；「全部助手」只聚合世界三源；动态卡片点按跳来源（thought/light/letter 带 assistantId）。
 - [2026-12-10] **唤醒台账待触发操作** — 待触发区列出当前助手 PENDING/RETRYING；取消 = `markCancelledByTaskKey` + `cancelUniqueWork`；改期 = 写新 fireAt 并用 REPLACE 重排，循环任务按 fireAt 反推周期规则；已过期任务从今天起算「明天同一时间」。
+- [2026-12-11] **世界页转场选 ③ 贺卡轻弹** — 用户确认「3，速度慢一点」：500ms、scale .96、translateY 18dp、rotate -1.2°，原生 View 动画（Overshoot .55）；开屏池复用先隐藏旧页，新文档 commit 后弹入；不截图、不做真翻页，页面只保留短淡出（170ms）。

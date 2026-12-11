@@ -77,3 +77,4 @@ status: active
 - [2026-12-10] **`grants.collect { scheduleForceLock }` 串行阻塞** — `scheduleForceLock` 内 `delay` 会挂起整个 collector,长窗口堵住其他应用的到期任务;改为每包独立 Job。
 - [2026-12-10] **2 秒无条件轮询耗电** — 熄屏/功能关闭时也在跑;改成挂起 + 自适应间隔(锁定前台 2s、其余 5s),熄屏 receiver 撤层、亮屏重验。
 - [2026-12-10] **撤销授权与普通设置变化要区分** — 用 `lastGrants` 差集识别「立即重锁」,否则任意设置写入都会把正在用的用户锁回去。
+- [2026-12-11] **WebView 池复用开屏跳屏的根因** — 池里保留上次页面,进页先把旧画面显示出来再 `loadUrl` 硬切;转场必须在 factory 里按目标 URL 判断并立即 alpha=0,等 `onPageCommitVisible` 再揭示(或 1.2s 兜底),否则路由层 fade 再漂亮也盖不住内容硬切。
