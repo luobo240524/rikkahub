@@ -49,7 +49,10 @@ internal class MyWebChromeClient(private val state: WebViewState) : WebChromeCli
     }
 }
 
-internal class MyWebViewClient(private val state: WebViewState) : WebViewClient() {
+internal class MyWebViewClient(
+    private val state: WebViewState,
+    private val onPageCommitVisible: (() -> Unit)? = null,
+) : WebViewClient() {
     override fun shouldInterceptRequest(
         view: WebView,
         request: WebResourceRequest
@@ -71,6 +74,12 @@ internal class MyWebViewClient(private val state: WebViewState) : WebViewClient(
         state.pageTitle = view?.title // Update title
         state.canGoBack = view?.canGoBack() == true
         state.canGoForward = view?.canGoForward() == true
+    }
+
+    /** 新文档已提交为可见画面：世界页用它触发转场弹入 */
+    override fun onPageCommitVisible(view: WebView?, url: String?) {
+        super.onPageCommitVisible(view, url)
+        onPageCommitVisible?.invoke()
     }
 }
 

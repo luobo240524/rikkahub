@@ -30,6 +30,7 @@ import me.rerere.rikkahub.service.InnerWorldRecorder
 import me.rerere.rikkahub.service.VitalsRecorder
 import me.rerere.rikkahub.ui.components.webview.MyWebChromeClient
 import me.rerere.rikkahub.ui.components.webview.MyWebViewClient
+import me.rerere.rikkahub.ui.components.webview.PageTransitionController
 import me.rerere.rikkahub.ui.components.webview.WEB_VIEW_ASSET_URL
 import me.rerere.rikkahub.ui.components.webview.WebContent
 import me.rerere.rikkahub.ui.components.webview.WebViewState
@@ -170,18 +171,23 @@ fun InnerWorldPage(
         )
     }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    // 页面级转场：池复用先隐藏旧页，新文档 commit 后贺卡轻弹
+    val transition = remember { PageTransitionController() }
 
     LaunchedEffect(webViewState, themeLabel, safeTopCss) {
         bridge.onNav = { page ->
             mainHandler.post {
+                transition.prepareForNav()
                 webViewState.loadUrl(innerWorldUrl(page, themeLabel, safeTopCss))
             }
         }
         bridge.onBack = {
             mainHandler.post {
                 if (webViewState.canGoBack) {
+                    transition.prepareForNav()
                     webViewState.goBack()
                     scheduleFadeRestore(mainHandler, webViewState)
+                    mainHandler.postDelayed({ transition.onCommitVisible() }, 260L)
                 } else navController.popBackStack()
             }
         }
@@ -189,8 +195,10 @@ fun InnerWorldPage(
 
     // WebView 历史能退时系统返回先退 WebView
     BackHandler(enabled = webViewState.canGoBack) {
+        transition.prepareForNav()
         webViewState.goBack()
         scheduleFadeRestore(mainHandler, webViewState)
+        mainHandler.postDelayed({ transition.onCommitVisible() }, 260L)
     }
 
     // 纸色底:WebView 首帧前的任何间隙都露纸色,不露黑;颜色跟随当前 discoverTheme
@@ -198,7 +206,7 @@ fun InnerWorldPage(
         AndroidView(
             factory = { ctx ->
                 val cached = InnerWorldWebViewPool.webView
-                if (cached != null && InnerWorldWebViewPool.assistantId == assistantId) {
+                val wv = if (cached != null && InnerWorldWebViewPool.assistantId == assistantId) {
                     // 复用池内实例:重新绑 clients 到本次组合的 state,接管出池
                     (cached.parent as? ViewGroup)?.removeView(cached)
                     cached.layoutParams = ViewGroup.LayoutParams(
@@ -206,7 +214,7 @@ fun InnerWorldPage(
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                     cached.webChromeClient = MyWebChromeClient(webViewState)
-                    cached.webViewClient = MyWebViewClient(webViewState)
+                    cached.webViewClient = MyWebViewClient(webViewState) { transition.onCommitVisible() }
                     webViewState.webView = cached
                     InnerWorldWebViewPool.webView = null // 已出池,onRelease 时再回池
                     cached.evaluateJavascript(SHOW_BODY_JS, null)
@@ -227,12 +235,16 @@ fun InnerWorldPage(
                             WebView.setWebContentsDebuggingEnabled(true)
                         }
                         webChromeClient = MyWebChromeClient(webViewState)
-                        webViewClient = MyWebViewClient(webViewState)
+                        webViewClient = MyWebViewClient(webViewState) { transition.onCommitVisible() }
                         addJavascriptInterface(bridge, "AndroidInner")
                     }
                 }
+                transition.bind(wv)
+                transition.prepareForLoad((webViewState.content as? WebContent.Url)?.url)
+                wv
             },
             onRelease = { wv ->
+                transition.release()
                 if (InnerWorldWebViewPool.assistantId == assistantId && InnerWorldWebViewPool.webView == null) {
                     // 出路由不销毁,detach 后回池(下次进页直接复用渲染画面)
                     (wv.parent as? ViewGroup)?.removeView(wv)
@@ -243,6 +255,7 @@ fun InnerWorldPage(
                 }
             },
             update = { wv ->
+                transition.bind(wv)
                 webViewState.webView = wv
                 wv.addJavascriptInterface(bridge, "AndroidInner")
                 wv.setBackgroundColor(discoverTheme.scaffoldBg.toArgb())
@@ -256,6 +269,7 @@ fun InnerWorldPage(
                     val needLoad = url.isNotEmpty() && (wv.url.isNullOrBlank() || url != wv.url)
                     if (needLoad || forceReload) {
                         if (needLoad) wv.evaluateJavascript(SHOW_BODY_JS, null)
+                        transition.prepareForNav()
                         wv.loadUrl(url)
                         webViewState.forceReload = false
                     }

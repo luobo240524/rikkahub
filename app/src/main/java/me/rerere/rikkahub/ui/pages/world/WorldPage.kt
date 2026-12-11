@@ -25,6 +25,7 @@ import me.rerere.rikkahub.data.music.MusicPlayerController
 import me.rerere.rikkahub.data.world.WorldRepository
 import me.rerere.rikkahub.ui.components.webview.MyWebChromeClient
 import me.rerere.rikkahub.ui.components.webview.MyWebViewClient
+import me.rerere.rikkahub.ui.components.webview.PageTransitionController
 import me.rerere.rikkahub.ui.components.webview.WEB_VIEW_ASSET_URL
 import me.rerere.rikkahub.ui.components.webview.WebContent
 import me.rerere.rikkahub.ui.components.webview.WebViewState
@@ -140,19 +141,27 @@ fun WorldPage(
         )
     }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    // 页面级转场：池复用先隐藏旧页，新文档 commit 后贺卡轻弹
+    val transition = remember { PageTransitionController() }
     // 通知深链:池化复用停在同页时 URL 不变不会重载,页面就不会重新读 getInitialLetterId——强制重载一次
     val deepLinkReloaded = remember(webViewState) { booleanArrayOf(false) }
     val socialNotify = koinInject<me.rerere.rikkahub.service.SocialNotifyController>()
     val notifyScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(webViewState) {
         bridge.onNav = { page ->
-            mainHandler.post { webViewState.loadUrl("$WEB_VIEW_ASSET_URL/your-world/$page.html") }
+            mainHandler.post {
+                transition.prepareForNav()
+                webViewState.loadUrl("$WEB_VIEW_ASSET_URL/your-world/$page.html")
+            }
         }
         bridge.onBack = {
             mainHandler.post {
                 if (webViewState.canGoBack) {
+                    transition.prepareForNav()
                     webViewState.goBack()
                     scheduleWebViewFadeRestore(mainHandler, webViewState)
+                    // 回退可能不触发 onPageCommitVisible：按历史恢复节奏兜底弹入
+                    mainHandler.postDelayed({ transition.onCommitVisible() }, 260L)
                 } else navController.popBackStack()
             }
         }
@@ -168,8 +177,10 @@ fun WorldPage(
 
     // WebView 历史能退(封面→功能页→空间)时系统返回先退 WebView
     BackHandler(enabled = webViewState.canGoBack) {
+        transition.prepareForNav()
         webViewState.goBack()
         scheduleWebViewFadeRestore(mainHandler, webViewState)
+        mainHandler.postDelayed({ transition.onCommitVisible() }, 260L)
     }
 
     // 纸色底:WebView 首帧前的任何间隙都露纸色,不露黑
@@ -177,7 +188,7 @@ fun WorldPage(
         AndroidView(
             factory = { ctx ->
                 val cached = WorldWebViewPool.webView
-                if (cached != null && WorldWebViewPool.assistantId == assistantId) {
+                val wv = if (cached != null && WorldWebViewPool.assistantId == assistantId) {
                     // 复用池内实例:重新绑 clients 到本次组合的 state,接管出池
                     (cached.parent as? ViewGroup)?.removeView(cached)
                     cached.layoutParams = ViewGroup.LayoutParams(
@@ -185,7 +196,7 @@ fun WorldPage(
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                     cached.webChromeClient = MyWebChromeClient(webViewState)
-                    cached.webViewClient = MyWebViewClient(webViewState)
+                    cached.webViewClient = MyWebViewClient(webViewState) { transition.onCommitVisible() }
                     webViewState.webView = cached
                     WorldWebViewPool.webView = null // 已出池,onRelease 时再回池
                     // 上次离开时 body 可能停在淡入半程/淡出态:复用时立即恢复完整显示
@@ -209,12 +220,21 @@ fun WorldPage(
                             WebView.setWebContentsDebuggingEnabled(true)
                         }
                         webChromeClient = MyWebChromeClient(webViewState)
-                        webViewClient = MyWebViewClient(webViewState)
+                        webViewClient = MyWebViewClient(webViewState) { transition.onCommitVisible() }
                         addJavascriptInterface(bridge, "AndroidWorld")
                     }
                 }
+                transition.bind(wv)
+                if (initialLetterId > 0) {
+                    // 深链信件:池里可能停在同一 URL 仍需重载,先隐藏避免旧画面闪现
+                    transition.prepareForNav()
+                } else {
+                    transition.prepareForLoad((webViewState.content as? WebContent.Url)?.url)
+                }
+                wv
             },
             onRelease = { wv ->
+                transition.release()
                 if (WorldWebViewPool.assistantId == assistantId && WorldWebViewPool.webView == null) {
                     // 出路由不销毁,detach 后回池(下次进页直接复用渲染画面)
                     (wv.parent as? ViewGroup)?.removeView(wv)
@@ -226,6 +246,7 @@ fun WorldPage(
                 }
             },
             update = { wv ->
+                transition.bind(wv)
                 webViewState.webView = wv
                 wv.addJavascriptInterface(bridge, "AndroidWorld")
                 val content = webViewState.content
@@ -240,6 +261,7 @@ fun WorldPage(
                     val needDeepLinkReload = initialLetterId > 0 && !needLoad && !deepLinkReloaded[0]
                     if (needLoad || forceReload || needDeepLinkReload) {
                         if (needDeepLinkReload) deepLinkReloaded[0] = true
+                        transition.prepareForNav()
                         wv.loadUrl(url)
                         webViewState.forceReload = false
                     }
