@@ -2,7 +2,7 @@
 summary: r442App锁与唤醒去重
 created: 2026-12-09
 updated: 2026-12-09
-status: active
+status: absorbed
 ---
 
 # r442 App 锁与唤醒去重
