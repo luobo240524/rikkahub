@@ -453,7 +453,7 @@ class GenerationLoop(
                             // （旧版没有循环/取消语法；用户真正自定义过的提示词不受影响）
                             val custom = assistant.wakePrompt?.takeIf { it.isNotBlank() }
                             val isLegacyDefault = custom?.startsWith(
-                                "[自主唤醒] 你拥有自主醒来能力：在回复的最末尾单独一行输出"
+                                "[自主唤醒] 你拥有自主醒来能力"
                             ) == true
                             if (custom == null || isLegacyDefault) {
                                 me.rerere.rikkahub.service.AUTONOMOUS_WAKE_PROMPT
