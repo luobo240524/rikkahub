@@ -1,7 +1,7 @@
 ---
 summary: 踩坑记录:现象、根因与规避方式
 created: 2026-11-01 22:09
-updated: 2026-12-09
+updated: 2026-12-13
 status: active
 ---
 
@@ -82,3 +82,8 @@ status: active
 - [2026-12-12] **唤醒取消卡片可能假报** — `prettifyWakeTag` 对取消统一渲染「已取消循环唤醒」,且 `markCancelled` 未命中(已 FIRED/措辞不同)也照样显示;空取消必须替换标记为说明并回注备注,不能只改文案。
 - [2026-12-12] **TTS 倍速两处断点** — `VoiceMessageBubble` 自建 ExoPlayer 不读全局倍速;`TtsController.internalReset()` new `PlaybackState()` 把界面倍速打回 1.0(实际播放器参数未变)。语音条要区分 TA TTS(`tts` 标记)与用户录音。
 - [2026-12-12] **git 通道 20 次全败时 API 通道仍可用** — 单次 push 可挂 >180s,用 `timeout 120` + `GIT_HTTP_LOW_SPEED_LIMIT/TIME` 快速失败再重试;`gh api` 首次调用也可能超时,脚本包重试(第 3 次成功);API 推前校验远端 head == 本地 base。
+- [2026-12-12] **助手自配正则会改写回复存库原文** — 「HTML 预览没样式/代码坏了」把整条渲染链查了一遍(代码块逐字截取、WebView 与 SVG 预览同通道、转换器无标签清理)都没问题,真凶是助手上一条非仅视觉的「去括号」正则,把代码里的 `{}` `()` 全删了(`rgba255,255,255,.06`、`toggle'light'`)。回复内容不对先查两处数据:助手「正则」规则、提示词里的禁用符号条款,再怀疑 App。
+- [2026-12-12] **强制分条会拆碎代码块(根因与修法)** — `forceSplitText` 原先只保护裸 SVG:按空行切块不看围栏、按句末标点切句而 `;` `!` 在 CSS/JS 里遍地都是,代码块紧跟说明文字时还整块被当长段落。修法=先把围栏代码块/行内代码换成占位符(围栏口径与 `splitByMarker` 一致:行首 ``` 到下一个行首 ``` 或文末,流式未闭合也保住),分完还原;先写失败测试再修(旧实现 8 条里 3 条红)。
+- [2026-12-12] **`Regex(pattern, 选项…)` 只收单个选项** — 多个选项必须 `Regex(pattern, setOf(RegexOption.MULTILINE, …))`;逐个传报「None of the following candidates is applicable」,一次白等 3 分钟编译。没把握的 API 先 grep 代码库有无先例,没有就用 JDK 单文件程序秒验。
+- [2026-12-12] **ascii 脚本的盘符不是固定的** — 脚本按 R→S→T 取第一个空盘符,别的窗口占着 R 时项目挂到 S,下次回到 R 就报 `Incremental compilation failed: … different roots S:\… and R:\.` 并回退全量重编(不失败,慢 5–7 分钟)。同一轮要连续跑几次测试时,中途别让别的窗口起构建。
+- [2026-12-12] **PS 5.1 跑 publish-remote-build.ps1 会被 curl 的报错中断** — 测速的 `curl … 2>&1` 在 `$ErrorActionPreference="Stop"` 下把 curl 超时当致命错误,脚本在测速处退出(exit=1);构建、推送、Release 都正常,只是没出测速与 SHA。本机没有 pwsh 7;事后用 bash curl 手动补测速 + `gh api …/releases/tags/custom-build` 取 digest。

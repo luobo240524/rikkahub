@@ -1,7 +1,7 @@
 ---
 summary: 环境约束、关键路径与可复用命令
 created: 2026-11-01 22:09
-updated: 2026-12-09
+updated: 2026-12-13
 status: active
 ---
 
@@ -17,6 +17,7 @@ status: active
 - [2026-12-06] 直跑 `./gradlew` 或复用旧守护进程可能撞 `Cannot create directory 'S:\daemon\9.6.0'`(ascii 脚本退出后留下的守护进程家目录在已删除的临时盘符);症状=构建零进展、daemon 日志每分钟同一句。处置=taskkill java + 确认 subst 无映射 → 用 ascii 脚本(已默认 `--no-daemon`)重跑;构建输出落文件并每 1–2 分钟盯日志,禁止 `| tail`(缓冲到结束)
 - [2026-11-01] Context7 MCP 配在 ~/.zcode/cli/config.json 的 mcp.servers;HugeIcons 是 jitpack 依赖,新图标名只能用代码库已用集合验证
 - [2026-12-06] ZCode `::visualize` 的 HTML 必须放宿主输出根 `D:\zcode项目存储文件\.zcode\v2\visualizations`(env `ZCODE_GEN_UI_OUTPUT_ROOT`);放仓库 `.zcode` 会报「Gen UI file is outside the host output directory」;图片用 data URI 内嵌(本地路径与 Markdown 图片在客户端不显示)。
+- [2026-12-12] 本机无 pwsh 7(只有 Windows PowerShell 5.1):`tools/publish-remote-build.ps1` 的推送重试、构建等待、Release 读取可用,但测速遇 curl 报错会中断(见 lessons);手动补测速:`curl -L --max-time 20 --range 0-4194303 -o /dev/null -w "%{http_code} %{size_download} %{speed_download}" <url>`;digest 用 `gh api repos/luobo240524/rikkahub/releases/tags/custom-build --jq '.assets[]|select(.name=="…")|.digest'`
 - [2026-12-06] Edge headless `--window-size` 小于约 500 会被钳宽(412,860 → 实际约 484×768);手机预览用 `--window-size=800,1000` + 注入 `.phone{width:412px;height:860px}` 再 sharp 裁 824×1720。
 
 ## 发布与交付
@@ -35,6 +36,7 @@ status: active
 - [2026-12-10] 交付台账 r454:66,372,968 B sha256 `bd858fc17eac06fe472497fb39e044391de43dc7dafcbe5afb5750311805d4f8`(commit `1a8656d9`,run 48565143971 success;交付时 github.com/release 下载全通道 000 或 0 速,未测到有效速度;APK `app-arm64-v8a-dist-r454.apk`)
 - [2026-12-12] 交付台账 r460:66,406,580 B sha256 `82e3f648c26fdac80622073ef4839a56c426f7aee7f60de70a3562579bb6eb9e`(commit `4f4e2ae5`,run 48819435841 success;交付时 github.com 与主流镜像短时全 000,随后直连恢复 206 约 40KB/s、ghproxy.cn 约 6.5KB/s、api.github.com 资产通道约 34.6KB/s;APK `app-arm64-v8a-dist-r460.apk`)
 - [2026-12-12] 交付台账 r461:66,406,932 B sha256 `f478f774c78873709258a1d9b836555bb6a16b92afe70a36de868c03a1c2983a`(远端 API commit `1d502880`,run 48954690935 success;直连 206 约 90KB/s、ghproxy.net 约 11.7KB/s、ghproxy.cn 约 6.7KB/s、ghfast 000;APK `app-arm64-v8a-dist-r461.apk`)
+- [2026-12-12] 交付台账 r462:66,407,408 B sha256 `1c7ac987a70a57aa0c05909d826807838f6d7d90dd0a32af46888e61c74c3359`(commit `d411a666`,run 48993626075 success;交付时直连 206 约 27–33KB/s、ghproxy.net 约 9.7KB/s、gh-proxy.com 206 但 30s 零字节、ghfast 000、ghproxy.cn 约 0.5KB/s、gitclone 500;APK `app-arm64-v8a-dist-r462.apk`)
 - [2026-12-06] 交付台账(近期,历史见快照):r418 64,679,015 B sha256 `77083896351c9eabc9ae6a7fe6bcd088d08d7de32b2652624fa92f97912741ed`(远端 API commit ead3f96f,run#418 success;本机直连/镜像测速 000 或很慢);r417 66,095,099 B sha256 `e501a5e7dc62bc84573ff1b63624d7ded91b712a764c9679acf440963ef20cf7`(commit 2d5f77f7,run#417 success;交付时 direct/ghfast 000,gh-proxy 约 116–260KB/s);r416 66,092,079 B sha256 `91969a571863f64084834c52c53f32c55aec9c2b564fc8ca2ad68165af79e943`(commit 2f2d18d5,run#416 success;交付时 github.com 断续阻断,恢复后直连采样约 155KB/s);r415 65,940,563 B sha256 `aa7321ec8ccfec65d18bce8297b7de39e20a35b402f1d61b25e1ebc52b56f613`(commit f71c1b3b,直连 2.0MB/s;仅关液态玻璃色散);r414 65,940,831 B sha256 `f9509bdca5313f6b936d7fc2a7812669075e7a0cdce392dac03cbe24a33036a2`(commit 0a6a154d,run#414 success,direct 456KB/s;交付中途 github.com 整域阻断约 20 分钟,api/objects 正常,git push 靠重试第 4 次通过);r413 66,139,531 B sha256 `5cb9e64d…`(direct 74KB/s);r412 64,659,791 B sha256 `8487d14d…`;r409 64,657,783 B sha256 `487e1f2f…`
 
 ## 数据库与结构
@@ -58,6 +60,7 @@ status: active
 - [2026-12-11] **r460 批次 4**:`pet.html` 首屏只等现有宠物图集(按 stage 选 base/adult、去重),App 模式不建 7 张壁纸缩略图,`renderAll` 缺图补载重绘,`loadImage` 失败重试 1 次;`MemoryRecall` 标题兜底目录扩到 `/topics` 及子文件夹(回归 9+17 例通过);`WorldConstants.GardenDifficulty/GardenProfile`(休闲=开花时间/渴速×0.6、虫草概率×0.4、品质衰减×0.6),`world_state.garden_difficulty` + `Migration_45_46`,`GardenEngine.settle(profile=)`、桥 `setGardenDifficulty`、TA 快照显示难度,garden.html 难度选择器(确认弹层+种子天数按难度折算);共读 `ChapterDigest/ReadNote` 落 token 用量、`StudyProgress` 落 `study_progress.json`、`import(pdfPagesPerChapter)`、学习面板(已读/继续读/调用与费用预估)与阅读设置(PDF 5/10/20、全局输入/输出单价)。commit `4f4e2ae5`,run 48819435841。
 - [2026-12-12] **r461 唤醒快照与空取消诚实化**:`WakeProtocol.buildWakeTasksPrompt` 生成当前 PENDING/RETRYING 快照(note/类型/时间,最多 10 条),`ChatService` 尾部状态块注入(cacheFriendly 两路径),仅自主唤醒开/非长文/非通话轮;`prettifyWakeTag` 取消文案改「已取消唤醒」;Cancel 未命中时 `hideNoOpCancelTag` 替换标记为说明 + `postCancelMissNote` 回注系统备注;`AUTONOMOUS_WAKE_PROMPT` 规则 3 补「回消息不算取消」;`WakeTasksPromptTest` 6 例。commit `6b34ba6b`。
 - [2026-12-12] **r461 TTS 播放倍速**:DeepSeek TTS 无 speed 参数;`VoiceMessageBubble` 对 `tts=true` 的 TA 语音条应用 `settings.defaultTTSPlaybackSpeed`(用户录音原速),播放中实时同步;`TtsController.internalReset()/stop()` 用 `idleState()` 保留倍速;`AudioPlayer.play()` 每分片重设 `playbackParameters`,`setSpeed` 加 `TtsAudioPlayer` 日志。commit `6088cacc`。
+- [2026-12-12] **r462 强制分条保护代码**:`BubbleSplitter.FORCE_SPLIT_PROTECTED`(围栏代码块 | 行内代码 | 裸 SVG,顺序敏感)先把三者换成 `\u0000BLK{n}\u0000` 占位符再按空行/句子分条,分完还原;围栏口径与 `splitByMarker` 一致(行首 ``` 到下一个行首 ``` 或文末,流式未闭合也保住);代码块前后补空行单独成条,行内代码占位符补足原长度;`splitByMarker`/`stripSplitMarkersOutsideSvg` 未动;调用点 `ChatMessage.kt` 的 `splitDisplaySegments`(渲染层,数据只存一条)。`BubbleSplitterCodeTest` 5 例。commit `d411a666`。
 - [2026-11-08] 发现体系:WakeCapsule.kt 顶栏地球下拉(发现/朋友圈/心里话/打卡)+抽屉 ChatDrawer Earth 行;DiscoverTheme.kt 七套主题+装饰 drawBehind;心里话 SecretsLayout 三样式;时间轴 ui/pages/timeline/,通话 ui/pages/call/(VoiceCallPage/VM)
 - [2026-12-06] **助手模式**:`Assistant.assistantMode`(AssistantMode.SMALL_PHONE/LONG_FORM,默认 SMALL_PHONE)+ `isLongFormMode`;长文模式在 LocalTools/ChatService/GenerationLoop/VitalsReportTransformer/SocialNotifyController/WorldLetterDeliveryWorker/DreamGenerator/MorningDreamWorker/ReadTogetherStudyService 与 ChatPage/ChatDrawer/ChatInput/ChatMessage/TTSAutoPlay 整组门控;设置页「社交与通话」只留模式+已收纳,对话行为里自主唤醒整组隐藏;字段值全部保留,切回恢复。
 - [2026-11-10] 语音:SilenceGuard.kt(归一化 RMS<0.012 持续 3.5s)+SendVoiceTool(send_voice)+VoiceMessageBubble;VoiceCallSessionManager(Koin 单例,后台保活)+VoiceCallForegroundService(microphone)+通话专用模型/工具清理(voiceCallMode 运行时)
