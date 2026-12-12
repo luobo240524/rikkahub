@@ -79,3 +79,6 @@ status: active
 - [2026-12-10] **撤销授权与普通设置变化要区分** — 用 `lastGrants` 差集识别「立即重锁」,否则任意设置写入都会把正在用的用户锁回去。
 - [2026-12-11] **WebView 池复用开屏跳屏的根因** — 池里保留上次页面,进页先把旧画面显示出来再 `loadUrl` 硬切;转场必须在 factory 里按目标 URL 判断并立即 alpha=0,等 `onPageCommitVisible` 再揭示(或 1.2s 兜底),否则路由层 fade 再漂亮也盖不住内容硬切。
 - [2026-12-11] **倍率命名必须写清是「时间」还是「速度」** — 预览口径「生长 ×0.6 = 更快」,首版把 0.6 乘到生长增量上,结果开花反而慢了近一倍;改为 `growHoursRate` 乘在「开花所需时间」上(0.6 = 用时 60%)。凡是给玩家看的倍率,先确认它乘的是时间、速度还是概率,再写公式。
+- [2026-12-12] **唤醒取消卡片可能假报** — `prettifyWakeTag` 对取消统一渲染「已取消循环唤醒」,且 `markCancelled` 未命中(已 FIRED/措辞不同)也照样显示;空取消必须替换标记为说明并回注备注,不能只改文案。
+- [2026-12-12] **TTS 倍速两处断点** — `VoiceMessageBubble` 自建 ExoPlayer 不读全局倍速;`TtsController.internalReset()` new `PlaybackState()` 把界面倍速打回 1.0(实际播放器参数未变)。语音条要区分 TA TTS(`tts` 标记)与用户录音。
+- [2026-12-12] **git 通道 20 次全败时 API 通道仍可用** — 单次 push 可挂 >180s,用 `timeout 120` + `GIT_HTTP_LOW_SPEED_LIMIT/TIME` 快速失败再重试;`gh api` 首次调用也可能超时,脚本包重试(第 3 次成功);API 推前校验远端 head == 本地 base。
