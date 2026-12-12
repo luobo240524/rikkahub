@@ -629,6 +629,8 @@ private fun MessagePartsBlock(
                             url = voiceUrl,
                             metadata = buildJsonObject {
                                 put("voice", true)
+                                // 与用户录音区分:TA 的 TTS 语音条才跟随全局播放倍速
+                                put("tts", true)
                                 if (duration > 0) put("duration", duration)
                             },
                         ),

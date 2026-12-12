@@ -1194,6 +1194,12 @@ class ChatService(
                     readStatusPrompt,
                     // r394b: 一起听注入含当前歌词行(播放中每秒都变),听歌期间同样打穿缓存
                     musicStatusPrompt,
+                    // 当前待触发唤醒快照——历史标记只是模型自己的记忆:台账手动取消/任务已触发/
+                    // 取消未命中等都不在聊天里留痕,只凭标记会重复安排或对已结束任务再取消。
+                    // 快照是登记表事实;通话轮(assistantOverride)与长文模式不注入,省上下文。
+                    if (assistantOverride == null && assistant.autonomousWake && !assistant.isLongFormMode) {
+                        buildWakeTasksPrompt(wakeRegistry.list(conversationId = conversationId.toString()))
+                    } else null,
                     // r424: 时间感知——「现在几点」放块的最后一行,紧挨结尾的用户消息(注意力最强);
                     // 本块本就每轮变化,不额外破坏前缀缓存;此行也让唤醒/后台轮拿到时钟
                     nowTimeLine().takeIf { it.isNotBlank() },
@@ -1255,6 +1261,10 @@ class ChatService(
                     if (cacheFriendly) null else dreamPrompt,
                     // 情感层:cacheFriendly 关闭时走 system 尾部,开启时在 tailInjectMessage 里
                     if (cacheFriendly) null else behaviorPrompt,
+                    // 待触发唤醒快照:两条注入路径保持一致(开启时在 tailInjectMessage 里)
+                    if (!cacheFriendly && assistantOverride == null && assistant.autonomousWake && !assistant.isLongFormMode) {
+                        buildWakeTasksPrompt(wakeRegistry.list(conversationId = conversationId.toString()))
+                    } else null,
                     // r399: driveNowPrompt 已移除(驱力只驱动行为,不影响聊天风格)
                     worldNoticePrompt,
                 ).joinToString("\n\n").ifBlank { null },
@@ -1816,8 +1826,11 @@ class ChatService(
                     if (schedule.note.isBlank()) {
                         // 取消该会话全部任务
                         workManager.cancelAllWorkByTag(wakeConvTag(conversationId))
-                        wakeRegistry.markAllCancelled(conversationId.toString())
-                        Logging.log(TAG, "handleWakeSchedule: all wakes cancelled by model")
+                        val cancelledKeys = wakeRegistry.markAllCancelled(conversationId.toString())
+                        Logging.log(TAG, "handleWakeSchedule: all wakes cancelled by model, keys=$cancelledKeys")
+                        if (cancelledKeys.isEmpty()) {
+                            hideNoOpCancelTag(conversationId, match.value, "（当前没有待触发的唤醒）")
+                        }
                     } else {
                         // 按事项取消：noteTag 哈希匹配 + registry 返回的 taskKey 逐个精确取消。
                         // 此前只按 noteTag 取消——模型输出的 note 与注册时有一字之差，
@@ -1828,6 +1841,16 @@ class ChatService(
                             workManager.cancelUniqueWork("autonomous_wake_${conversationId}_$key")
                         }
                         Logging.log(TAG, "handleWakeSchedule: wake cancelled by note=${schedule.note}, keys=$cancelledKeys")
+                        if (cancelledKeys.isEmpty()) {
+                            // 空取消：任务已触发/已被取消/note 措辞不一致——不能继续显示「已取消」。
+                            // 标记替换成说明文字并回注系统备注，模型下轮能看到这次取消没有生效。
+                            hideNoOpCancelTag(
+                                conversationId,
+                                match.value,
+                                "（没有找到待触发的唤醒：${schedule.note.take(40)}，可能已触发、已取消或措辞不一致）",
+                            )
+                            postCancelMissNote(conversationId, schedule.note)
+                        }
                     }
                     anyCancelled = true
                 }
@@ -1898,6 +1921,58 @@ class ChatService(
         )
         saveConversation(conversationId, updated)
         Logging.log(TAG, "postWakeRejectionNote: $reason")
+    }
+
+    /**
+     * 空取消诚实化：登记表没有命中任何待触发任务时，把原始 <wake cancel .../> 标记
+     * 从最近这串助手消息里替换成说明文字——界面不再显示「已取消」，下一轮上下文里
+     * 模型也能直接看到取消没命中，而不是继续以为自己撤销成功。
+     * 任务已触发(FIRED)/已被用户从台账取消/note 措辞不一致都会走到这里。
+     */
+    private suspend fun hideNoOpCancelTag(conversationId: Uuid, tag: String, replacement: String) {
+        val conversation = getConversationFlow(conversationId).value
+        val nodes = conversation.messageNodes.toMutableList()
+        for (index in nodes.indices.reversed()) {
+            val node = nodes[index]
+            val message = node.messages.getOrNull(node.selectIndex) ?: break
+            if (message.role != MessageRole.ASSISTANT) break
+            val partIndex = message.parts.indexOfFirst { part ->
+                part is UIMessagePart.Text && part.text.contains(tag)
+            }
+            if (partIndex < 0) continue
+            val part = message.parts[partIndex] as UIMessagePart.Text
+            val newParts = message.parts.toMutableList()
+            newParts[partIndex] = part.copy(text = part.text.replaceFirst(tag, replacement))
+            val newMessages = node.messages.toMutableList()
+            newMessages[node.selectIndex] = message.copy(parts = newParts)
+            nodes[index] = node.copy(messages = newMessages)
+            saveConversation(conversationId, conversation.copy(messageNodes = nodes))
+            Logging.log(TAG, "hideNoOpCancelTag: replaced no-op cancel marker")
+            return
+        }
+        Logging.log(TAG, "hideNoOpCancelTag: marker not found: $tag")
+    }
+
+    /** 反馈回路：取消标记没命中任何待触发唤醒时回注隐藏备注，让模型核对真实列表再决定 */
+    private suspend fun postCancelMissNote(conversationId: Uuid, note: String) {
+        val conversation = getConversationFlow(conversationId).value
+        val settings = settingsStore.settingsFlow.first()
+        val assistant = settings.getAssistantById(conversation.assistantId)
+            ?: settings.getCurrentAssistant()
+        val alias = resolveUserAlias(assistant)
+        val lastText = conversation.currentMessages.lastOrNull()?.toText() ?: ""
+        if (lastText.startsWith("系统备注：取消标记没有命中")) return
+        val message = UIMessage.system(
+            "系统备注：取消标记没有命中任何待触发唤醒（note=${note.take(60)}）——" +
+                "该事项可能已经触发过、已经被${alias}取消，或者 note 与登记时不一致。" +
+                "界面已改成「没有找到待触发的唤醒」，请不要告诉${alias}已经取消成功；" +
+                "需要核对时调用 query_wake_records 查看当前真实的待触发列表。"
+        ).copy(isSynthetic = true)
+        val updated = conversation.copy(
+            messageNodes = conversation.messageNodes + message.toMessageNode()
+        )
+        saveConversation(conversationId, updated)
+        Logging.log(TAG, "postCancelMissNote: no pending wake matched note=${note.take(60)}")
     }
 
     private fun cycleSpecString(cycle: WakeSchedule.Cycle): String =

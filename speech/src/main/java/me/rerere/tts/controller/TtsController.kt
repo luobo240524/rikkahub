@@ -159,8 +159,15 @@ class TtsController(
         _currentChunk.update { 0 }
         _totalChunks.update { 0 }
         _error.update { null }
-        _playbackState.update { PlaybackState(status = PlaybackStatus.Idle) }
+        _playbackState.value = idleState()
     }
+
+    /** 复位状态时保留已设置的播放倍速:ExoPlayer 的 playbackParameters 不随 stop/clear 重置,
+     *  旧实现直接 new PlaybackState() 会把界面倍速打回 x1.0,和实际播放速度对不上。 */
+    private fun idleState(): PlaybackState = PlaybackState(
+        status = PlaybackStatus.Idle,
+        speed = audio.playbackState.value.speed,
+    )
 
     /** 暂停播放（保留进度） */
     fun pause() {
@@ -207,7 +214,7 @@ class TtsController(
         _isSpeaking.update { false }
         _currentChunk.update { 0 }
         _totalChunks.update { 0 }
-        _playbackState.update { PlaybackState(status = PlaybackStatus.Idle) }
+        _playbackState.value = idleState()
     }
 
     /** 释放资源 */

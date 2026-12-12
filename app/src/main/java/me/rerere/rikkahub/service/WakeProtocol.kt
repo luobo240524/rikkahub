@@ -2,7 +2,10 @@ package me.rerere.rikkahub.service
 
 import java.time.DayOfWeek
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 
 /**
@@ -46,7 +49,7 @@ const val AUTONOMOUS_WAKE_PROMPT = """
 三条规则，其余情况一律不输出标记：
 1. 只有${USER_ALIAS_TOKEN}明确交代了定时/提醒类任务才安排；普通聊天不安排，也不要以整理记忆、例行问候这类自定理由安排。
 2. note 必填，写清这次唤醒要做什么（${USER_ALIAS_TOKEN}会在界面上看到）；要改时间就用同一个 note 重新输出一条，系统会自动替换旧任务。
-3. 只有${USER_ALIAS_TOKEN}明确要求取消才输出取消标记；拿不准当前挂着哪些任务，先调用 query_wake_records 查询再决定。
+3. 只有${USER_ALIAS_TOKEN}明确要求取消才输出取消标记——对方只是回了消息、或你只是想换时间，都不算取消（换时间直接用同一个 note 重新输出即可替换旧任务，不要先取消）；拿不准当前挂着哪些任务，先调用 query_wake_records 查询再决定。
 
 注意：after= 只填时长（30m、2h），某天的具体时间点用 every="day HH:MM"；
 收到「唤醒标记未被接受」的系统备注 = 这次没有设置成功，如实告知${USER_ALIAS_TOKEN}，绝不能谎报；
@@ -287,7 +290,7 @@ fun prettifyWakeTag(text: String): String {
                     append("循环唤醒")
                 }
                 is WakeSchedule.Cancel -> {
-                    append("已取消循环唤醒")
+                    append("已取消唤醒")
                     if (schedule.note.isNotEmpty()) append("（${schedule.note}）")
                 }
             }
@@ -302,4 +305,44 @@ fun prettifyWakeTag(text: String): String {
 /** 流式未闭合残片替换为占位，完成后会显示完整确认条 */
 fun prettifyWakeTagPartial(text: String): String {
     return WAKE_TAG_PARTIAL.replace(text, "> ⏰ ")
+}
+
+/**
+ * 当前待触发唤醒快照：系统登记表的事实，而不是模型从历史 <wake> 标记里回忆出来的状态。
+ * 历史标记只反映「模型当初写过什么」——用户从台账手动取消、任务已触发(FIRED)、
+ * 取消因 note 措辞不一致而落空，这些都不会在聊天里留痕，模型只凭标记会出现
+ * 同一件事换措辞重复安排、对已结束的任务再取消。由 ChatService 注入尾部状态块
+ * （与 r424 nowTimeLine 同一位置，只在自主唤醒开启且有待触发任务时出现）。
+ */
+fun buildWakeTasksPrompt(records: List<WakeRecord>, maxItems: Int = 10): String? {
+    val active = records
+        .filter { it.status == "PENDING" || it.status == "RETRYING" }
+        .sortedBy { it.fireAt }
+    if (active.isEmpty()) return null
+    val shown = active.take(maxItems)
+    val formatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+    val lines = shown.mapIndexed { index, record ->
+        val type = when (record.type) {
+            "daily" -> "每天循环"
+            "weekly" -> "每周循环"
+            "monthly" -> "每月循环"
+            else -> "一次性"
+        }
+        val fireAt = runCatching {
+            LocalDateTime.ofInstant(Instant.ofEpochMilli(record.fireAt), ZoneId.systemDefault())
+        }.getOrNull()?.format(formatter) ?: "-"
+        val retrying = if (record.status == "RETRYING") "（重试中）" else ""
+        buildString {
+            append("${index + 1}) $type$retrying · $fireAt · ")
+            append(record.note.take(60).ifBlank { "（未填写事项）" })
+        }
+    }
+    return buildString {
+        append("【当前待触发唤醒】系统记录的真实状态（以此为准，不要凭记忆）：\n")
+        append(lines.joinToString("\n"))
+        if (active.size > shown.size) {
+            append("\n……共 ${active.size} 项，其余略")
+        }
+        append("\n要改时间或措辞：用完全相同的 note 重新输出唤醒标记即可自动替换旧任务，不需要先取消；对方回消息不等于要取消提醒。")
+    }
 }

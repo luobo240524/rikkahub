@@ -36,16 +36,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Pause
 import me.rerere.hugeicons.stroke.Play
+import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalToaster
 import java.io.File
 
@@ -104,6 +107,12 @@ fun VoiceMessageBubble(
     var showTranscript by rememberSaveable { mutableStateOf(false) }
     val toaster = LocalToaster.current
     val context = LocalContext.current
+    val settings = LocalSettings.current
+    // 只有 TA 的 TTS 语音条(send_voice,渲染时带 tts 标记)跟随全局默认播放速度;
+    // 用户自己录的语音条保持原速
+    val isTtsVoice = part.metadata?.get("tts")
+        ?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
+    val ttsSpeed = if (isTtsVoice) settings.defaultTTSPlaybackSpeed else 1.0f
 
     // 播放失败统一收尾:释放播放器复位状态 + 可见提示(此前 MediaPlayer 失败无监听=静默死气泡)
     fun playFailed(detail: String? = null) {
@@ -130,6 +139,13 @@ fun VoiceMessageBubble(
         if (durationSec == 0) durationSec = meta
     }
 
+    // 全局播放速度变化时同步到正在播放的 TTS 语音条(用户录音不受影响)
+    LaunchedEffect(ttsSpeed, player) {
+        if (isTtsVoice) {
+            runCatching { player?.playbackParameters = PlaybackParameters(ttsSpeed) }
+        }
+    }
+
     val bars = remember(durationSec) {
         List(22) { i -> ((i * 37 + durationSec * 13) % 15) + 6 } // 6..20dp
     }
@@ -146,6 +162,9 @@ fun VoiceMessageBubble(
                     Uri.fromFile(File(part.url))
                 }
                 val exo = ExoPlayer.Builder(context).build()
+                if (ttsSpeed != 1.0f) {
+                    exo.playbackParameters = PlaybackParameters(ttsSpeed)
+                }
                 exo.setMediaItem(MediaItem.fromUri(uri))
                 exo.addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {

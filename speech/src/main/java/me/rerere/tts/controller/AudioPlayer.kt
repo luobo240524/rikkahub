@@ -2,6 +2,7 @@ package me.rerere.tts.controller
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -31,6 +32,8 @@ import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+private const val TAG = "TtsAudioPlayer"
+
 class AudioPlayer(context: Context) {
     private val player = ExoPlayer.Builder(context).build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -47,6 +50,7 @@ class AudioPlayer(context: Context) {
     fun release() = player.release()
     fun seekBy(ms: Long) = player.seekTo(player.currentPosition + ms)
     fun setSpeed(speed: Float) {
+        Log.i(TAG, "setSpeed=$speed playerState=${player.playbackState}")
         player.playbackParameters = PlaybackParameters(speed)
         _playbackState.update { it.copy(speed = speed) }
     }
@@ -62,6 +66,12 @@ class AudioPlayer(context: Context) {
             .createMediaSource(MediaItem.fromUri(Uri.EMPTY))
 
         player.setMediaSource(mediaSource)
+        // 每个分片重新确认倍速:部分厂商/系统重置 media source 后参数可能回到 1.0,
+        // 这里以当前状态为准补一次,保证跨分片播放倍速稳定
+        val currentSpeed = _playbackState.value.speed
+        if (currentSpeed != 1.0f) {
+            player.playbackParameters = PlaybackParameters(currentSpeed)
+        }
         player.prepare()
         player.play()
 
