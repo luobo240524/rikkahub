@@ -32,20 +32,38 @@ private val SPLIT_TAG_ANYWHERE = Regex("""<\s*/?\s*split\s*/?\s*>""")
 // 裸 SVG 块:分条时必须整体保留,不能被 <split/> 或段落/句子边界拆碎
 private val SVG_BLOCK = Regex("""<svg\b[\s\S]*?</svg\s*>|<svg\b[^>]*/>""", RegexOption.IGNORE_CASE)
 
+// 强制分条时整体保留的片段(交替顺序敏感:围栏代码块必须排在行内代码之前)。
+// 不保护的话,代码块里的空行会被当成段落边界、CSS/JS 的 ; ! 会被当成句末,整块代码被拆散。
+// 围栏口径与 splitByMarker 一致:行首 ``` 起到下一个行首 ```;尚未闭合(流式中)时保住到文末
+private val FORCE_SPLIT_PROTECTED = Regex(
+    """^[ \t]*```[^\n]*(?:\n|\z).*?(?:^[ \t]*```[^\n]*|\z)|`[^`\n]+`|""" + SVG_BLOCK.pattern,
+    setOf(RegexOption.MULTILINE, RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+)
+
 private const val FORCE_SPLIT_MAX_CHARS = 60
 
 /**
  * 强制分条：客户端按段落/句子边界硬拆文本（不依赖模型配合）。
- * - 代码块、表格、短段（≤60字）整体保留为一条
+ * - 代码块（含流式未闭合）单独成一条，行内代码、裸 SVG 不被拆开
+ * - 表格、短段（≤60字）整体保留为一条
  * - 长文本按句子边界切分，累积到约 60 字成一条
  */
 fun forceSplitText(text: String): List<String> {
-    // 先把裸 SVG 块换成占位符,避免按空行/句子把它拆碎;分完再原样还原
-    val svgs = mutableListOf<String>()
-    val protectedText = SVG_BLOCK.replace(text) { match ->
-        val token = "\u0000SVG${svgs.size}\u0000"
-        svgs.add(match.value)
-        token
+    // 先把代码块/行内代码/裸 SVG 换成占位符,避免按空行/句子把它拆碎;分完再原样还原
+    val blocks = mutableListOf<String>()
+    val tokens = mutableListOf<String>()
+    val protectedText = FORCE_SPLIT_PROTECTED.replace(text) { match ->
+        val raw = match.value
+        val head = "\u0000BLK${blocks.size}\u0000"
+        blocks.add(raw)
+        val isFence = raw.trimStart().startsWith("```")
+        // 行内代码的占位符补足到原长度,60 字预算才按真实字数算
+        val token = if (!isFence && raw.startsWith("`")) {
+            head + "\u0000".repeat((raw.length - head.length).coerceAtLeast(0))
+        } else head
+        tokens.add(token)
+        // 代码块单独成条:前后补空行,不与没空行相隔的前后文粘在一起
+        if (isFence) "\n\n$token\n\n" else token
     }
     val result = mutableListOf<String>()
     val buf = StringBuilder()
@@ -72,9 +90,9 @@ fun forceSplitText(text: String): List<String> {
     flush()
     if (result.isEmpty()) return listOf(text)
     return result.map { segment ->
-        if (svgs.isEmpty()) segment
-        else svgs.foldIndexed(segment) { index, acc, svg ->
-            acc.replace("\u0000SVG$index\u0000", svg)
+        if (blocks.isEmpty()) segment
+        else blocks.foldIndexed(segment) { index, acc, block ->
+            acc.replace(tokens[index], block)
         }
     }
 }
