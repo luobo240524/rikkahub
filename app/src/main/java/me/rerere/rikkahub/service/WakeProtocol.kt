@@ -319,10 +319,19 @@ fun prettifyWakeTagPartial(text: String): String {
  * 同一件事换措辞重复安排、对已结束的任务再取消。由 ChatService 注入尾部状态块
  * （与 r424 nowTimeLine 同一位置；r465 起只在唤醒触发轮注入，普通聊天不注入——
  * 把唤醒在上下文里的存在感压到最低，平时核对走 query_wake_records、动作结果走回执）。
+ * r466：只列 fireAt 未到点的任务——唤醒触发轮里刚触发的那条还是 PENDING（markFired 在
+ * 生成后才执行），列出来会被模型当过期待办取消掉，掐断循环续期。
  */
-fun buildWakeTasksPrompt(records: List<WakeRecord>, maxItems: Int = 10): String? {
+fun buildWakeTasksPrompt(
+    records: List<WakeRecord>,
+    maxItems: Int = 10,
+    nowMs: Long = System.currentTimeMillis(),
+): String? {
     val active = records
         .filter { it.status == "PENDING" || it.status == "RETRYING" }
+        // r466:只列还没到点的。唤醒触发轮里刚触发的那条此刻仍是 PENDING 且 fireAt 已过，
+        // 列出来模型会把它当「过期待办」顺手取消——一取消续期逻辑直接不续,循环断链
+        .filter { it.fireAt > nowMs }
         .sortedBy { it.fireAt }
     if (active.isEmpty()) return null
     val shown = active.take(maxItems)
@@ -351,5 +360,6 @@ fun buildWakeTasksPrompt(records: List<WakeRecord>, maxItems: Int = 10): String?
         }
         append("\n要改时间：按完全相同的 note 重新输出标记即可自动替换旧任务，不需要先取消；"
             + "要改事项内容（note 文字会变）：先取消旧任务、再用新 note 安排；对方回消息不等于要取消提醒。")
+        append("\n刚触发过的事项不在本列表里；循环任务触发后由系统自动续期，不要取消它。")
     }
 }
