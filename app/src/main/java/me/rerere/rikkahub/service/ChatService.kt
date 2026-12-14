@@ -1197,7 +1197,10 @@ class ChatService(
                     // 当前待触发唤醒快照——历史标记只是模型自己的记忆:台账手动取消/任务已触发/
                     // 取消未命中等都不在聊天里留痕,只凭标记会重复安排或对已结束任务再取消。
                     // 快照是登记表事实;通话轮(assistantOverride)与长文模式不注入,省上下文。
-                    if (assistantOverride == null && assistant.autonomousWake && !assistant.isLongFormMode) {
+                    // r465:只在唤醒触发轮注入——普通聊天轮每轮都看得见任务清单,人设模型会
+                    // 沉迷"管理"唤醒(纠结/道歉/反复调整),存在感越高戏越多;平时核对走
+                    // query_wake_records,动作结果走 r463 回执,上下文里不再常驻任务列表。
+                    if (hiddenInput != null && assistantOverride == null && assistant.autonomousWake && !assistant.isLongFormMode) {
                         buildWakeTasksPrompt(wakeRegistry.list(conversationId = conversationId.toString()))
                     } else null,
                     // r424: 时间感知——「现在几点」放块的最后一行,紧挨结尾的用户消息(注意力最强);
@@ -1261,8 +1264,8 @@ class ChatService(
                     if (cacheFriendly) null else dreamPrompt,
                     // 情感层:cacheFriendly 关闭时走 system 尾部,开启时在 tailInjectMessage 里
                     if (cacheFriendly) null else behaviorPrompt,
-                    // 待触发唤醒快照:两条注入路径保持一致(开启时在 tailInjectMessage 里)
-                    if (!cacheFriendly && assistantOverride == null && assistant.autonomousWake && !assistant.isLongFormMode) {
+                    // 待触发唤醒快照:两条注入路径保持一致(r465 起都只在唤醒触发轮注入)
+                    if (!cacheFriendly && hiddenInput != null && assistantOverride == null && assistant.autonomousWake && !assistant.isLongFormMode) {
                         buildWakeTasksPrompt(wakeRegistry.list(conversationId = conversationId.toString()))
                     } else null,
                     // r399: driveNowPrompt 已移除(驱力只驱动行为,不影响聊天风格)

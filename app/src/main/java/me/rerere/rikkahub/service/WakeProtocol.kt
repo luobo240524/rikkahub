@@ -317,7 +317,8 @@ fun prettifyWakeTagPartial(text: String): String {
  * 历史标记只反映「模型当初写过什么」——用户从台账手动取消、任务已触发(FIRED)、
  * 取消因 note 措辞不一致而落空，这些都不会在聊天里留痕，模型只凭标记会出现
  * 同一件事换措辞重复安排、对已结束的任务再取消。由 ChatService 注入尾部状态块
- * （与 r424 nowTimeLine 同一位置，只在自主唤醒开启且有待触发任务时出现）。
+ * （与 r424 nowTimeLine 同一位置；r465 起只在唤醒触发轮注入，普通聊天不注入——
+ * 把唤醒在上下文里的存在感压到最低，平时核对走 query_wake_records、动作结果走回执）。
  */
 fun buildWakeTasksPrompt(records: List<WakeRecord>, maxItems: Int = 10): String? {
     val active = records
