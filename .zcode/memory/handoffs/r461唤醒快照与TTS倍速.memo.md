@@ -2,7 +2,7 @@
 summary: r461唤醒快照与TTS倍速
 created: 2026-12-12 18:28
 updated: 2026-12-12 18:28
-status: active
+status: absorbed
 ---
 
 # r461 唤醒快照与 TTS 倍速

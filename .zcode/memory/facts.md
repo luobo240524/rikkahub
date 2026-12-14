@@ -18,6 +18,7 @@ status: active
 - [2026-11-01] Context7 MCP 配在 ~/.zcode/cli/config.json 的 mcp.servers;HugeIcons 是 jitpack 依赖,新图标名只能用代码库已用集合验证
 - [2026-12-06] ZCode `::visualize` 的 HTML 必须放宿主输出根 `D:\zcode项目存储文件\.zcode\v2\visualizations`(env `ZCODE_GEN_UI_OUTPUT_ROOT`);放仓库 `.zcode` 会报「Gen UI file is outside the host output directory」;图片用 data URI 内嵌(本地路径与 Markdown 图片在客户端不显示)。
 - [2026-12-12] 本机无 pwsh 7(只有 Windows PowerShell 5.1):`tools/publish-remote-build.ps1` 的推送重试、构建等待、Release 读取可用,但测速遇 curl 报错会中断(见 lessons);手动补测速:`curl -L --max-time 20 --range 0-4194303 -o /dev/null -w "%{http_code} %{size_download} %{speed_download}" <url>`;digest 用 `gh api repos/luobo240524/rikkahub/releases/tags/custom-build --jq '.assets[]|select(.name=="…")|.digest'`
+- [2026-12-14] **本地对齐 eacb68e2**：另一窗口推送 r463–r467 后本地 `6f5d2129..eacb68e2` 快进（FF，tracked 工作区干净）；远端未改记忆库。
 - [2026-12-06] Edge headless `--window-size` 小于约 500 会被钳宽(412,860 → 实际约 484×768);手机预览用 `--window-size=800,1000` + 注入 `.phone{width:412px;height:860px}` 再 sharp 裁 824×1720。
 
 ## 发布与交付
@@ -61,6 +62,7 @@ status: active
 - [2026-12-12] **r461 唤醒快照与空取消诚实化**:`WakeProtocol.buildWakeTasksPrompt` 生成当前 PENDING/RETRYING 快照(note/类型/时间,最多 10 条),`ChatService` 尾部状态块注入(cacheFriendly 两路径),仅自主唤醒开/非长文/非通话轮;`prettifyWakeTag` 取消文案改「已取消唤醒」;Cancel 未命中时 `hideNoOpCancelTag` 替换标记为说明 + `postCancelMissNote` 回注系统备注;`AUTONOMOUS_WAKE_PROMPT` 规则 3 补「回消息不算取消」;`WakeTasksPromptTest` 6 例。commit `6b34ba6b`。
 - [2026-12-12] **r461 TTS 播放倍速**:DeepSeek TTS 无 speed 参数;`VoiceMessageBubble` 对 `tts=true` 的 TA 语音条应用 `settings.defaultTTSPlaybackSpeed`(用户录音原速),播放中实时同步;`TtsController.internalReset()/stop()` 用 `idleState()` 保留倍速;`AudioPlayer.play()` 每分片重设 `playbackParameters`,`setSpeed` 加 `TtsAudioPlayer` 日志。commit `6088cacc`。
 - [2026-12-12] **r462 强制分条保护代码**:`BubbleSplitter.FORCE_SPLIT_PROTECTED`(围栏代码块 | 行内代码 | 裸 SVG,顺序敏感)先把三者换成 `\u0000BLK{n}\u0000` 占位符再按空行/句子分条,分完还原;围栏口径与 `splitByMarker` 一致(行首 ``` 到下一个行首 ``` 或文末,流式未闭合也保住);代码块前后补空行单独成条,行内代码占位符补足原长度;`splitByMarker`/`stripSplitMarkersOutsideSvg` 未动;调用点 `ChatMessage.kt` 的 `splitDisplaySegments`(渲染层,数据只存一条)。`BubbleSplitterCodeTest` 5 例。commit `d411a666`。
+- [2026-12-14] **远端 r463–r467（另一窗口）**:r463 唤醒设置/取消被接受后回注 isSynthetic 隐藏回执(同名只留最新)+send_sticker 幻觉文本显示层剥除+快照 footer 措辞;r464 空取消未命中直接剥标记、界面不再显示内部说明;r465 唤醒快照只在唤醒触发轮注入(hiddenInput!=null),普通轮不再常驻;r466 快照只列 fireAt 未到点任务(排除刚触发项,修循环断链);r467 isSynthetic 落库持久化+生成流只剔「在途」合成消息(保留已落库合成备注节点,修用户/助手消息互窜与 2/2 假分支)。文件:`ai/ui/Message.kt`、`service/{ChatService,BubbleSplitter,WakeProtocol}.kt`;CI 结果本窗口未核实。
 - [2026-11-08] 发现体系:WakeCapsule.kt 顶栏地球下拉(发现/朋友圈/心里话/打卡)+抽屉 ChatDrawer Earth 行;DiscoverTheme.kt 七套主题+装饰 drawBehind;心里话 SecretsLayout 三样式;时间轴 ui/pages/timeline/,通话 ui/pages/call/(VoiceCallPage/VM)
 - [2026-12-06] **助手模式**:`Assistant.assistantMode`(AssistantMode.SMALL_PHONE/LONG_FORM,默认 SMALL_PHONE)+ `isLongFormMode`;长文模式在 LocalTools/ChatService/GenerationLoop/VitalsReportTransformer/SocialNotifyController/WorldLetterDeliveryWorker/DreamGenerator/MorningDreamWorker/ReadTogetherStudyService 与 ChatPage/ChatDrawer/ChatInput/ChatMessage/TTSAutoPlay 整组门控;设置页「社交与通话」只留模式+已收纳,对话行为里自主唤醒整组隐藏;字段值全部保留,切回恢复。
 - [2026-11-10] 语音:SilenceGuard.kt(归一化 RMS<0.012 持续 3.5s)+SendVoiceTool(send_voice)+VoiceMessageBubble;VoiceCallSessionManager(Koin 单例,后台保活)+VoiceCallForegroundService(microphone)+通话专用模型/工具清理(voiceCallMode 运行时)
@@ -99,3 +101,8 @@ status: active
 - [2026-12-02] 本机 `R:`/`S:` 残留指向旧项目的 subst 映射需 `subst R: /d` 清理;单测需 danger-full-access 写 `.gradle` 并挂 ASCII 盘。
 - [2026-12-06] 生图实际返回 1448×1086(请求 1536×1024),切格仍按 W/4、H/2 可用。
 - [2026-11-29] 共读:`chapterSourceHash` 跳过未变章、单章正文截断 16k、300 章≈301 次调用须先成本确认、旧书章节只能从已存页文本重建、记忆写入依赖 `enableMemory`。
+
+## 备份与文件管理(2026-12-14)
+
+- [2026-12-13] **`upload/` 不只聊天附件**:助手头像(`UIAvatar.saveAvatarImage`)、聊天背景(`BackgroundPicker`)、TA 生成图片、用户发的图片/视频/录音/文件都存这里;文件管理页的单删与清理都不看引用,全删会丢头像(「我的世界」封面回退名字首字)。贴纸库在 `files/stickers/`,删除路径对它单独保护。
+- [2026-12-13] **备份范围**:自动备份(每天一次)只备设置+数据库、明确不备文件(`AutoBackupController`);手动备份勾「文件」才含 `upload/`、`skills/`、`fonts/`、`read_together/`、`wake_ledger/`;恢复任何选项都会用备份的 `settings.json` 覆盖当前设置,勾「聊天记录」才回滚数据库;自动备份跑完按 `autoBackupKeepCount` 删云端最旧备份。

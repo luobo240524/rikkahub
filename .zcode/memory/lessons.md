@@ -87,3 +87,5 @@ status: active
 - [2026-12-12] **`Regex(pattern, 选项…)` 只收单个选项** — 多个选项必须 `Regex(pattern, setOf(RegexOption.MULTILINE, …))`;逐个传报「None of the following candidates is applicable」,一次白等 3 分钟编译。没把握的 API 先 grep 代码库有无先例,没有就用 JDK 单文件程序秒验。
 - [2026-12-12] **ascii 脚本的盘符不是固定的** — 脚本按 R→S→T 取第一个空盘符,别的窗口占着 R 时项目挂到 S,下次回到 R 就报 `Incremental compilation failed: … different roots S:\… and R:\.` 并回退全量重编(不失败,慢 5–7 分钟)。同一轮要连续跑几次测试时,中途别让别的窗口起构建。
 - [2026-12-12] **PS 5.1 跑 publish-remote-build.ps1 会被 curl 的报错中断** — 测速的 `curl … 2>&1` 在 `$ErrorActionPreference="Stop"` 下把 curl 超时当致命错误,脚本在测速处退出(exit=1);构建、推送、Release 都正常,只是没出测速与 SHA。本机没有 pwsh 7;事后用 bash curl 手动补测速 + `gh api …/releases/tags/custom-build` 取 digest。
+- [2026-12-13] **文件管理页删除会连带删头像和背景** — `upload/` 里除了聊天附件还有助手头像(`UIAvatar.saveAvatarImage`)、聊天背景、TA 生成图片;用户全删后「我的世界」封面回退成名字首字。只提醒「别用清理」不够,必须说明头像也在里面。自动备份不含文件,只有手动备份勾「文件」能找回,且恢复一定覆盖设置;应用内部文件没有回收站。
+- [2026-12-13] **后台子任务并发上限约 3 路** — 主会话也算一路;一次派 6 个只读 Agent,3 个当场报「进行中的请求过多」,后续补启又挤掉在跑的一路;Agent 句柄无法用 TaskStop 终止(`No task found`)。分批派发、完成一路补一路。
