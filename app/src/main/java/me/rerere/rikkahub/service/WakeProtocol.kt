@@ -140,6 +140,10 @@ val WAKE_TAG = Regex("""<wake\b[^>]*>""")
 /** 流式输出中可能残存的未闭合标记（仅用于显示层清理） */
 val WAKE_TAG_PARTIAL = Regex("""<wake[^>]*$""")
 
+/** r463: send_sticker 只能通过工具调用发送（真发送产出 Image part/StickerBlock）；
+ *  出现在回复文本里的一律是模型幻觉标记，显示层剥掉防裸代码（<send_sticker id="s36"/> 泄漏事故）。 */
+val STICKER_TEXT_TAG = Regex("""<send_sticker\b[^>]*/?>""")
+
 /** 解析出的唤醒计划 */
 sealed interface WakeSchedule {
     val note: String
@@ -268,7 +272,8 @@ fun nextCycleDelayMillis(cycle: WakeSchedule.Cycle): Long {
 
 /** 把原始唤醒标记转换为用户可见的确认条（Markdown 引用块） */
 fun prettifyWakeTag(text: String): String {
-    return WAKE_TAG.replace(text) { match ->
+    val cleaned = STICKER_TEXT_TAG.replace(text, "")
+    return WAKE_TAG.replace(cleaned) { match ->
         val schedule = parseWakeSchedule(match.value) ?: return@replace match.value
         val note = schedule.note
         buildString {
@@ -343,6 +348,7 @@ fun buildWakeTasksPrompt(records: List<WakeRecord>, maxItems: Int = 10): String?
         if (active.size > shown.size) {
             append("\n……共 ${active.size} 项，其余略")
         }
-        append("\n要改时间或措辞：用完全相同的 note 重新输出唤醒标记即可自动替换旧任务，不需要先取消；对方回消息不等于要取消提醒。")
+        append("\n要改时间：按完全相同的 note 重新输出标记即可自动替换旧任务，不需要先取消；"
+            + "要改事项内容（note 文字会变）：先取消旧任务、再用新 note 安排；对方回消息不等于要取消提醒。")
     }
 }

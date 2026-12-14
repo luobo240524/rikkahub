@@ -1641,6 +1641,8 @@ class ChatService(
 
         var anyScheduled = false
         var anyCancelled = false
+        // r463:本轮被系统接受的唤醒操作清单——生成结束后回注隐藏回执，模型下轮看到真实状态
+        val wakeReceipt = mutableListOf<String>()
         for (match in matches) {
             val schedule = parseWakeSchedule(match.value)
             if (schedule == null) {
@@ -1772,6 +1774,11 @@ class ChatService(
                         )
                     )
                     Logging.log(TAG, "handleWakeSchedule: one-shot in ${schedule.minutes} minutes (note=${schedule.note})")
+                    val fireAtText = java.time.LocalDateTime.ofInstant(
+                        java.time.Instant.ofEpochMilli(System.currentTimeMillis() + schedule.minutes * 60_000L),
+                        java.time.ZoneId.systemDefault(),
+                    ).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                    wakeReceipt.add("已设置唤醒（事项：${schedule.note.take(60)}，${schedule.minutes} 分钟后，约 $fireAtText 触发）")
                     anyScheduled = true
                 }
                 is WakeSchedule.Cycle -> {
@@ -1820,6 +1827,11 @@ class ChatService(
                         )
                     )
                     Logging.log(TAG, "handleWakeSchedule: cycle ${schedule.type} ${schedule.hour}:${schedule.minute} day=${schedule.day} scheduled (note=${schedule.note})")
+                    val cycleFireText = java.time.LocalDateTime.ofInstant(
+                        java.time.Instant.ofEpochMilli(System.currentTimeMillis() + delay),
+                        java.time.ZoneId.systemDefault(),
+                    ).format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+                    wakeReceipt.add("已设置循环唤醒（事项：${schedule.note.take(60)}，下次 $cycleFireText）")
                     anyScheduled = true
                 }
                 is WakeSchedule.Cancel -> {
@@ -1830,6 +1842,8 @@ class ChatService(
                         Logging.log(TAG, "handleWakeSchedule: all wakes cancelled by model, keys=$cancelledKeys")
                         if (cancelledKeys.isEmpty()) {
                             hideNoOpCancelTag(conversationId, match.value, "（当前没有待触发的唤醒）")
+                        } else {
+                            wakeReceipt.add("已取消全部唤醒（共 ${cancelledKeys.size} 项）")
                         }
                     } else {
                         // 按事项取消：noteTag 哈希匹配 + registry 返回的 taskKey 逐个精确取消。
@@ -1850,6 +1864,8 @@ class ChatService(
                                 "（没有找到待触发的唤醒：${schedule.note.take(40)}，可能已触发、已取消或措辞不一致）",
                             )
                             postCancelMissNote(conversationId, schedule.note)
+                        } else {
+                            wakeReceipt.add("已取消唤醒（事项：${schedule.note.take(60)}）")
                         }
                     }
                     anyCancelled = true
@@ -1869,6 +1885,11 @@ class ChatService(
                 saveConversation(conversationId, convNow.copy(messageNodes = cleanedNodes))
                 Logging.log(TAG, "handleWakeSchedule: cleared ${convNow.messageNodes.size - cleanedNodes.size} stale rejection note(s)")
             }
+        }
+        // r463 反馈回路：本轮有标记被接受 → 回注隐藏回执，模型下轮看到真实状态，
+        // 不再凭记忆反复设置/取消（设置-取消连环刷屏的解药）
+        if (wakeReceipt.isNotEmpty()) {
+            postWakeReceiptNote(conversationId, wakeReceipt.toList())
         }
         // 反馈回路：有标记但全部未被接受（解析失败/被拒）→ 回写隐藏备注
         if (matches.isNotEmpty() && !anyScheduled && !anyCancelled) {
@@ -1973,6 +1994,27 @@ class ChatService(
         )
         saveConversation(conversationId, updated)
         Logging.log(TAG, "postCancelMissNote: no pending wake matched note=${note.take(60)}")
+    }
+
+    /** r463 反馈回路：本轮唤醒标记的处理结果回执（隐藏系统备注，界面不显示）。
+     *  与拒绝备注对称：失败时告诉模型没生效，成功时也必须告诉模型已生效——
+     *  否则模型只凭历史标记记忆状态，会反复设置/取消同一事项。同名回执只留最新一条。 */
+    private suspend fun postWakeReceiptNote(conversationId: Uuid, actions: List<String>) {
+        if (actions.isEmpty()) return
+        val conversation = getConversationFlow(conversationId).value
+        val note = UIMessage.system(
+            "系统备注：本轮唤醒标记已被系统处理，以下为已生效的真实状态——\n" +
+                actions.mapIndexed { i, a -> "${i + 1}. $a" }.joinToString("\n") +
+                "\n不要对本轮已处理的事项重复安排或再次取消；完整待触发列表见【当前待触发唤醒】快照，要调整时按其中规则操作。"
+        ).copy(isSynthetic = true)
+        val cleaned = conversation.messageNodes.filterNot { node ->
+            node.messages.size == 1 &&
+                node.messages[0].isSynthetic &&
+                node.messages[0].toText().startsWith("系统备注：本轮唤醒标记已被系统处理")
+        }
+        val updated = conversation.copy(messageNodes = cleaned + note.toMessageNode())
+        saveConversation(conversationId, updated)
+        Logging.log(TAG, "postWakeReceiptNote: ${actions.size} action(s)")
     }
 
     private fun cycleSpecString(cycle: WakeSchedule.Cycle): String =

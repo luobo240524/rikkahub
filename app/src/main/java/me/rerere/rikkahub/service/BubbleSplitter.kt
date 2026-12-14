@@ -202,6 +202,7 @@ private fun stripSplitMarkersOutsideSvg(text: String): String {
 fun stripChatControlMarkers(text: String): String =
     text.replace(SPLIT_TAG_ANYWHERE, "")
         .replace(WAKE_TAG, "")
+        .replace(STICKER_TEXT_TAG, "")
         .lines()
         .map { it.trim() }
         .filter { it.isNotBlank() }
