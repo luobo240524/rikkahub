@@ -1841,7 +1841,7 @@ class ChatService(
                         val cancelledKeys = wakeRegistry.markAllCancelled(conversationId.toString())
                         Logging.log(TAG, "handleWakeSchedule: all wakes cancelled by model, keys=$cancelledKeys")
                         if (cancelledKeys.isEmpty()) {
-                            hideNoOpCancelTag(conversationId, match.value, "（当前没有待触发的唤醒）")
+                            hideNoOpCancelTag(conversationId, match.value)
                         } else {
                             wakeReceipt.add("已取消全部唤醒（共 ${cancelledKeys.size} 项）")
                         }
@@ -1858,11 +1858,7 @@ class ChatService(
                         if (cancelledKeys.isEmpty()) {
                             // 空取消：任务已触发/已被取消/note 措辞不一致——不能继续显示「已取消」。
                             // 标记替换成说明文字并回注系统备注，模型下轮能看到这次取消没有生效。
-                            hideNoOpCancelTag(
-                                conversationId,
-                                match.value,
-                                "（没有找到待触发的唤醒：${schedule.note.take(40)}，可能已触发、已取消或措辞不一致）",
-                            )
+                            hideNoOpCancelTag(conversationId, match.value)
                             postCancelMissNote(conversationId, schedule.note)
                         } else {
                             wakeReceipt.add("已取消唤醒（事项：${schedule.note.take(60)}）")
@@ -1945,12 +1941,13 @@ class ChatService(
     }
 
     /**
-     * 空取消诚实化：登记表没有命中任何待触发任务时，把原始 <wake cancel .../> 标记
-     * 从最近这串助手消息里替换成说明文字——界面不再显示「已取消」，下一轮上下文里
-     * 模型也能直接看到取消没命中，而不是继续以为自己撤销成功。
-     * 任务已触发(FIRED)/已被用户从台账取消/note 措辞不一致都会走到这里。
+     * 空取消静默化（r464）：登记表没有命中任何待触发任务时，把原始 <wake cancel .../> 标记
+     * 从最近这串助手消息里直接剥掉——界面上什么都不显示，也不留「没有找到待触发的唤醒」
+     * 这类内部说明（那是系统管道话，不该给用户看）；模型侧由 postCancelMissNote 隐藏备注
+     * 告知取消未命中，上下文照样能纠正。任务已触发(FIRED)/已被用户从台账取消/note 措辞
+     * 不一致都会走到这里。
      */
-    private suspend fun hideNoOpCancelTag(conversationId: Uuid, tag: String, replacement: String) {
+    private suspend fun hideNoOpCancelTag(conversationId: Uuid, tag: String) {
         val conversation = getConversationFlow(conversationId).value
         val nodes = conversation.messageNodes.toMutableList()
         for (index in nodes.indices.reversed()) {
@@ -1962,13 +1959,20 @@ class ChatService(
             }
             if (partIndex < 0) continue
             val part = message.parts[partIndex] as UIMessagePart.Text
+            val stripped = part.copy(text = part.text.replaceFirst(tag, ""))
             val newParts = message.parts.toMutableList()
-            newParts[partIndex] = part.copy(text = part.text.replaceFirst(tag, replacement))
-            val newMessages = node.messages.toMutableList()
-            newMessages[node.selectIndex] = message.copy(parts = newParts)
-            nodes[index] = node.copy(messages = newMessages)
+            newParts[partIndex] = stripped
+            // 剥掉标记后文本可能只剩空白：清掉空白文本部件；整条消息没内容了就连节点一起删
+            val cleanedParts = newParts.filterNot { it is UIMessagePart.Text && it.text.isBlank() }
+            if (cleanedParts.isEmpty()) {
+                nodes.removeAt(index)
+            } else {
+                val newMessages = node.messages.toMutableList()
+                newMessages[node.selectIndex] = message.copy(parts = cleanedParts)
+                nodes[index] = node.copy(messages = newMessages)
+            }
             saveConversation(conversationId, conversation.copy(messageNodes = nodes))
-            Logging.log(TAG, "hideNoOpCancelTag: replaced no-op cancel marker")
+            Logging.log(TAG, "hideNoOpCancelTag: stripped no-op cancel marker")
             return
         }
         Logging.log(TAG, "hideNoOpCancelTag: marker not found: $tag")
