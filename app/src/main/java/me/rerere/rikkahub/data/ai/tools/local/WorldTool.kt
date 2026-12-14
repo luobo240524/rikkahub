@@ -35,7 +35,8 @@ private val WORLD_PROMPT =
     "world_read/world_write 是你们共同的小世界(碎碎念/留灯/花园/宠物/邮局信件):粮仓每聊一轮 +1,喂食消耗;" +
         "宠物要喂要陪,蛋攒孵化信号(普通满 7、稀有金蛋满 9)破壳;" +
         "花按时间慢慢长(有水分才长,约 2~6 天开花),渴了要浇水,长虫长草要除虫除草;" +
-        "开花两天内可以剪下来(harvest,切花进花瓶),花瓶里的花可以扎成束送给对方(give_flowers);" +
+        "开花两天内可以剪下来(harvest,切花进花瓶),花瓶里的花可以按花种和支数自选扎成束送给对方(give_flowers,混搭用 bouquet;" +
+        "world_read 的【花瓶】会列出每种花现有几支);" +
         "谢掉的花用 tidy 归土得堆肥,堆肥能施肥催长(fertilize)。" +
         "邮局信件用 read_letter 看(list 列表/read 读全文,到点前不能拆)。" +
         "world_read 的 action=snapshot 看总览;thoughts 读碎碎念正文(可按 author/limit);lights 读留灯正文;" +
@@ -72,6 +73,29 @@ private fun growDaysText(hours: Int): String {
     return if (days == kotlin.math.floor(days)) days.toInt().toString() else days.toString()
 }
 
+/** 花瓶存量文案:「薰衣草」×2(lav)、「雏菊」×1(dai) —— 带 key 方便直接喂给 give_flowers */
+private fun vaseStockText(flowers: List<me.rerere.rikkahub.data.db.entity.WorldFlowerEntity>): String {
+    val counts = LinkedHashMap<String, Int>()
+    flowers.forEach { counts[it.species] = (counts[it.species] ?: 0) + 1 }
+    return counts.entries.joinToString("、") { (species, n) ->
+        val name = WorldConstants.flowerName(species).ifEmpty { species }
+        if (n > 1) "「$name」×$n($species)" else "「$name」($species)"
+    }
+}
+
+/** give_flowers 的 bouquet 串 → 花种→支数;容忍 "lav:2,dai:1" / "2 lavender、daisy" 等写法 */
+private fun parseBouquetPicks(raw: String): LinkedHashMap<String, Int> {
+    val picks = linkedMapOf<String, Int>()
+    raw.split(',', '，', ';', '；', '、', '/').forEach { token ->
+        val rawSpecies = Regex("[A-Za-z_]+").find(token)?.value?.lowercase() ?: return@forEach
+        val species = WorldConstants.FLOWERS.entries
+            .firstOrNull { it.key == rawSpecies || it.value.en == rawSpecies }?.key ?: rawSpecies
+        val count = Regex("\\d+").find(token)?.value?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        picks[species] = (picks[species] ?: 0) + count
+    }
+    return picks
+}
+
 private suspend fun pickPet(
     repository: WorldRepository,
     assistantId: String,
@@ -105,7 +129,7 @@ internal fun buildWorldReadTool(
 ): Tool = Tool(
     name = "world_read",
     description = "Read your shared little world. action=snapshot shows the overview (granary, pets, plants, " +
-        "light count, whisper count, letters); action=thoughts returns the actual whisper/碎碎念 texts " +
+        "vase contents by species with stem counts, light count, whisper count, letters); action=thoughts returns the actual whisper/碎碎念 texts " +
         "(optional author/limit/include_drawn); action=lights returns the actual night-light texts; " +
         "action=mailbox_draw randomly draws one undrawn whisper from the mailbox (it is marked drawn).",
     parameters = {
@@ -205,7 +229,7 @@ internal fun buildWorldReadTool(
                             val letters = repository.getLettersSnapshot(assistantId)
                             val compost = repository.currentCompost(assistantId)
                             val flowers = repository.getFlowersSnapshot(assistantId)
-                            val vaseSize = flowers.count { it.giftedTo == null }
+                            val vaseFlowers = flowers.filter { it.giftedTo == null }
                             val albumKinds = WorldConstants.FLOWERS.keys.count { sp -> flowers.any { it.species == sp } }
                             buildString {
                                 appendLine("【粮仓】$granary 份(每聊一轮+1,喂食消耗)")
@@ -251,8 +275,13 @@ internal fun buildWorldReadTool(
                                         }
                                 )
                                 appendLine(
-                                    "【花瓶】$vaseSize 支没送出" + (if (vaseSize > 0) "(可以 give_flowers 扎成束送给对方)" else "(剪花后才会有)") +
-                                        ";【押花册】已收集 $albumKinds 种 / 共 ${WorldConstants.FLOWERS.size} 种"
+                                    if (vaseFlowers.isEmpty()) {
+                                        "【花瓶】空(剪花后才会有);【押花册】已收集 $albumKinds 种 / 共 ${WorldConstants.FLOWERS.size} 种"
+                                    } else {
+                                        "【花瓶】${vaseStockText(vaseFlowers)},共 ${vaseFlowers.size} 支没送出" +
+                                            "(可以 give_flowers 按花种和支数扎成束送给对方);" +
+                                            "【押花册】已收集 $albumKinds 种 / 共 ${WorldConstants.FLOWERS.size} 种"
+                                    }
                                 )
                                 val latestToTa = flowers.filter { it.giftedTo == "assistant" }.maxOfOrNull { it.giftedAt ?: 0L }
                                 if (latestToTa != null) {
@@ -443,8 +472,8 @@ internal fun buildWorldWriteTool(
         "light_lamp (light a night light with a message), write_letter (put a letter into the post office, " +
         "optionally scheduled to arrive later), water / sweep / fertilize / harvest / tidy (garden care: water the " +
         "thirstiest pot, clear pests and weeds, fertilize the slowest growing pot, cut a blooming plant into the vase, " +
-        "tidy a wilted pot), sow (plant a flower in an empty pot), give_flowers (make a bouquet from the vase for " +
-        "the user), feed / play / groom / hatch_signal (care for the first pet or by pet_name), " +
+        "tidy a wilted pot), sow (plant a flower in an empty pot), give_flowers (pick species and stem counts " +
+        "from the vase — see world_read 【花瓶】 — for the user, optionally with a card note), feed / play / groom / hatch_signal (care for the first pet or by pet_name), " +
         "hatch (hatch the egg when signals are full), rename_pet (change a pet name).",
     parameters = {
         InputSchema.Obj(
@@ -474,13 +503,20 @@ internal fun buildWorldWriteTool(
                 put("species", buildJsonObject {
                     put("type", "string")
                     put("enum", jsonListOf(WorldConstants.FLOWERS.keys))
-                    put("description", "Flower key for sow, or to pick that species for give_flowers: " +
+                    put("description", "Flower key for sow, or for give_flowers to pick one species (pair with count; " +
+                        "use bouquet for a mixed bunch). Keys: " +
                         WorldConstants.FLOWERS.entries.joinToString("/") { "${it.key}=${it.value.name}(${growDaysText(it.value.growHours)}days)" })
                 })
                 put("count", buildJsonObject {
                     put("type", "integer")
-                    put("description", "For give_flowers: how many stems from the vase (default 1; "
-                        + "no upper limit - limited only by what the vase currently holds)")
+                    put("description", "For give_flowers with species: how many stems of that species from the vase " +
+                        "(default 1; no upper limit - limited only by what the vase currently holds)")
+                })
+                put("bouquet", buildJsonObject {
+                    put("type", "string")
+                    put("description", "For give_flowers: a mixed bunch picked from the vase, e.g. \"lav:2,dai:1\" " +
+                        "(species key:stems, comma separated; available keys and counts are in world_read 【花瓶】). " +
+                        "Overrides species/count.")
                 })
                 put("note", buildJsonObject {
                     put("type", "string")
@@ -578,13 +614,51 @@ internal fun buildWorldWriteTool(
                         gardenMessage(repository.tidy(assistantId, target, "assistant"))
                     }
                     "give_flowers" -> {
-                        val count = ((argsObj["count"] as? JsonPrimitive)?.intOrNull ?: 1).coerceIn(1, WorldConstants.VASE_GIFT_MAX)
                         val note = (argsObj["note"] as? JsonPrimitive)?.contentOrNull?.trim()
                             ?.take(WorldConstants.GIFT_NOTE_MAX)?.takeIf { it.isNotEmpty() }
-                        val sent = repository.giveFromVase(assistantId, count, species.ifEmpty { null }, note)
-                        if (sent.isEmpty()) "花瓶里还没有花,先剪一支吧" else
-                            "从花瓶里扎了一束${repository.bouquetText(sent)},送了出去" +
-                                (note?.let { ",花卡上写着「$it」" } ?: "")
+                        val count = ((argsObj["count"] as? JsonPrimitive)?.intOrNull ?: 1)
+                            .coerceIn(1, WorldConstants.VASE_GIFT_MAX)
+                        val rawBouquet = (argsObj["bouquet"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                        val picks: LinkedHashMap<String, Int> = if (rawBouquet.isNotEmpty()) {
+                            parseBouquetPicks(rawBouquet)
+                        } else if (species.isNotEmpty()) {
+                            linkedMapOf(species to count)
+                        } else {
+                            linkedMapOf()
+                        }
+                        if (rawBouquet.isNotEmpty() && picks.isEmpty()) {
+                            return@runCatching "bouquet 格式要像 \"lav:2,dai:1\"(花种:支数,逗号分隔)"
+                        }
+                        val vase = repository.getVase(assistantId)
+                        if (vase.isEmpty()) return@runCatching "花瓶里还没有花,先剪一剪吧"
+                        val available = vase.groupingBy { it.species }.eachCount()
+                        val stock = "现在花瓶里有:" + vaseStockText(vase)
+                        val unknown = picks.keys.filter { it !in WorldConstants.FLOWERS }
+                        if (unknown.isNotEmpty()) {
+                            return@runCatching "没有这些花种:${unknown.joinToString()}。$stock"
+                        }
+                        val missing = picks.keys.filter { (available[it] ?: 0) <= 0 }
+                        val effective = if (picks.isEmpty()) {
+                            // 没指定花种:取花瓶里最新的 count 支(旧行为)
+                            vase.take(count).groupingBy { it.species }.eachCount()
+                        } else {
+                            picks.filterKeys { (available[it] ?: 0) > 0 }
+                        }
+                        if (effective.isEmpty()) {
+                            return@runCatching "花瓶里没有" +
+                                missing.joinToString("、") { "「${WorldConstants.flowerName(it)}」" } + "。$stock"
+                        }
+                        val sent = repository.giveFromVase(assistantId, effective, note)
+                        if (sent.isEmpty()) return@runCatching "没送出去,花瓶里可能刚被清空了"
+                        buildString {
+                            append("从花瓶里扎了一束${repository.bouquetText(sent)},送了出去")
+                            if (missing.isNotEmpty()) {
+                                append("(花瓶里没有" +
+                                    missing.joinToString("、") { "「${WorldConstants.flowerName(it)}」" } +
+                                    ",没放进去)")
+                            }
+                            note?.let { append(",花卡上写着「$it」") }
+                        }
                     }
                     "feed", "play", "groom", "hatch_signal" -> {
                         val pet = pickPet(repository, assistantId, petName, petId)

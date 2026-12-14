@@ -426,11 +426,13 @@ class WorldRepository(
     suspend fun giftToTa(assistantId: String, ids: List<Long>, note: String? = null): List<WorldFlowerEntity> =
         gift(assistantId, ids, "assistant", "user", note)
 
-    /** TA 从花瓶里挑花送给用户(可指定花种);花瓶空/没有该花种返回空列表 */
-    suspend fun giveFromVase(assistantId: String, count: Int, species: String?, note: String? = null): List<WorldFlowerEntity> {
-        val picked = flowerDao.getInVase(assistantId)
-            .filter { species.isNullOrBlank() || it.species == species }
-            .take(count.coerceIn(1, WorldConstants.VASE_GIFT_MAX))
+    /** TA 从花瓶里挑花送给用户:picks=花种→支数,按花瓶现存取(不够就取完);花瓶空返回空列表 */
+    suspend fun giveFromVase(assistantId: String, picks: Map<String, Int>, note: String? = null): List<WorldFlowerEntity> {
+        if (picks.isEmpty()) return emptyList()
+        val bySpecies = flowerDao.getInVase(assistantId).groupBy { it.species }
+        val picked = picks.flatMap { (species, count) ->
+            bySpecies[species].orEmpty().take(count.coerceIn(1, WorldConstants.VASE_GIFT_MAX))
+        }
         return gift(assistantId, picked.map { it.id }, "user", "assistant", note)
     }
 
