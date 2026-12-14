@@ -1325,12 +1325,19 @@ class ChatService(
                         // 「消息分条」改为显示层拆分：数据只存一条（<split/> 标记保留在文本中，
                         // 渲染端 ChatMessage 按标记拆成多条气泡），删除/重回天然作用于整条。
                         // 过滤隐藏的合成消息(自主唤醒触发)；唤醒标记保留在文本中，渲染层显示为确认条
+                        // r467:只剔「在途」合成(触发指令/尾部状态块,不落库)；已落库的合成备注
+                        // (回执/拒绝/取消未命中)是 messageNodes 里的真实节点，必须保留——
+                        // 全剔会让 updateCurrentMessages 按下标映射整体错位,用户/助手消息互窜变体
                         if (backgroundActivity) {
                             // 活动轮:只暂存本轮新消息用于检查工具,不碰会话(避免与用户同时操作互相覆盖)
                             activityRoundMessages = cleanMessages.filter { it.id !in preGenMessageIds }
                         } else {
+                            val savedMessageIds = getConversationFlow(conversationId).value.messageNodes
+                                .flatMap { it.messages }
+                                .map { it.id }
+                                .toSet()
                             val displayMessages = cleanMessages.asSequence()
-                                .filter { !it.isSynthetic }
+                                .filter { !it.isSynthetic || it.id in savedMessageIds }
                                 .toList()
                             val updatedConversation = getConversationFlow(conversationId).value
                                 .updateCurrentMessages(displayMessages)

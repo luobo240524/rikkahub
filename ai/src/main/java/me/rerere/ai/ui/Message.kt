@@ -27,8 +27,8 @@ data class UIMessage(
     val modelId: Uuid? = null,
     val usage: TokenUsage? = null,
     val translation: String? = null,
-    // 请求期间生成的内部消息；该标记仅在内存中使用
-    @Transient
+    // 请求期间生成的内部消息。r467 起落库持久化：隐藏备注（唤醒回执/拒绝/取消未命中/通话记录）
+    // 必须在重启后依然隐藏——@Transient 会让标记重载后丢失，界面上全部现形（12-14 用户反馈）
     val isSynthetic: Boolean = false,
 ) {
     fun summaryAsText(maxLength: Int = Int.MAX_VALUE): String {
