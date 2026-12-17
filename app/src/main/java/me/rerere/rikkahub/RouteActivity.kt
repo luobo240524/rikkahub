@@ -61,6 +61,8 @@ import com.dokar.sonner.Toaster
 import com.dokar.sonner.rememberToasterState
 import kotlinx.serialization.Serializable
 import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.datastore.getCurrentAssistant
+import me.rerere.rikkahub.ui.pages.groupchat.ModelGroupChatPage
 import me.rerere.rikkahub.data.db.DatabaseMigrationTracker
 import me.rerere.rikkahub.data.db.MigrationState
 import me.rerere.rikkahub.data.event.AppEvent
@@ -677,6 +679,14 @@ class RouteActivity : ComponentActivity() {
                             entry<Screen.VoiceCall> { key ->
                                 VoiceCallPage(assistantId = key.assistantId, incoming = key.incoming)
                             }
+
+                            entry<Screen.ModelGroupChat> { key ->
+                                val settings = LocalSettings.current
+                                ModelGroupChatPage(
+                                    assistantId = key.assistantId?.takeIf { it.isNotBlank() }
+                                        ?: settings.getCurrentAssistant().id.toString()
+                                )
+                            }
                         }
                     )
                     if (BuildConfig.DEBUG) {
@@ -951,4 +961,8 @@ sealed interface Screen : NavKey {
     /** 语音通话页:assistantId=null = 当前助手;侧边栏拨打面板传指定助手(仅列已开启通话的);incoming=TA打来的来电接听 */
     @Serializable
     data class VoiceCall(val assistantId: String? = null, val incoming: Boolean = false) : Screen
+
+    /** 模型群聊:当前助手(带记忆)+ 拉进来的顾问模型;assistantId=null = 当前助手 */
+    @Serializable
+    data class ModelGroupChat(val assistantId: String? = null) : Screen
 }

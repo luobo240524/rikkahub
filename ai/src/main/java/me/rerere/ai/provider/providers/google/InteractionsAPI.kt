@@ -97,7 +97,13 @@ internal class InteractionsAPI(
                 throw Exception("Failed to get response: ${response.code} ${response.body.string()}")
             }
             val bodyJson = json.parseToJsonElement(response.body.string()).jsonObject
-            parseInteraction(bodyJson, fallbackModel = params.model.modelId)
+            val result = parseInteraction(bodyJson, fallbackModel = params.model.modelId)
+            me.rerere.ai.provider.ModelRouteGuard.check(
+                requested = params.model.modelId,
+                actual = result.model.ifBlank { null },
+                endpoint = me.rerere.ai.provider.ModelRouteGuard.hostOf(providerSetting.baseUrl),
+            )
+            result
         }
     }
 
@@ -111,7 +117,10 @@ internal class InteractionsAPI(
 
         Log.i(TAG, "streamText: ${json.encodeToString(requestBody)}")
 
-        val decoder = InteractionsStreamDecoder(fallbackModel = params.model.modelId)
+        val decoder = InteractionsStreamDecoder(
+            fallbackModel = params.model.modelId,
+            endpoint = me.rerere.ai.provider.ModelRouteGuard.hostOf(providerSetting.baseUrl),
+        )
 
         fun sendChunks(chunks: Iterable<StreamChunk>) {
             chunks.forEach { chunk ->

@@ -121,6 +121,11 @@ class ChatCompletionsAPI(
         // 从 JsonObject 中提取必要的信息
         val id = bodyJson["id"]?.jsonPrimitive?.contentOrNull ?: ""
         val model = bodyJson["model"]?.jsonPrimitive?.contentOrNull ?: ""
+        me.rerere.ai.provider.ModelRouteGuard.check(
+            requested = params.model.modelId,
+            actual = model.ifBlank { null },
+            endpoint = me.rerere.ai.provider.ModelRouteGuard.hostOf(providerSetting.baseUrl),
+        )
         val choice = bodyJson["choices"]?.jsonArray?.get(0)?.jsonObject ?: error("choices is null")
 
         val message = choice["message"]?.jsonObject ?: throw Exception("message is null")
@@ -167,7 +172,10 @@ class ChatCompletionsAPI(
         // just for debugging response body
         // println(client.newCall(request).await().body?.string())
 
-        val decoder = ChatCompletionsStreamDecoder()
+        val decoder = ChatCompletionsStreamDecoder(
+            expectedModel = params.model.modelId,
+            endpoint = me.rerere.ai.provider.ModelRouteGuard.hostOf(providerSetting.baseUrl),
+        )
 
         fun sendChunks(chunks: Iterable<StreamChunk>) {
             chunks.forEach { chunk ->

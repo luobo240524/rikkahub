@@ -1,11 +1,14 @@
 package me.rerere.rikkahub.data.world
 
+import android.content.Context
+import java.io.File
 import kotlin.math.max
 import kotlin.random.Random
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import me.rerere.rikkahub.data.db.dao.GardenLogDAO
 import me.rerere.rikkahub.data.db.dao.WorldFlowerDAO
 import me.rerere.rikkahub.data.db.dao.WorldLightDAO
@@ -39,6 +42,7 @@ class WorldRepository(
     private val gardenLogDao: GardenLogDAO,
     private val stateDao: WorldStateDAO,
     private val relationshipSignals: WorldRelationshipSignals,
+    private val context: Context,
 ) {
     // ================= 碎碎念 =================
 
@@ -791,6 +795,64 @@ class WorldRepository(
                 createdAt = now,
             )
         )
+    }
+
+    // ================= 宠物放归(自然栖息地) =================
+
+    private val releasedJson = Json { ignoreUnknownKeys = true }
+
+    private fun releasedPetsFile(assistantId: String): File =
+        File(File(context.filesDir, "world_released").apply { mkdirs() }, "$assistantId.json")
+
+    private fun readReleasedPets(assistantId: String): List<ReleasedPetRecord> = runCatching {
+        val file = releasedPetsFile(assistantId)
+        if (!file.isFile) emptyList() else releasedJson.decodeFromString<List<ReleasedPetRecord>>(file.readText())
+    }.getOrDefault(emptyList())
+
+    /** 已放归的纪念卡(新放归的在前) */
+    fun getReleasedPets(assistantId: String): List<ReleasedPetRecord> =
+        readReleasedPets(assistantId).sortedByDescending { it.releasedAt }
+
+    /**
+     * 放归自然:只有成熟期(stage>=2,有效成长≥100 且陪伴≥14 天)可以放归。
+     * 放归后宠物永久离开小屋(删 pets 行),按物种进入对应栖息地,写纪念卡文件并记一条释放日记。
+     */
+    suspend fun releasePet(assistantId: String, petId: Long, actor: String, note: String? = null): PetOpResult {
+        val pet = petDao.getById(assistantId, petId) ?: return PetOpResult.Failed("not_found")
+        if (pet.species == "egg") return PetOpResult.Failed("not_egg")
+        val now = System.currentTimeMillis()
+        val days = WorldConstants.petDays(pet.bornAt, pet.createdAt, now)
+        val effGrowth = WorldConstants.petEffGrowth(pet.growth, pet.bornAt, pet.createdAt, now)
+        val stage = maxOf(pet.stage, WorldConstants.petStageOf(effGrowth, days))
+        if (stage < WorldConstants.PET_RELEASE_MIN_STAGE) return PetOpResult.Failed("not_mature")
+        val habitat = WorldConstants.habitatOf(pet.species)
+        val word = note?.trim()?.take(WorldConstants.GIFT_NOTE_MAX)?.takeIf { it.isNotEmpty() }
+            ?: WorldConstants.defaultReleaseWord(pet.species)
+        val record = ReleasedPetRecord(
+            id = java.util.UUID.randomUUID().toString(),
+            species = pet.species,
+            name = pet.name,
+            gender = pet.gender,
+            isGolden = pet.isGolden,
+            stage = stage,
+            stageName = WorldConstants.petStageName(stage),
+            growth = effGrowth,
+            days = days,
+            origin = pet.origin,
+            habitat = habitat,
+            word = word,
+            releasedAt = now,
+        )
+        val existing = readReleasedPets(assistantId)
+        runCatching { releasedPetsFile(assistantId).writeText(releasedJson.encodeToString(existing + record)) }
+            .getOrElse { return PetOpResult.Failed("io_error") }
+        petDao.delete(pet)
+        logPet(
+            assistantId, pet.id, actor, "release",
+            "把「${pet.name}」放归到了${WorldConstants.habitatName(habitat)}——$word",
+            now,
+        )
+        return PetOpResult.Ok(pet)
     }
 
     // ================= 粮仓/全局计数 =================

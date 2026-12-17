@@ -209,6 +209,13 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
 
         val bodyStr = response.body?.string() ?: ""
         val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
+        bodyJson["modelVersion"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { actual ->
+            me.rerere.ai.provider.ModelRouteGuard.check(
+                requested = params.model.modelId,
+                actual = actual,
+                endpoint = me.rerere.ai.provider.ModelRouteGuard.hostOf(providerSetting.baseUrl),
+            )
+        }
 
         val candidate = bodyJson["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
             ?: error("No candidates in response")
@@ -263,7 +270,11 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         Log.i(TAG, "streamText: ${json.encodeToString(requestBody)}")
 
         val responseId = Uuid.random().toString()
-        val decoder = GoogleStreamDecoder(responseId, params.model.modelId)
+        val decoder = GoogleStreamDecoder(
+            responseId,
+            params.model.modelId,
+            me.rerere.ai.provider.ModelRouteGuard.hostOf(providerSetting.baseUrl),
+        )
 
         fun sendChunks(chunks: Iterable<StreamChunk>) {
             chunks.forEach { chunk ->

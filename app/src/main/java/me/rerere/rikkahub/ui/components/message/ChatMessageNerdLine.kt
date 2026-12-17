@@ -1,17 +1,25 @@
 package me.rerere.rikkahub.ui.components.message
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -22,15 +30,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.toJavaLocalDateTime
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.provider.Model
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessageAnnotation
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowUp01
+import me.rerere.hugeicons.stroke.ChartColumn
 import me.rerere.hugeicons.stroke.Clock02
 import me.rerere.hugeicons.stroke.Download04
 import me.rerere.hugeicons.stroke.Sparkles
@@ -72,6 +84,8 @@ fun ChatMessageNerdLine(
     if (fullModelLabel == null && !showUsage) return
 
     var expanded by remember(message.id, defaultExpanded) { mutableStateOf(defaultExpanded) }
+    val contextUsage = message.annotations.filterIsInstance<UIMessageAnnotation.ContextUsage>().lastOrNull()
+    var showContextUsage by remember(message.id) { mutableStateOf(false) }
 
     val duration = message.finishedAt?.let {
         Duration.between(message.createdAt.toJavaLocalDateTime(), it.toJavaLocalDateTime())
@@ -183,6 +197,29 @@ fun ChatMessageNerdLine(
                             Text(text = "${usage.completionTokens.formatNumber()} tokens")
                         }
                     )
+                    // 上下文用量构成(每轮请求时估算并存在该消息注解上)
+                    if (contextUsage != null) {
+                        StatsItem(
+                            icon = {
+                                Icon(
+                                    imageVector = HugeIcons.ChartColumn,
+                                    contentDescription = "Context breakdown",
+                                    tint = color,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            },
+                            content = {
+                                Text(
+                                    text = "构成",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { showContextUsage = true }
+                                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                                )
+                            }
+                        )
+                    }
                     // TPS
                     if (tps != null) {
                         StatsItem(
@@ -224,6 +261,145 @@ fun ChatMessageNerdLine(
             }
         }
     }
+    if (showContextUsage && contextUsage != null) {
+        ContextUsageBreakdownDialog(
+            usage = contextUsage,
+            totalPromptTokens = usage?.promptTokens ?: 0,
+            onDismiss = { showContextUsage = false },
+        )
+    }
+}
+
+private data class ContextUsageCategory(
+    val name: String,
+    val desc: String,
+    val tokens: Int,
+    val color: Color,
+)
+
+@Composable
+private fun ContextUsageBreakdownDialog(
+    usage: UIMessageAnnotation.ContextUsage,
+    totalPromptTokens: Int,
+    onDismiss: () -> Unit,
+) {
+    val categories = listOf(
+        ContextUsageCategory("提示词", "助手人设、系统规则与模式指令", usage.prompt, Color(0xFFD9838F)),
+        ContextUsageCategory("记忆", "长期记忆档案 + 行级召回", usage.memory, Color(0xFF8E4955)),
+        ContextUsageCategory("技能", "可用技能清单与 use_skill", usage.skills, Color(0xFFC9A86A)),
+        ContextUsageCategory("工具", "工具说明、参数与调用结果", usage.tools, Color(0xFF6F9B8C)),
+        ContextUsageCategory("历史消息", "对话上下文（截断后保留的部分）", usage.history, Color(0xFF6E8FBF)),
+        ContextUsageCategory("其它", "尾插状态块、注入内容与附加指令", usage.other, Color(0xFF9C8BB3)),
+    )
+    val estimatedSum = categories.sumOf { it.tokens }
+    val scale = if (totalPromptTokens > 0 && estimatedSum > 0) totalPromptTokens.toFloat() / estimatedSum else 1f
+    val actualTotal = if (totalPromptTokens > 0) totalPromptTokens else estimatedSum
+    val clipboard = LocalClipboardManager.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("上下文用量构成") },
+        text = {
+            Column {
+                Text(
+                    text = "本次输入 ${actualTotal.formatNumber()} tokens",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = "按字符估算各类占比，总量对齐本次实际输入 token",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .padding(top = 12.dp)
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    categories.forEach { item ->
+                        if (item.tokens > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(item.tokens.toFloat())
+                                    .fillMaxHeight()
+                                    .background(item.color)
+                            )
+                        }
+                    }
+                }
+                Column(modifier = Modifier.padding(top = 10.dp)) {
+                    categories.forEach { item ->
+                        val scaled = (item.tokens * scale).roundToInt()
+                        val percent = if (estimatedSum > 0) item.tokens * 100f / estimatedSum else 0f
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(item.color)
+                            )
+                            Column(modifier = Modifier.padding(start = 8.dp).weight(1f)) {
+                                Text(
+                                    text = item.name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = item.desc,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = scaled.formatNumber(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${percent.roundToInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = "数值为估算：按字符换算各类占比，再按本次实际输入 token 折算；输出 token 不计入构成。每轮请求会重新计算并随消息保存。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val text = buildString {
+                    appendLine("上下文用量构成 · 本次输入 ${actualTotal.formatNumber()} tokens")
+                    categories.forEach { item ->
+                        val scaled = (item.tokens * scale).roundToInt()
+                        val percent = if (estimatedSum > 0) (item.tokens * 100f / estimatedSum).roundToInt() else 0
+                        appendLine("${item.name}: ${scaled.formatNumber()} tokens (${percent}%) — ${item.desc}")
+                    }
+                }
+                clipboard.setText(AnnotatedString(text))
+                onDismiss()
+            }) {
+                Text("复制明细")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("知道了")
+            }
+        },
+    )
 }
 
 @Composable

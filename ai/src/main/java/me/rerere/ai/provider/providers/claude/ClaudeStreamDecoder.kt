@@ -18,7 +18,10 @@ import me.rerere.ai.ui.toMetadata
 import me.rerere.ai.util.json
 import me.rerere.ai.util.parseErrorDetail
 
-internal class ClaudeStreamDecoder : StreamChunkDecoder {
+internal class ClaudeStreamDecoder(
+    private val expectedModel: String? = null,
+    private val endpoint: String? = null,
+) : StreamChunkDecoder {
     private val blocks = mutableMapOf<Int, ClaudeStreamBlock>()
     private var responseId: String? = null
     private var responseModel: String? = null
@@ -37,6 +40,9 @@ internal class ClaudeStreamDecoder : StreamChunkDecoder {
         dataJson["message"]?.jsonObject?.let { message ->
             responseId = message["id"]?.jsonPrimitive?.contentOrNull ?: responseId
             responseModel = message["model"]?.jsonPrimitive?.contentOrNull ?: responseModel
+            responseModel?.let {
+                me.rerere.ai.provider.ModelRouteGuard.check(expectedModel, it, endpoint)
+            }
         }
         dataJson["delta"]?.jsonObject?.get("stop_reason")?.jsonPrimitive?.contentOrNull?.let {
             finishReason = it

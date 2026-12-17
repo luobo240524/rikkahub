@@ -112,6 +112,40 @@ object WorldConstants {
         if (stage < PET_STAGE_NAMES.size) PET_STAGE_NAMES[stage]
         else PET_STAGE_NAMES.last() + "·" + (stage - PET_STAGE_NAMES.size + 2)
 
+    // ---------- 宠物放归(成熟期可放归到适合物种的自然栖息地,永久离开、留纪念卡) ----------
+    const val PET_RELEASE_MIN_STAGE = 2 // 成熟期(有效成长≥100 且陪伴≥14 天)
+    val PET_HABITATS = linkedMapOf(
+        "forest" to "森林",
+        "highland" to "高山",
+        "moonfield" to "月野",
+        "stream" to "溪流",
+        "starfield" to "星海",
+    )
+
+    /** 物种 → 归处栖息地 key(云绒猫/森林长耳兽→森林、云绒犬/潮汐蛟龙→高山、月团→月野、水獭→溪流、星角→星海) */
+    fun habitatOf(species: String?): String = when (species) {
+        "cove-cat", "forest" -> "forest"
+        "cove-dog", "tide" -> "highland"
+        "moon" -> "moonfield"
+        "otter" -> "stream"
+        "stardust" -> "starfield"
+        else -> "forest"
+    }
+
+    fun habitatName(habitat: String?): String = PET_HABITATS[habitat] ?: ""
+
+    /** 放归纪念卡上的话(用户放归时的默认告别语;TA 放归可传自定义 note) */
+    fun defaultReleaseWord(species: String?): String = when (species) {
+        "forest" -> "愿你每天都有新叶子可以闻。"
+        "tide" -> "云海散开的时候，会想起你。"
+        "moon" -> "今晚的月亮很圆，你也抬头看看呀。"
+        "otter" -> "流水会替我记住你的声音。"
+        "stardust" -> "我在星星最多的山脊上，替你留了一颗。"
+        "cove-cat" -> "窗台的阳光，我会替你晒着。"
+        "cove-dog" -> "山顶的风很大，我会跑得稳稳的。"
+        else -> "我会在远方好好生活，也会记得你。"
+    }
+
     // ---------- 花园 v3(一茬一茬的循环;用户 2026-12-05 拍板:按时间成长 / 2–6 天一茬 / 剪花·花瓶·押花册·互送) ----------
     /** 花种表的一行:key = DB 存储的花种;页面显示名/花语/生长时长/习性都在这 */
     data class FlowerSpec(

@@ -5,10 +5,17 @@ import android.net.Uri
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import me.rerere.rikkahub.data.model.Avatar
+import me.rerere.rikkahub.service.ModelConsultService
 import me.rerere.rikkahub.data.db.entity.isDue
 import me.rerere.rikkahub.data.music.MusicPlayerController
 import me.rerere.rikkahub.data.music.NeteaseClient
@@ -31,6 +38,7 @@ import me.rerere.rikkahub.data.world.toPageLogs
 import me.rerere.rikkahub.data.world.toPagePlants
 import me.rerere.rikkahub.data.world.toPageLetter
 import me.rerere.rikkahub.data.world.toPagePet
+import me.rerere.rikkahub.data.world.toPageReleasedPet
 import me.rerere.rikkahub.data.world.toPageThought
 import me.rerere.rikkahub.data.world.toPageLights
 import me.rerere.rikkahub.data.world.toGardenExtras
@@ -51,8 +59,12 @@ class WorldJsBridge(
     private val avatar: Avatar,
     private val repository: WorldRepository,
     private val music: MusicPlayerController,
+    private val modelConsult: ModelConsultService,
     initialLetterId: Long = 0L,
 ) {
+    /** 原生壳注入:回写 JS(主线程由壳切);游戏 AI 完成后调 window.__gameReply(reqId, json) */
+    var evalJs: ((String) -> Unit)? = null
+    private val gameScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** 通知深链目标信;池化复用桥时由页面每次进页更新(不能重建桥,缓存页绑着旧实例) */
     private var targetLetterId: Long = initialLetterId
 
@@ -185,6 +197,7 @@ class WorldJsBridge(
                         fail = fail,
                         name = assistantName,
                         userAlias = userAlias,
+                        released = repository.getReleasedPets(assistantId).map { it.toPageReleasedPet() },
                     )
                 )
             }
@@ -486,6 +499,59 @@ class WorldJsBridge(
         val r = failReason(repository.hatchEgg(assistantId, petId))
         if (r == null) notifyUser("帮宠物蛋破了壳")
         r
+    }
+
+    /** 放归自然:只接受成熟期(stage>=2)的宠物;note=纪念卡上的自定义告别语(可空) */
+    @JavascriptInterface
+    fun releasePet(petId: Long, note: String?): String = petOp {
+        when (val r = repository.releasePet(assistantId, petId, "user", note)) {
+            is WorldRepository.PetOpResult.Ok -> {
+                val habitat = WorldConstants.habitatName(WorldConstants.habitatOf(r.pet.species))
+                notifyUser("把「${r.pet.name}」放归到了${habitat}")
+                null
+            }
+            is WorldRepository.PetOpResult.Failed -> r.reason
+        }
+    }
+
+    // ================= 游戏室(AI 回合异步回调) =================
+
+    /** 游戏页面展示名:复用当前助手模型的模型昵称(不用固定称呼) */
+    @JavascriptInterface
+    fun getGameMeta(): String = runBlocking {
+        runCatching {
+            buildJsonObject {
+                put("name", modelConsult.assistantModelNickname(assistantId))
+                put("userAlias", userAlias.ifBlank { "你" })
+            }.toString()
+        }.getOrElse { err(it) }
+    }
+
+    /**
+     * 游戏里的 AI 回合(出题/点评/大富翁决策)。异步执行,结果通过
+     * window.__gameReply(reqId, {ok:true,text:"..."} | {ok:false,error:"..."}) 回来。
+     */
+    @JavascriptInterface
+    fun gameAsk(reqId: String, scene: String, context: String) {
+        val cleanReqId = reqId.take(64)
+        gameScope.launch {
+            val resultJson = runCatching {
+                val text = modelConsult.gameGenerate(assistantId, scene.take(40), context.take(6000))
+                buildJsonObject {
+                    put("ok", true)
+                    put("text", text)
+                }.toString()
+            }.getOrElse {
+                buildJsonObject {
+                    put("ok", false)
+                    put("error", it.message ?: "error")
+                }.toString()
+            }
+            val js = "window.__gameReply && window.__gameReply(" +
+                JsonInstant.encodeToString(cleanReqId) + ", " +
+                JsonInstant.encodeToString(resultJson) + ");"
+            evalJs?.invoke(js)
+        }
     }
 
     // ================= 封面壁纸/花线持久化 =================

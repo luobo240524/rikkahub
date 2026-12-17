@@ -92,6 +92,7 @@ fun WorldPage(
     val repository = koinInject<WorldRepository>()
     val settingsStore = koinInject<SettingsStore>()
     val musicController = koinInject<MusicPlayerController>()
+    val modelConsult = koinInject<me.rerere.rikkahub.service.ModelConsultService>()
     val appContext = LocalContext.current.applicationContext
     val assistant = remember(assistantIdOverride) {
         val settings = settingsStore.settingsFlow.value
@@ -125,6 +126,7 @@ fun WorldPage(
                 avatar = assistant.avatar,
                 repository = repository,
                 music = musicController,
+                modelConsult = modelConsult,
                 initialLetterId = initialLetterId,
             ).also {
                 WorldWebViewPool.bridge = it
@@ -171,6 +173,12 @@ fun WorldPage(
                 notifyScope.launch {
                     socialNotify.notifyWorldActivity(summary)
                 }
+            }
+        }
+        // 游戏室 AI 回合回调:桥在后台线程完成后交回主线程 evaluateJavascript
+        bridge.evalJs = { script ->
+            mainHandler.post {
+                webViewState.webView?.evaluateJavascript(script, null)
             }
         }
     }

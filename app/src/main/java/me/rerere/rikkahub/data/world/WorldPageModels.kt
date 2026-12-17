@@ -192,7 +192,15 @@ data class GardenState(
 )
 
 @Serializable
-data class PetState(val pets: List<PagePet>, val pantry: Int, val full: Boolean, val fail: String? = null, val name: String = "", val userAlias: String = "")
+data class PetState(
+    val pets: List<PagePet>,
+    val pantry: Int,
+    val full: Boolean,
+    val fail: String? = null,
+    val name: String = "",
+    val userAlias: String = "",
+    val released: List<PageReleasedPet> = emptyList(),
+)
 
 // ---------- 「我的世界」音乐(复用一起听网易云接口) ----------
 

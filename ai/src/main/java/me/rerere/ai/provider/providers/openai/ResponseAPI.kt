@@ -114,7 +114,13 @@ class ResponseAPI(
             val bodyStr = response.body.string()
             Log.i(TAG, "generateText: $bodyStr")
             val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
-            parseResponseOutput(bodyJson)
+            val result = parseResponseOutput(bodyJson)
+            me.rerere.ai.provider.ModelRouteGuard.check(
+                requested = params.model.modelId,
+                actual = result.model.ifBlank { null },
+                endpoint = me.rerere.ai.provider.ModelRouteGuard.hostOf(providerSetting.baseUrl),
+            )
+            result
         }
     }
 
@@ -143,7 +149,10 @@ class ResponseAPI(
 
         Log.i(TAG, "streamText: ${json.encodeToString(requestBody)}")
 
-        val decoder = ResponseApiStreamDecoder()
+        val decoder = ResponseApiStreamDecoder(
+            expectedModel = params.model.modelId,
+            endpoint = me.rerere.ai.provider.ModelRouteGuard.hostOf(providerSetting.baseUrl),
+        )
 
         fun sendChunks(chunks: Iterable<StreamChunk>) {
             chunks.forEach { chunk ->

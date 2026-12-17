@@ -196,7 +196,20 @@ val dataSourceModule = module {
             gardenLogDao = get(),
             stateDao = get(),
             relationshipSignals = get(),
+            context = get(),
         )
+    }
+
+    single {
+        me.rerere.rikkahub.service.ModelConsultService(
+            settingsStore = get(),
+            providerManager = get(),
+            memoryRepository = get(),
+        )
+    }
+
+    single {
+        me.rerere.rikkahub.data.groupchat.ModelGroupRepository(context = get())
     }
 
     single {

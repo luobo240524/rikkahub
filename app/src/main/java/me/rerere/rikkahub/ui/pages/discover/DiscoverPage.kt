@@ -26,6 +26,7 @@ import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.Clock02
 import me.rerere.hugeicons.stroke.BookOpen01
 import me.rerere.hugeicons.stroke.Brain02
+import me.rerere.hugeicons.stroke.BubbleChatQuestion
 import me.rerere.hugeicons.stroke.Earth
 import me.rerere.hugeicons.stroke.Favourite
 import me.rerere.hugeicons.stroke.InLove
@@ -178,6 +179,15 @@ fun DiscoverPage() {
                             supportingContent = { Text("TA 真实的心事 · 调频 · 驱力 · 梦") },
                         )
                     }
+                    // 游戏室:真心话大冒险 / 大富翁,TA 用当前助手的模型参与
+                    item(
+                        onClick = { navController.navigate(Screen.YourWorld(page = "game")) },
+                        leadingContent = {
+                            Icon(HugeIcons.BubbleChatQuestion, null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        headlineContent = { Text("游戏室") },
+                        supportingContent = { Text("真心话大冒险 · 大富翁，和 TA 一起玩") },
+                    )
                 }
             }
             item {

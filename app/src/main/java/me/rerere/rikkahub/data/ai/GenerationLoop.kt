@@ -122,7 +122,7 @@ class GenerationLoop(
 
             // Skip generation if we have approved/denied tool calls to handle
             if (pendingTools.isEmpty()) {
-                generateInternal(
+                val contextUsage = generateInternal(
                     assistant = assistant,
                     settings = settings,
                     messages = messages,
@@ -161,6 +161,12 @@ class GenerationLoop(
                     workspaceCwd = workspaceCwd,
                     extraSystemPrompt = extraSystemPrompt,
                 )
+                // 把本次请求的上下文构成记到本轮助手消息上(旧值覆盖;工具多步时以最后一步为准)
+                messages.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }?.let { last ->
+                    messages = messages.dropLast(1) + last.copy(
+                        annotations = last.annotations.filterNot { it is UIMessageAnnotation.ContextUsage } + contextUsage
+                    )
+                }
                 messages = messages.visualTransforms(
                     transformers = outputTransformers,
                     context = context,
@@ -400,40 +406,42 @@ class GenerationLoop(
         conversationLorebookIds: Set<Uuid> = emptySet(),
         workspaceCwd: String? = null,
         extraSystemPrompt: String? = null,
-    ) {
+    ): UIMessageAnnotation.ContextUsage {
         // 用户称呼:只用助手下「用户昵称」,空了才用代词;所有合成提示词统一替换占位符
         val userAlias = assistant.userNickname?.takeIf { it.isNotBlank() } ?: "TA"
+        val effectiveSystemPrompt =
+            if (assistant.allowConversationSystemPrompt && !conversationSystemPrompt.isNullOrBlank()) {
+                conversationSystemPrompt
+            } else {
+                assistant.systemPrompt
+            }
+        val memoryPromptText = if (assistant.enableMemory) {
+            buildMemoryPrompt(
+                files = memoryFiles,
+                // 行级预取：最近几条用户消息里提到的名字/别名/主题，命中的记忆条目直接带进来。
+                // 只看最近 3 条：更早的话题已经切换，把它们算进来只会带进无关条目。
+                userTexts = recentUserTextsForRecall(messages),
+                // r394b: 缓存友好注入时召回块由 ChatService 尾插,不在 system 里
+                // (召回结果按最近消息实时变化,留在 system 每轮打穿前缀缓存)
+                includeRecall = !settings.cacheFriendlyInject,
+            )
+        } else null
+        val toolPromptPairs = tools.map { tool -> tool to tool.systemPrompt(model, messages) }
         val internalMessages = buildList {
             val system = buildString {
-                val effectiveSystemPrompt =
-                    if (assistant.allowConversationSystemPrompt && !conversationSystemPrompt.isNullOrBlank()) {
-                        conversationSystemPrompt
-                    } else {
-                        assistant.systemPrompt
-                    }
                 if (effectiveSystemPrompt.isNotBlank()) {
                     append(effectiveSystemPrompt)
                 }
 
                 // 记忆
-                if (assistant.enableMemory) {
+                if (memoryPromptText != null) {
                     appendLine()
-                    append(
-                        buildMemoryPrompt(
-                            files = memoryFiles,
-                            // 行级预取：最近几条用户消息里提到的名字/别名/主题，命中的记忆条目直接带进来。
-                            // 只看最近 3 条：更早的话题已经切换，把它们算进来只会带进无关条目。
-                            userTexts = recentUserTextsForRecall(messages),
-                            // r394b: 缓存友好注入时召回块由 ChatService 尾插,不在 system 里
-                            // (召回结果按最近消息实时变化,留在 system 每轮打穿前缀缓存)
-                            includeRecall = !settings.cacheFriendlyInject,
-                        )
-                    )
+                    append(memoryPromptText)
                 }
                 // 工具prompt
-                tools.forEach { tool ->
+                toolPromptPairs.forEach { (_, prompt) ->
                     appendLine()
-                    append(tool.systemPrompt(model, messages))
+                    append(prompt)
                 }
                 // 消息分条指令：force=强制分条；auto=用户自定义优先，留空用默认
                 if (assistant.splitMessages && assistant.splitMode != "force") {
@@ -514,6 +522,36 @@ class GenerationLoop(
                         )
                     } else part
                 }
+            )
+        }
+
+        val contextUsage = run {
+            val systemTokens = internalMessages
+                .filter { it.role == MessageRole.SYSTEM }
+                .sumOf { ContextUsageEstimator.estimateMessage(it) }
+            val historyTokens = internalMessages
+                .filter { it.role != MessageRole.SYSTEM && !it.isSynthetic }
+                .sumOf { ContextUsageEstimator.estimateMessage(it) }
+            val syntheticTokens = internalMessages
+                .filter { it.role != MessageRole.SYSTEM && it.isSynthetic }
+                .sumOf { ContextUsageEstimator.estimateMessage(it) }
+            val promptTokens = ContextUsageEstimator.estimateTokens(effectiveSystemPrompt)
+            val memoryTokens = memoryPromptText?.let { ContextUsageEstimator.estimateTokens(it) } ?: 0
+            val skillsTokens = toolPromptPairs.filter { it.first.name == "use_skill" }.sumOf {
+                ContextUsageEstimator.estimateTokens(it.second) + ContextUsageEstimator.estimateToolSchema(it.first)
+            }
+            val toolsTokens = toolPromptPairs.filter { it.first.name != "use_skill" }.sumOf {
+                ContextUsageEstimator.estimateTokens(it.second) + ContextUsageEstimator.estimateToolSchema(it.first)
+            }
+            // system 里未被上面四类覆盖的(分条/唤醒指令/历史思考/心声/附加指令/输入转换注入)归「其它」
+            val otherSystem = (systemTokens - promptTokens - memoryTokens - skillsTokens - toolsTokens).coerceAtLeast(0)
+            UIMessageAnnotation.ContextUsage(
+                prompt = promptTokens,
+                memory = memoryTokens,
+                skills = skillsTokens,
+                tools = toolsTokens,
+                history = historyTokens,
+                other = otherSystem + syntheticTokens,
             )
         }
 
@@ -605,6 +643,7 @@ class GenerationLoop(
         } finally {
             processingStatus.value = null
         }
+        return contextUsage
     }
 
     private suspend fun <T> executeProviderRequestWithRetry(

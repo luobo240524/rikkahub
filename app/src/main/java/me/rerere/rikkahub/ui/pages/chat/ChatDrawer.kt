@@ -72,6 +72,7 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ChartColumn
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.Earth
+import me.rerere.hugeicons.stroke.Message02
 import me.rerere.hugeicons.stroke.Folder01
 import me.rerere.hugeicons.stroke.FolderAdd
 import me.rerere.hugeicons.stroke.Image02
@@ -521,6 +522,18 @@ fun ChatDrawerContent(
                         },
                     )
                 }
+
+                DrawerAction(
+                    icon = {
+                        Icon(HugeIcons.Message02, "模型群聊")
+                    },
+                    label = {
+                        Text("拉群聊")
+                    },
+                    onClick = {
+                        scope.launch { closeDrawerThenNavigate(Screen.ModelGroupChat()) }
+                    },
+                )
 
                 DrawerAction(
                     icon = {

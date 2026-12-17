@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="assets/fonts/fzfangsong/font.css">
+<style>@font-face{font-family:'Segoe Script';src:url('assets/fonts/great-vibes.woff2') format('woff2');font-display:swap;}</style><!--world-fonts-injected-->
+<title>游戏室 · 真心话大冒险 / 大富翁</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-font-smoothing: antialiased; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #F4F8FD; }
+  body { font-family: "FangSong", "STFangsong", "仿宋", serif; color: #42537A; display: flex; justify-content: center; }
+  button { font-family: inherit; }
+  .phone { position: relative; width: 100vw; max-width: 412px; height: 100vh; overflow: hidden; background: #F4F8FD; }
+  .bglayer { position: absolute; inset: 0; background: #F4F8FD center top / cover no-repeat; }
+  .paper { position: absolute; inset: 0; background: rgba(248,250,252,.74); }
+  .frame { position: absolute; inset: 14px; border: 1px solid rgba(110,140,190,.32); border-radius: 4px;
+    -webkit-mask-image: radial-gradient(ellipse 94% 94% at 50% 50%, #000 60%, transparent 98%); pointer-events: none; z-index: 1; }
+  .view { position: absolute; inset: 0; display: none; z-index: 3; overflow: hidden; }
+  .view.show { display: block; }
+  .back { position: absolute; top: 20px; left: 18px; width: 34px; height: 34px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.68);
+    border: 1px solid rgba(52,66,96,.35); color: #7A8CAE; font-size: 15px; z-index: 9; cursor: pointer; }
+  .header { position: relative; text-align: center; padding-top: 56px; z-index: 2; }
+  .httl { font-size: 23px; letter-spacing: 7px; text-indent: 7px; color: #42537A; text-shadow: 0 1px 10px rgba(255,255,255,.55); }
+  .httl.sm { font-size: 21px; letter-spacing: 5px; text-indent: 5px; }
+  .hdeco { display: flex; align-items: center; justify-content: center; gap: 6px; opacity: .65; margin-top: 5px; font-size: 10px; }
+  .hdeco .dash { width: 22px; border-top: 1.2px dashed currentColor; display: inline-block; }
+  .hsub { font-family: "Segoe Script", "Brush Script MT", cursive; font-size: 12px; opacity: .62; margin-top: 5px; }
+  .lead { text-align: center; font-size: 13px; letter-spacing: 2px; color: #5C6E8B; margin-top: 20px; position: relative; z-index: 2; }
+  .round-pill { display: inline-block; margin-top: 10px; font-size: 10.5px; letter-spacing: 1.5px; color: #6C7E9C;
+    background: rgba(255,255,255,.62); border: 1px solid rgba(110,140,190,.28); border-radius: 999px; padding: 4px 13px; }
+  /* lobby */
+  .cards { position: relative; z-index: 2; padding: 18px 26px 0; display: flex; flex-direction: column; gap: 14px; }
+  .gcard { position: relative; border-radius: 18px; padding: 15px 16px 14px 78px; min-height: 108px;
+    box-shadow: 0 10px 24px rgba(35,55,95,.15); border: 1px solid rgba(110,140,190,.22); overflow: hidden; cursor: pointer; }
+  .gcard::before { content: ''; position: absolute; inset: 6px; border-radius: 13px; border: 1px dashed rgba(110,140,190,.3); pointer-events: none; }
+  .gcard.truth { background: linear-gradient(135deg, rgba(255,240,222,.94), rgba(255,249,242,.92)); }
+  .gcard.mono { background: linear-gradient(135deg, rgba(221,234,248,.95), rgba(242,247,252,.92)); }
+  .gcard.more { background: transparent; border: 1px dashed rgba(110,140,190,.42); box-shadow: none; min-height: 74px; padding: 14px 18px; cursor: default; }
+  .gcard.more::before { display: none; }
+  .gico { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 14px;
+    display: flex; align-items: center; justify-content: center; font-size: 24px; background: rgba(255,255,255,.7);
+    border: 1px solid rgba(110,140,190,.28); box-shadow: 0 4px 10px rgba(50,70,110,.1); }
+  .gname { font-size: 17px; letter-spacing: 3px; color: #3A4A68; font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
+  .gname .en { font-family: "Segoe Script", "Brush Script MT", cursive; font-size: 10.5px; letter-spacing: 0; color: #8194B4; font-weight: 400; }
+  .gdesc { font-size: 11.5px; line-height: 1.7; color: #5E6F8B; margin-top: 4px; }
+  .gtag { position: absolute; right: 12px; top: 11px; font-size: 9px; letter-spacing: 1px; color: #7A6A55;
+    background: rgba(255,255,255,.62); border: 1px solid rgba(122,106,85,.28); border-radius: 999px; padding: 2px 8px; }
+  .gcard.truth .gtag { color: #9A6B3E; border-color: rgba(154,107,62,.35); }
+  .gcard.mono .gtag { color: #456997; border-color: rgba(69,105,151,.35); }
+  .foot { position: absolute; left: 0; right: 0; bottom: 26px; text-align: center; font-size: 10px; letter-spacing: 1.5px; color: #8194B4; z-index: 2; }
+  .foot b { font-weight: 500; color: #5E6F8B; }
+  /* T&D */
+  .td-turn { text-align: center; font-size: 11.5px; letter-spacing: 1.5px; color: #7A8CAE; margin-top: 12px; position: relative; z-index: 2; }
+  .td-turn b { color: #4E6A9C; font-weight: 600; }
+  .cardwrap { position: relative; margin: 15px 26px 0; z-index: 2; }
+  .qcard { position: relative; background: linear-gradient(150deg, #FFFBF3, #FFF7EA); border-radius: 20px; padding: 22px 20px 18px;
+    box-shadow: 0 14px 32px rgba(40,60,100,.16); border: 1px solid rgba(170,140,95,.3); min-height: 236px; display: flex; flex-direction: column; }
+  .qcard::before { content: ''; position: absolute; inset: 8px; border: 1px dashed rgba(170,140,95,.4); border-radius: 14px; pointer-events: none; }
+  .qcard .corner { position: absolute; left: 18px; top: -11px; background: #F1D7AE; color: #7A5A2C; font-size: 11px; letter-spacing: 3px;
+    padding: 4px 12px; border-radius: 999px; box-shadow: 0 3px 8px rgba(122,90,44,.2); }
+  .qtag { font-family: "Segoe Script", "Brush Script MT", cursive; font-size: 11px; color: #B29366; text-align: center; margin-top: 4px; }
+  .qtext { font-size: 20px; line-height: 1.85; letter-spacing: 1.5px; color: #3B4B68; text-align: center; margin: 14px 4px 10px;
+    flex: 1; display: flex; align-items: center; justify-content: center; word-break: break-word; }
+  .qsrc { text-align: center; font-size: 10px; letter-spacing: 1px; color: #A78B60; }
+  .ta { margin: 14px 26px 0; background: rgba(255,255,255,.68); border: 1px solid rgba(110,140,190,.24); border-radius: 16px;
+    padding: 10px 13px; display: flex; gap: 10px; align-items: flex-start; box-shadow: 0 6px 16px rgba(40,60,100,.08); position: relative; z-index: 2; }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; flex: none; background: linear-gradient(145deg,#D9828F,#8E4955);
+    display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 600; }
+  .ta .txt { font-size: 12.5px; line-height: 1.7; color: #465570; flex: 1; min-width: 0; word-break: break-word; }
+  .td-bottom { position: absolute; left: 18px; right: 18px; bottom: 22px; z-index: 3; }
+  .faillink { display: flex; justify-content: center; margin-bottom: 11px; }
+  .faillink button { font-size: 11px; letter-spacing: 1px; color: #7A8CAE; border: 1px dashed rgba(110,140,190,.5);
+    border-radius: 999px; padding: 5px 14px; background: rgba(255,255,255,.55); cursor: pointer; }
+  .faillink b { color: #8A6D3B; font-weight: 500; margin-left: 3px; }
+  .inputrow { display: flex; align-items: center; gap: 8px; }
+  .field { flex: 1; height: 46px; border-radius: 23px; background: rgba(255,255,255,.82); border: 1px solid rgba(110,140,190,.38);
+    display: flex; align-items: center; padding: 0 17px; box-shadow: 0 4px 12px rgba(40,60,100,.08); }
+  .field input { flex: 1; border: none; outline: none; background: transparent; font-family: inherit; font-size: 13px; color: #3E4E6E; }
+  .field input::placeholder { color: #93A2B9; }
+  .send { width: 46px; height: 46px; border-radius: 50%; background: #6E8FBF; border: none; display: flex; align-items: center;
+    justify-content: center; color: #fff; flex: none; box-shadow: 0 6px 14px rgba(91,127,184,.35); cursor: pointer; }
+  .send[disabled] { opacity: .5; }
+  .hint { text-align: center; font-size: 10px; color: #93A2B9; letter-spacing: .5px; margin-top: 8px; }
+  .choice-scrim { position: absolute; inset: 0; background: rgba(20,30,50,.46); z-index: 30; display: none; }
+  .choice-scrim.show { display: block; }
+  .choice-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #F7FAFF; border-radius: 26px 26px 0 0;
+    padding: 10px 20px 26px; z-index: 31; box-shadow: 0 -16px 40px rgba(10,20,40,.35); display: none; }
+  .choice-sheet.show { display: block; }
+  .handle { width: 36px; height: 4px; border-radius: 999px; background: rgba(110,140,190,.35); margin: 0 auto 14px; }
+  .stitle { font-size: 18px; letter-spacing: 2px; color: #35455F; text-align: center; font-weight: 600; }
+  .ssub { font-size: 11px; line-height: 1.65; color: #7A8CAE; text-align: center; margin-top: 5px; }
+  .opts { display: flex; gap: 12px; margin-top: 16px; }
+  .opt { flex: 1; border-radius: 18px; padding: 16px 12px 14px; text-align: center; position: relative;
+    border: 1px solid rgba(110,140,190,.25); box-shadow: 0 8px 18px rgba(40,60,100,.1); cursor: pointer; }
+  .opt.truth { background: linear-gradient(160deg, #FFF3EC, #FDE7EA); }
+  .opt.dare { background: linear-gradient(160deg, #E6F4EC, #E4EEF8); }
+  .oico { width: 46px; height: 46px; margin: 0 auto 8px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+    font-size: 22px; background: rgba(255,255,255,.72); border: 1px solid rgba(110,140,190,.25); }
+  .oname { font-size: 16px; letter-spacing: 4px; text-indent: 4px; font-weight: 600; }
+  .opt.truth .oname { color: #A05864; }
+  .opt.dare .oname { color: #3F6F5E; }
+  .oen { font-family: "Segoe Script", "Brush Script MT", cursive; font-size: 10px; color: #8194B4; margin-top: 1px; }
+  .odesc { font-size: 10.5px; line-height: 1.65; color: #5F708C; margin-top: 7px; text-align: left; }
+  .cancel { text-align: center; font-size: 11px; letter-spacing: 1px; color: #8194B4; margin-top: 14px; cursor: pointer; }
+  /* Monopoly */
+  .board { position: absolute; left: 16px; right: 16px; top: 146px; height: 382px; display: grid;
+    grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 5px; z-index: 2; }
+  .tile { position: relative; border-radius: 9px; background: rgba(255,255,255,.72); border: 1px solid rgba(110,140,190,.25);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    box-shadow: 0 2px 5px rgba(50,70,110,.08); overflow: hidden; }
+  .tile .band { position: absolute; left: 0; right: 0; top: 0; height: 5px; background: rgba(110,140,190,.25); }
+  .tile.own-u .band { background: #6E8FBF; }
+  .tile.own-t .band { background: #D9828F; }
+  .tile .ic { font-size: 17px; line-height: 1; margin-top: 2px; }
+  .tile .nm { font-size: 9.5px; letter-spacing: .5px; color: #465776; white-space: nowrap; }
+  .tile .pr { font-size: 8px; color: #93A1B8; white-space: nowrap; }
+  .tile.home { background: rgba(255,248,232,.9); border-color: rgba(180,150,95,.4); }
+  .tile.home .nm { color: #7A5F32; font-weight: 600; }
+  .tile.here { outline: 2px solid #6E8FBF; outline-offset: -2px; background: rgba(231,239,250,.92); }
+  .tokens { position: absolute; right: 2px; bottom: 2px; display: flex; gap: 2px; }
+  .tok { width: 14px; height: 14px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 8px; color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .tok.u { background: #6E8FBF; }
+  .tok.t { background: #D9828F; }
+  .center-panel { grid-column: 2 / 5; grid-row: 2 / 5; border-radius: 14px;
+    background: linear-gradient(150deg, rgba(255,252,244,.94), rgba(240,246,252,.94)); border: 1px solid rgba(110,140,190,.28);
+    padding: 9px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: inset 0 0 0 4px rgba(255,255,255,.4), 0 6px 16px rgba(50,70,110,.1); }
+  .ctitle { font-size: 15px; letter-spacing: 5px; text-indent: 5px; color: #3E4E6E; }
+  .cen { font-family: "Segoe Script", "Brush Script MT", cursive; font-size: 10px; color: #8194B4; margin-top: 1px; }
+  .dice { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .die { width: 42px; height: 42px; border-radius: 10px; background: #fff; border: 1px solid rgba(110,140,190,.4);
+    box-shadow: 0 4px 10px rgba(50,70,110,.16); display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+    padding: 6px; gap: 2px; }
+  .die i { width: 6px; height: 6px; border-radius: 50%; background: #42537A; display: block; }
+  .die i.d { visibility: hidden; }
+  .dres { font-size: 12px; color: #5C6E8B; line-height: 1.5; text-align: center; }
+  .dres b { font-size: 16px; color: #42537A; }
+  .curtile { margin-top: 7px; text-align: center; font-size: 10.5px; color: #5C6E8B; line-height: 1.55; }
+  .curtile b { color: #42537A; font-size: 12px; letter-spacing: 1px; }
+  .mono-actions { display: flex; gap: 8px; margin-top: 8px; width: 100%; }
+  .mbtn { flex: 1; height: 34px; border-radius: 999px; font-size: 11px; letter-spacing: 1px;
+    border: 1px solid rgba(110,140,190,.4); background: rgba(255,255,255,.7); color: #5B7FB8; cursor: pointer; }
+  .mbtn.primary { background: #6E8FBF; color: #fff; border: none; box-shadow: 0 4px 10px rgba(91,127,184,.28); }
+  .mbtn[disabled] { opacity: .45; cursor: default; }
+  .info { position: absolute; left: 16px; right: 16px; top: 542px; z-index: 2; }
+  .ta-bubble { margin: 0 2px; background: rgba(255,255,255,.7); border: 1px solid rgba(110,140,190,.24);
+    border-radius: 14px; padding: 9px 11px; display: flex; gap: 9px; align-items: flex-start;
+    box-shadow: 0 4px 12px rgba(50,70,110,.08); }
+  .tabody { flex: 1; min-width: 0; font-size: 12px; line-height: 1.6; color: #4A5B78; word-break: break-word; }
+  .tabody b { font-size: 11px; color: #7A8CAE; font-weight: 500; display: block; letter-spacing: 1px; margin-bottom: 1px; }
+  .legend { display: flex; justify-content: center; gap: 14px; margin-top: 11px; font-size: 10px; color: #7C8DA6; letter-spacing: 1px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+  .mono-head { position: relative; text-align: center; padding-top: 50px; z-index: 2; }
+  .mono-head .hsub { margin-top: 3px; }
+  .mono-head .round-pill { margin-top: 6px; }
+  .mono-foot { position: absolute; left: 0; right: 0; bottom: 20px; text-align: center; font-size: 9.5px; letter-spacing: 1.5px; color: #94A3BC; z-index: 2; }
+  .badge-wait { display: inline-block; font-size: 10.5px; color: #7A8CAE; margin-top: 6px; }
+  .dots::after { content: '…'; animation: dotpulse 1.2s infinite; }
+  @keyframes dotpulse { 0% { opacity: .25; } 50% { opacity: 1; } 100% { opacity: .25; } }
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="bglayer" id="bg"></div>
+  <div class="paper"></div>
+  <div class="frame"></div>
+
+  <!-- 大厅 -->
+  <div class="view show" id="viewLobby">
+    <div class="back" id="lobbyBack">‹</div>
+    <div class="header">
+      <div class="httl">游 戏 室</div>
+      <div class="hdeco"><span class="dash"></span><span>✦</span><span class="dash"></span></div>
+      <div class="hsub">game room · with <span id="lobbyTaName">TA</span></div>
+    </div>
+    <div class="lead">今晚玩点什么？</div>
+    <div class="cards">
+      <div class="gcard truth" id="openTruth">
+        <span class="gtag">和 TA 一起</span>
+        <div class="gico">🎭</div>
+        <div class="gname">真心话大冒险 <span class="en">truth or dare</span></div>
+        <div class="gdesc"><span class="taNameText">TA</span> 先出一张问题卡，你在输入框里认真回答。<br>答不上来，才要选择真心话或大冒险——惩罚也由 TA 现场出题。</div>
+      </div>
+      <div class="gcard mono" id="openMono">
+        <span class="gtag">和 TA 一起</span>
+        <div class="gico">🎲</div>
+        <div class="gname">大富翁 <span class="en">town walk</span></div>
+        <div class="gdesc">掷骰子环游小镇，买下沿途的小店、收过路费。<br><span class="taNameText">TA</span> 会用自己的眼光决定买不买、怎么走。</div>
+      </div>
+      <div class="gcard more">
+        <div class="gname" style="font-size:13px">更多小游戏 <span class="en">coming soon</span></div>
+        <div class="gdesc">会陆续搬进游戏室，想到什么好玩的也可以告诉 TA。</div>
+      </div>
+    </div>
+    <div class="foot">✦ 题目与 TA 的选择由 <b>当前助手模型</b> 现场生成 ✦</div>
+  </div>
+
+  <!-- 真心话大冒险 -->
+  <div class="view" id="viewTD">
+    <div class="back" id="tdBack">‹</div>
+    <div class="header">
+      <div class="httl sm">真心话 · 大冒险</div>
+      <div class="hsub">truth or dare, just the two of us</div>
+      <div class="round-pill" id="tdRound">第 1 轮 · <span class="taNameText">TA</span> 出题</div>
+    </div>
+    <div class="td-turn">问题卡 · <b id="tdTurnName">TA</b> 正在等你回答</div>
+    <div class="cardwrap">
+      <div class="qcard">
+        <span class="corner" id="tdCorner">问题卡</span>
+        <div class="qtag" id="tdQtag">question card</div>
+        <div class="qtext" id="tdQuestion">正在想题…</div>
+        <div class="qsrc" id="tdQsrc">✦ <span id="tdSrcName">TA</span> 当场想的题 ✦</div>
+      </div>
+    </div>
+    <div class="ta">
+      <div class="avatar" id="tdAvatar">助</div>
+      <div class="txt" id="tdReact">慢慢想，认真答就好。实在答不上来也没关系——点下面的按钮。</div>
+    </div>
+    <div class="td-bottom">
+      <div class="faillink"><button id="tdFail">答不上来？<b>选真心话或大冒险</b></button></div>
+      <div class="inputrow">
+        <div class="field"><input id="tdInput" maxlength="500" placeholder="在这里写下你的回答…" autocomplete="off"></div>
+        <button class="send" id="tdSend" aria-label="发送">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+        </button>
+      </div>
+      <div class="hint">发送后 <span class="taNameText">TA</span> 会点评你的回答，再出下一题</div>
+    </div>
+
+    <div class="choice-scrim" id="choiceScrim"></div>
+    <div class="choice-sheet" id="choiceSheet">
+      <div class="handle"></div>
+      <div class="stitle">答不上来啦？先选一个</div>
+      <div class="ssub">选好之后 <span class="taNameText">TA</span> 会换一张对应的卡，回答还是写在输入框里</div>
+      <div class="opts">
+        <div class="opt truth" id="pickTruth">
+          <div class="oico">💗</div>
+          <div class="oname">真心话</div>
+          <div class="oen">truth</div>
+          <div class="odesc"><span class="taNameText">TA</span> 问你一个关于自己的小问题，认认真真回答就好。</div>
+        </div>
+        <div class="opt dare" id="pickDare">
+          <div class="oico">🎯</div>
+          <div class="oname">大冒险</div>
+          <div class="oen">dare</div>
+          <div class="odesc"><span class="taNameText">TA</span> 给你一件轻轻松松的小挑战，做完回来告诉 TA 结果。</div>
+        </div>
+      </div>
+      <div class="cancel" id="pickCancel">还没想好 · 回去再想想</div>
+    </div>
+  </div>
+
+  <!-- 大富翁 -->
+  <div class="view" id="viewMono">
+    <div class="back" id="monoBack">‹</div>
+    <div class="mono-head">
+      <div class="httl sm">大富翁 · 小镇漫步</div>
+      <div class="hsub">a little town for our slow afternoons</div>
+      <div class="round-pill" id="monoRound">第 1 回合 · 你的回合</div>
+    </div>
+    <div class="board" id="monoBoard"></div>
+    <div class="info">
+      <div class="ta-bubble">
+        <div class="avatar" id="monoAvatar">助</div>
+        <div class="tabody"><b id="monoBubbleHead">TA · 看了看那家旧书店</b><span id="monoBubbleText">掷个骰子，我们出发去小镇上逛逛吧。</span></div>
+      </div>
+      <div class="legend">
+        <span><i style="background:#6E8FBF"></i>你的店</span>
+        <span><i style="background:#D9828F"></i><span class="taNameText">TA</span> 的店</span>
+        <span>★ 星星 = 游戏币</span>
+      </div>
+    </div>
+    <div class="mono-foot">✦ TA 的回合由当前助手模型决定买不买、怎么说 ✦</div>
+  </div>
+</div>
+
+<script>
+/* ── 基础:状态名用模型昵称(桥注入),桥返回异步结果 ── */
+let TA_NAME = 'TA';
+let USER_ALIAS = '你';
+let metaReady = false;
+
+function applyMeta() {
+  const aw = window.AndroidWorld;
+  if (aw && typeof aw.getGameMeta === 'function') {
+    try {
+      const meta = JSON.parse(aw.getGameMeta()) || {};
+      if (meta.name) TA_NAME = meta.name;
+      if (meta.userAlias) USER_ALIAS = meta.userAlias;
+    } catch (e) {}
+  }
+  document.querySelectorAll('.taNameText').forEach(function (el) { el.textContent = TA_NAME; });
+  document.getElementById('lobbyTaName').textContent = TA_NAME;
+  document.getElementById('tdTurnName').textContent = TA_NAME;
+  document.getElementById('tdSrcName').textContent = TA_NAME;
+  document.getElementById('tdAvatar').textContent = TA_NAME.charAt(0) || '助';
+  document.getElementById('monoAvatar').textContent = TA_NAME.charAt(0) || '助';
+  document.getElementById('tdRound').innerHTML = '第 1 轮 · ' + TA_NAME + ' 出题';
+}
+
+/* 壁纸跟随 */
+const WALL_URLS = {
+  stars: 'assets/bg-stars-blue.jpg', butterfly: 'assets/bg-butterfly-water.jpg', bedroom: 'assets/bg-bedroom-dream.jpg',
+  window: 'assets/bg-window-butterfly.jpg', seaside: 'assets/bg-seaside-stairs.jpg', lemon: 'assets/bg-lemon-soda.jpg',
+  seawindow: 'assets/bg-sea-window.jpg'
+};
+const REGIONS = {
+  header: { cx: 0.5, y0: 0.07, y1: 0.13, halfW: 0.2, label: '页头' },
+  panel: { cx: 0.5, y0: 0.28, y1: 0.62, halfW: 0.32, label: '卡片面板' }
+};
+function applyWall() {
+  let key = 'stars';
+  try {
+    const aw = window.AndroidWorld;
+    if (aw && typeof aw.getWall === 'function') {
+      const w = JSON.parse(aw.getWall()) || {};
+      if (w.wallKey && WALL_URLS[w.wallKey]) key = w.wallKey;
+    }
+  } catch (e) {}
+  document.getElementById('bg').style.backgroundImage = 'url("' + WALL_URLS[key] + '")';
+}
+
+/* AI 请求(异步):window.__gameReply(reqId, resultJsonString) */
+let reqSeq = 0;
+const pendingReplies = {};
+window.__gameReply = function (reqId, raw) {
+  const cb = pendingReplies[reqId];
+  if (!cb) return;
+  delete pendingReplies[reqId];
+  let r;
+  try { r = (typeof raw === 'string') ? JSON.parse(raw) : raw; } catch (e) { r = { ok: false, error: 'bad_reply' }; }
+  cb(r || { ok: false, error: 'empty' });
+};
+function askAI(scene, ctx) {
+  return new Promise(function (resolve) {
+    const aw = window.AndroidWorld;
+    if (!aw || typeof aw.gameAsk !== 'function') { resolve(mockAsk(scene, ctx)); return; }
+    const id = 'g' + (++reqSeq) + '_' + Date.now();
+    pendingReplies[id] = resolve;
+    try { aw.gameAsk(id, scene, JSON.stringify(ctx)); }
+    catch (e) { delete pendingReplies[id]; resolve({ ok: false, error: String(e) }); }
+    setTimeout(function () {
+      if (pendingReplies[id]) { delete pendingReplies[id]; resolve({ ok: false, error: 'timeout' }); }
+    }, 90000);
+  });
+}
+/* 浏览器/无桥时的兜底答案,便于离线预览 */
+function mockAsk(scene, ctx) {
+  const qs = [
+    '如果明天就要搬去另一座城市，你最想带走哪一段记忆？',
+    '最近一次偷偷笑，是因为想起了什么？',
+    '如果你们可以一起开一家小店，会卖什么？',
+    '哪一件小事会让你觉得「今天被好好对待了」？'
+  ];
+  if (scene === 'truth_question') {
+    const n = (ctx && ctx.recent && ctx.recent.length) || 0;
+    return { ok: true, text: qs[n % qs.length] };
+  }
+  if (scene === 'truth_personal') return { ok: true, text: '最近一次因为想起我而笑，是什么时候？' };
+  if (scene === 'truth_react') return { ok: true, text: '这个回答很真诚，我会好好记住的。' };
+  if (scene === 'dare_card') return { ok: true, text: '给 TA 发一句今天最想说的夸奖，然后回来告诉我。' };
+  if (scene === 'dare_react') return { ok: true, text: '完成得很好，奖励你一颗小星星 ✦' };
+  if (scene === 'monopoly_decide') {
+    const buy = !!(ctx && ctx.price <= ctx.money);
+    return { ok: true, text: JSON.stringify({ buy: buy, say: buy ? '买下吧，以后下雨可以来这里坐一会儿。' : '钱不太够，先在门口看看也好。' }) };
+  }
+  return { ok: true, text: '好呀，继续吧。' };
+}
+
+/* ── 视图切换 ── */
+function showView(name) {
+  document.querySelectorAll('.view').forEach(function (v) { v.classList.remove('show'); });
+  document.getElementById(name).classList.add('show');
+}
+function goBackOrLobby(currentView) {
+  if (currentView === 'viewLobby') {
+    const aw = window.AndroidWorld;
+    if (aw && typeof aw.back === 'function') { try { aw.back(); return; } catch (e) {} }
+    return;
+  }
+  showView('viewLobby');
+}
+document.getElementById('lobbyBack').onclick = function () { goBackOrLobby('viewLobby'); };
+document.getElementById('tdBack').onclick = function () { hideChoice(); goBackOrLobby('viewTD'); };
+document.getElementById('monoBack').onclick = function () { goBackOrLobby('viewMono'); };
+document.getElementById('openTruth').onclick = function () { openTruthDare(); };
+document.getElementById('openMono').onclick = function () { openMonopoly(); };
+
+/* ── 真心话大冒险 ── */
+const td = {
+  round: 1,
+  mode: 'question', // question | truth | dare
+  question: '',
+  reaction: '',
+  busy: false,
+  recent: [] // [{q,a}]
+};
+const fallbackQuestions = [
+  '如果明天就要搬去另一座城市，你最想带走哪一段记忆？',
+  '最近一次偷偷笑，是因为想起了什么？',
+  '有什么小事，是你最近特别想和我分享的？'
+];
+const fallbackDare = '给 TA 发一句今天最想说的夸奖，然后回来告诉我。';
+const fallbackPersonal = '最近一次因为想起我而笑，是什么时候？';
+
+function tdSetBusy(busy) {
+  td.busy = busy;
+  document.getElementById('tdSend').disabled = busy;
+  document.getElementById('tdInput').disabled = busy;
+  document.getElementById('tdFail').disabled = busy;
+}
+function tdRender() {
+  const corner = document.getElementById('tdCorner');
+  const qtag = document.getElementById('tdQtag');
+  const question = document.getElementById('tdQuestion');
+  const qsrc = document.getElementById('tdQsrc');
+  const react = document.getElementById('tdReact');
+  const labels = {
+    question: ['问题卡', 'question card', '✦ ' + TA_NAME + ' 当场想的题 ✦'],
+    truth: ['真心话', 'truth', '✦ ' + TA_NAME + ' 问你的真心话 ✦'],
+    dare: ['大冒险', 'dare', '✦ ' + TA_NAME + ' 给你出的挑战 ✦']
+  };
+  const lb = labels[td.mode] || labels.question;
+  corner.textContent = lb[0];
+  qtag.textContent = lb[1];
+  qsrc.textContent = lb[2];
+  question.textContent = td.question || (td.busy ? '正在想题…' : '准备好了就点下面的输入框作答');
+  react.textContent = td.reaction || '慢慢想，认真答就好。实在答不上来也没关系——点上面的按钮。';
+  document.getElementById('tdTurnName').textContent = TA_NAME;
+  document.getElementById('tdRound').innerHTML = '第 ' + td.round + ' 轮 · ' + TA_NAME + ' 出题';
+}
+function tdAskQuestion(personal) {
+  tdSetBusy(true);
+  td.mode = personal ? 'truth' : 'question';
+  td.question = '';
+  td.reaction = '';
+  tdRender();
+  const scene = personal ? 'truth_personal' : 'truth_question';
+  askAI(scene, { round: td.round, recent: td.recent.slice(-6) }).then(function (r) {
+    td.question = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : (personal ? fallbackPersonal : fallbackQuestions[td.round % fallbackQuestions.length]);
+    tdSetBusy(false);
+    tdRender();
+  });
+}
+function tdAnswer() {
+  const input = document.getElementById('tdInput');
+  const answer = (input.value || '').trim();
+  if (!answer || td.busy) return;
+  input.value = '';
+  tdSetBusy(true);
+  td.reaction = '你说：' + answer;
+  tdRender();
+  const asked = td.question;
+  const curMode = td.mode;
+  const scene = curMode === 'dare' ? 'dare_react' : 'truth_react';
+  askAI(scene, { question: asked, answer: answer, round: td.round, kind: curMode }).then(function (r) {
+    td.reaction = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : '我听到了，谢谢你认真回答。';
+    td.recent.push({ q: asked, a: answer });
+    if (td.recent.length > 12) td.recent = td.recent.slice(-12);
+    td.round += 1;
+    td.mode = 'question';
+    tdSetBusy(false);
+    tdRender();
+    // 点评后自动换下一题
+    setTimeout(function () {
+      if (document.getElementById('viewTD').classList.contains('show')) tdAskQuestion(false);
+    }, 900);
+  });
+}
+document.getElementById('tdSend').onclick = tdAnswer;
+document.getElementById('tdInput').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); tdAnswer(); }
+});
+document.getElementById('tdFail').onclick = function () { if (!td.busy) showChoice(); };
+function showChoice() {
+  document.getElementById('choiceScrim').classList.add('show');
+  document.getElementById('choiceSheet').classList.add('show');
+}
+function hideChoice() {
+  document.getElementById('choiceScrim').classList.remove('show');
+  document.getElementById('choiceSheet').classList.remove('show');
+}
+document.getElementById('choiceScrim').onclick = hideChoice;
+document.getElementById('pickCancel').onclick = hideChoice;
+document.getElementById('pickTruth').onclick = function () { hideChoice(); tdAskQuestion(true); };
+document.getElementById('pickDare').onclick = function () {
+  hideChoice();
+  tdSetBusy(true);
+  td.mode = 'dare';
+  td.question = '';
+  td.reaction = '';
+  tdRender();
+  askAI('dare_card', { round: td.round, recent: td.recent.slice(-6) }).then(function (r) {
+    td.question = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : fallbackDare;
+    tdSetBusy(false);
+    tdRender();
+  });
+};
+function openTruthDare() {
+  showView('viewTD');
+  tdRender();
+  if (!td.question && !td.busy) tdAskQuestion(false);
+}
+
+/* ── 大富翁 · 小镇漫步 ── */
+const MONO_TILES = [
+  { name: '起点', icon: '✦', price: 0, home: true },
+  { name: '旧书店', icon: '📚', price: 12 },
+  { name: '花店', icon: '🌷', price: 10 },
+  { name: '咖啡屋', icon: '☕', price: 9 },
+  { name: '面包房', icon: '🥐', price: 9 },
+  { name: '唱片行', icon: '🎵', price: 13 },
+  { name: '邮局', icon: '✉️', price: 7 },
+  { name: '码头', icon: '⛵', price: 11 },
+  { name: '海边灯塔', icon: '🌅', price: 15 },
+  { name: '月台', icon: '🌙', price: 8 },
+  { name: '苏打铺', icon: '🥤', price: 6 },
+  { name: '猫咖', icon: '🐈', price: 10 },
+  { name: '山顶', icon: '⛰️', price: 14 },
+  { name: '溪边小径', icon: '🌿', price: 6 },
+  { name: '林间树屋', icon: '🌲', price: 11 },
+  { name: '便利店', icon: '🏪', price: 8 }
+];
+const MONO_GRID = [
+  [1,1],[2,1],[3,1],[4,1],[5,1],
+  [5,2],[5,3],[5,4],
+  [5,5],[4,5],[3,5],[2,5],[1,5],
+  [1,4],[1,3],[1,2]
+];
+const mono = {
+  pos: { u: 0, t: 0 },
+  money: { u: 30, t: 30 },
+  owner: {}, // tileIndex -> 'u' | 't'
+  turn: 'u',
+  round: 1,
+  dice: 0,
+  diceAnim: false,
+  phase: 'roll', // roll | buy | ai | done
+  currentIdx: 0,
+  comment: '掷个骰子，我们出发去小镇上逛逛吧。',
+  commentTitle: TA_NAME + ' · 在等你掷骰子'
+};
+let monoBusy = false;
+function monoMoneyText(n) { return n + ' ★'; }
+function monoCurrentTile() { return MONO_TILES[mono.currentIdx] || MONO_TILES[0]; }
+function monoDiceHtml(n) {
+  // 3x3 dots layout by value
+  const layouts = {
+    1: [[1,1]],
+    2: [[0,0],[2,2]],
+    3: [[0,0],[1,1],[2,2]],
+    4: [[0,0],[2,0],[0,2],[2,2]],
+    5: [[0,0],[2,0],[1,1],[0,2],[2,2]],
+    6: [[0,0],[2,0],[0,1],[2,1],[0,2],[2,2]]
+  };
+  const dots = layouts[n] || [];
+  let cells = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const on = dots.some(function (d) { return d[0] === c && d[1] === r; });
+    cells.push('<i' + (on ? '' : ' class="d"') + '></i>');
+  }
+  return cells.join('');
+}
+function renderMonopoly() {
+  const board = document.getElementById('monoBoard');
+  let html = '';
+  for (let i = 0; i < MONO_TILES.length; i++) {
+    const t = MONO_TILES[i];
+    const g = MONO_GRID[i];
+    let cls = 'tile' + (t.home ? ' home' : '');
+    if (mono.owner[i] === 'u') cls += ' own-u';
+    if (mono.owner[i] === 't') cls += ' own-t';
+    if (i === mono.pos.u || i === mono.pos.t) cls += ' here';
+    const ownerLabel = mono.owner[i] === 'u' ? '你的店' : (mono.owner[i] === 't' ? 'TA 的店' : (t.price > 0 ? t.price + ' ★' : '星星 +5'));
+    let toks = '';
+    if (mono.pos.u === i) toks += '<span class="tok u">你</span>';
+    if (mono.pos.t === i) toks += '<span class="tok t">' + (TA_NAME.charAt(0) || 'TA') + '</span>';
+    html += '<div class="' + cls + '" style="grid-column:' + g[0] + ';grid-row:' + g[1] + '">' +
+      (t.home ? '' : '<div class="band"></div>') +
+      '<div class="ic">' + t.icon + '</div><div class="nm">' + t.name + '</div>' +
+      '<div class="pr">' + ownerLabel + '</div>' +
+      (toks ? '<div class="tokens">' + toks + '</div>' : '') + '</div>';
+  }
+  const cur = monoCurrentTile();
+  const curOwner = mono.owner[mono.currentIdx];
+  let stateLine = '';
+  if (mono.phase === 'roll') {
+    stateLine = mono.turn === 'u'
+      ? '轮到你了 · 点下面掷骰子'
+      : '<span class="badge-wait">' + TA_NAME + ' 正在掷骰子…</span>';
+  } else if (mono.phase === 'buy') {
+    stateLine = '走到 <b>' + cur.name + '</b><br>' + (curOwner === 'u' ? '你的店' : (curOwner === 't' ? TA_NAME + ' 的店' : '无人认领 · ' + cur.price + ' ★'));
+  } else if (mono.phase === 'ai') {
+    stateLine = '<span class="badge-wait">' + TA_NAME + ' 正在想…</span>';
+  }
+  let actions = '';
+  if (mono.phase === 'roll' && mono.turn === 'u') {
+    actions = '<div class="mono-actions"><button class="mbtn primary" id="monoRoll">掷骰子 🎲</button></div>';
+  } else if (mono.phase === 'buy' && mono.turn === 'u') {
+    const canAfford = mono.money.u >= cur.price;
+    actions = '<div class="mono-actions">' +
+      '<button class="mbtn" id="monoPass">路过</button>' +
+      '<button class="mbtn primary" id="monoBuy"' + (canAfford ? '' : ' disabled') + '>买下' + cur.name + ' · ' + cur.price + ' ★</button></div>';
+  } else if (mono.phase === 'ai' || mono.turn === 't') {
+    actions = '<div class="mono-actions"><button class="mbtn" disabled>等 ' + TA_NAME + ' …</button></div>';
+  } else {
+    actions = '<div class="mono-actions"><button class="mbtn primary" id="monoRoll">掷骰子 🎲</button></div>';
+  }
+  html += '<div class="center-panel">' +
+    '<div class="ctitle">小镇漫步</div>' +
+    '<div class="cen">town walk</div>' +
+    '<div class="dice"><div class="die">' + monoDiceHtml(mono.dice || 1) + '</div>' +
+    '<div class="dres">' + (mono.dice ? '你掷出了<br><b>' + mono.dice + ' 步</b>' : '轮到你了<br><b>掷骰子</b>') + '</div></div>' +
+    '<div class="curtile">' + stateLine + '</div>' +
+    actions +
+    '</div>';
+  board.innerHTML = html;
+  document.getElementById('monoRound').textContent = '第 ' + mono.round + ' 回合 · ' + (mono.turn === 'u' ? '你的回合' : TA_NAME + ' 的回合');
+  document.getElementById('monoBubbleHead').textContent = mono.commentTitle || (TA_NAME + ' · 看着小镇');
+  document.getElementById('monoBubbleText').textContent = mono.comment || '';
+  document.getElementById('monoAvatar').textContent = TA_NAME.charAt(0) || '助';
+  const rollBtn = document.getElementById('monoRoll');
+  if (rollBtn) rollBtn.onclick = monoUserRoll;
+  const passBtn = document.getElementById('monoPass');
+  if (passBtn) passBtn.onclick = function () { monoPassOrBuy(false); };
+  const buyBtn = document.getElementById('monoBuy');
+  if (buyBtn) buyBtn.onclick = function () { monoPassOrBuy(true); };
+}
+function monoSetComment(title, text) {
+  mono.commentTitle = title;
+  mono.comment = text;
+}
+function monoUserRoll() {
+  if (monoBusy || mono.turn !== 'u' || mono.phase !== 'roll') return;
+  monoBusy = true;
+  mono.dice = 1 + Math.floor(Math.random() * 6);
+  const from = mono.pos.u;
+  const to = (from + mono.dice) % MONO_TILES.length;
+  if (to < from) { mono.money.u += 5; }
+  mono.pos.u = to;
+  mono.currentIdx = to;
+  const t = MONO_TILES[to];
+  monoSetComment(TA_NAME + ' · 看你掷出了 ' + mono.dice, '走到了「' + t.name + '」。' + (t.home ? '刚好回到起点，领 5 颗星星 ★' : ''));
+  if (t.home) {
+    mono.phase = 'done';
+  } else if (mono.owner[to] === undefined) {
+    mono.phase = 'buy';
+  } else if (mono.owner[to] === 't') {
+    const rent = Math.max(1, Math.ceil(t.price / 2));
+    mono.money.u -= rent; mono.money.t += rent;
+    monoSetComment(TA_NAME + ' · ' + t.name + ' 是 TA 的店', '「' + t.name + '」是 TA 的店，交过路费 ' + rent + ' ★。');
+    mono.phase = 'done';
+  } else {
+    monoSetComment(TA_NAME + ' · 回到自家小店', '这是你自己的店，歇口气。');
+    mono.phase = 'done';
+  }
+  monoBusy = false;
+  renderMonopoly();
+  if (mono.phase === 'done') setTimeout(monoEndUserTurn, 900);
+}
+function monoPassOrBuy(buy) {
+  if (monoBusy || mono.turn !== 'u' || mono.phase !== 'buy') return;
+  const t = monoCurrentTile();
+  if (buy) {
+    if (mono.money.u < t.price) return;
+    mono.money.u -= t.price;
+    mono.owner[mono.currentIdx] = 'u';
+    monoSetComment(TA_NAME + ' · 你买下了 ' + t.name, '「' + t.name + '」变成你的店了 ✦');
+  } else {
+    monoSetComment(TA_NAME + ' · 你路过了 ' + t.name, '没关系，下次再来看看。');
+  }
+  mono.phase = 'done';
+  renderMonopoly();
+  setTimeout(monoEndUserTurn, 700);
+}
+function monoEndUserTurn() {
+  if (mono.turn !== 'u') return;
+  mono.turn = 't';
+  mono.phase = 'roll';
+  mono.dice = 0;
+  renderMonopoly();
+  monoAiTurn();
+}
+function monoAiTurn() {
+  monoBusy = true;
+  mono.phase = 'ai';
+  setTimeout(function () {
+    mono.dice = 1 + Math.floor(Math.random() * 6);
+    const from = mono.pos.t;
+    const to = (from + mono.dice) % MONO_TILES.length;
+    if (to < from) mono.money.t += 5;
+    mono.pos.t = to;
+    mono.currentIdx = to;
+    const t = MONO_TILES[to];
+    renderMonopoly();
+    if (t.home) {
+      monoSetComment(TA_NAME + ' · 也走到了起点', '回到起点啦，领了 5 颗星星 ★');
+      setTimeout(monoFinishAiTurn, 900);
+      return;
+    }
+    if (mono.owner[to] === 'u') {
+      const rent = Math.max(1, Math.ceil(t.price / 2));
+      mono.money.t -= rent; mono.money.u += rent;
+      monoSetComment(TA_NAME + ' · 逛到了你的店', '「' + t.name + '」原来是你的店呀，过路费 ' + rent + ' ★ 给你。');
+      setTimeout(monoFinishAiTurn, 1000);
+      return;
+    }
+    if (mono.owner[to] === 't') {
+      monoSetComment(TA_NAME + ' · 回到自家小店', '又逛回自己的「' + t.name + '」啦。');
+      setTimeout(monoFinishAiTurn, 900);
+      return;
+    }
+    // 无主店:问模型买不买
+    askAI('monopoly_decide', {
+      tile: { name: t.name, price: t.price },
+      price: t.price,
+      money: mono.money.t,
+      userMoney: mono.money.u,
+      round: mono.round,
+      yourProperties: Object.keys(mono.owner).filter(function (k) { return mono.owner[k] === 't'; }).map(function (k) { return MONO_TILES[k].name; })
+    }).then(function (r) {
+      let decision = { buy: mono.money.t >= t.price && mono.money.t > 5, say: '嗯……我看看。' };
+      if (r && r.ok && r.text) {
+        const raw = r.text.trim();
+        let parsed = null;
+        const a = raw.indexOf('{'); const b = raw.lastIndexOf('}');
+        if (a >= 0 && b > a) { try { parsed = JSON.parse(raw.substring(a, b + 1)); } catch (e) {} }
+        if (parsed && typeof parsed === 'object') {
+          decision = { buy: !!parsed.buy, say: (parsed.say || parsed.words || '').toString() || decision.say };
+        } else {
+          decision = { buy: mono.money.t >= t.price && mono.money.t > 5, say: raw };
+        }
+      }
+      const canBuy = mono.money.t >= t.price;
+      const willBuy = canBuy && decision.buy;
+      if (willBuy) {
+        mono.money.t -= t.price;
+        mono.owner[to] = 't';
+      }
+      monoSetComment(TA_NAME + ' · 看了看那家' + t.name, (decision.say || '').trim() || (willBuy ? '买下吧。' : '这次先路过。') + (willBuy ? '' : '（「' + t.name + '」无人认领）'));
+      setTimeout(monoFinishAiTurn, 900);
+    });
+  }, 700);
+}
+function monoFinishAiTurn() {
+  monoBusy = false;
+  mono.turn = 'u';
+  mono.round += 1;
+  mono.phase = 'roll';
+  mono.dice = 0;
+  renderMonopoly();
+}
+function openMonopoly() {
+  showView('viewMono');
+  // 每次进来重置一局新的(保持简单)
+  mono.pos = { u: 0, t: 0 };
+  mono.money = { u: 30, t: 30 };
+  mono.owner = {};
+  mono.turn = 'u';
+  mono.round = 1;
+  mono.dice = 0;
+  mono.phase = 'roll';
+  mono.currentIdx = 0;
+  mono.commentTitle = TA_NAME + ' · 在等你掷骰子';
+  mono.comment = '掷个骰子，我们出发去小镇上逛逛吧。';
+  monoBusy = false;
+  renderMonopoly();
+}
+
+/* ── 启动 ── */
+(function init() {
+  applyMeta();
+  applyWall();
+  document.getElementById('viewLobby').classList.add('show');
+})();
+</script>
+</body>
+</html>

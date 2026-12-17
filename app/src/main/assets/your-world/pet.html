@@ -267,6 +267,92 @@
   .thumb .name { font-size: 12px; color: #9a97a6; margin-top: 6px; }
   .thumb.active .name { color: #CBD7EE; font-weight: 600; }
   .note { font-size: 12px; color: #8a8795; max-width: 250px; line-height: 1.7; margin-top: 10px; }
+
+  /* ── 宠物放归 / 自然栖息地 ── */
+  .habrow { text-align: center; margin-top: 8px; position: relative; z-index: 5; }
+  .habpill { font-family: inherit; font-size: 11px; letter-spacing: 1.5px; color: #4E6A9C;
+    background: var(--panelbg, rgba(255,255,255,.62)); border: 1px solid var(--c-line, rgba(110,140,190,.45));
+    border-radius: 999px; padding: 5px 14px; cursor: pointer; }
+  .srelease { position: relative; z-index: 2; }
+  .relbox { margin-top: 9px; padding: 10px 11px; border-radius: 11px;
+    background: linear-gradient(135deg, rgba(214,236,214,.58), rgba(226,240,247,.66));
+    border: 1px solid rgba(93,140,104,.28); }
+  .relbox .rt { display: flex; justify-content: space-between; align-items: center; }
+  .relbox .rt b { font-size: 12.5px; letter-spacing: 2px; color: #3F6148; }
+  .relbox .rtag { font-size: 9px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.7);
+    border: 1px solid rgba(93,140,104,.3); color: #4E7557; }
+  .relbox .rb { font-size: 10.5px; line-height: 1.65; color: #547062; margin-top: 4px; }
+  .relbox .rb b { color: #3F6148; }
+  .relbox .rrow { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
+  .relbox .rhab { font-size: 10px; color: #3F6148; background: rgba(255,255,255,.62);
+    border: 1px dashed rgba(93,140,104,.4); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+  .relbox .rbtn { margin-left: auto; font-family: inherit; font-size: 11px; letter-spacing: 1px;
+    padding: 6px 13px; border-radius: 999px; border: 1px solid rgba(74,116,86,.55);
+    background: #EAF4E8; color: #3F6148; cursor: pointer; white-space: nowrap; }
+  #relov { z-index: 45; background: rgba(16,26,46,.5); }
+  .reldlg { position: absolute; left: 34px; right: 34px; top: 50%; transform: translateY(-50%);
+    background: var(--paper, #F7FAFF); border-radius: 16px; padding: 20px 18px 16px;
+    box-shadow: 0 20px 48px rgba(8,16,32,.4); text-align: center; }
+  .reldlg::before { content: ''; position: absolute; inset: 7px; border: 1px dashed rgba(110,140,190,.38);
+    border-radius: 11px; pointer-events: none; }
+  .reldlg > * { position: relative; z-index: 2; }
+  .relphoto { width: 64px; height: 64px; margin: 0 auto 11px; border-radius: 16px;
+    background-color: rgba(255,255,255,.75); background-repeat: no-repeat;
+    background-size: 300% 200%; background-position: 0 0;
+    border: 1px solid rgba(93,140,104,.35); box-shadow: 0 6px 16px rgba(63,97,72,.18); }
+  .reltitle { font-size: 17px; letter-spacing: 2px; color: #33435F; }
+  .relhab { display: inline-flex; align-items: center; gap: 5px; margin-top: 7px; font-size: 10.5px;
+    letter-spacing: 1px; color: #3F6148; background: #E7F2E6; border: 1px dashed rgba(93,140,104,.45);
+    padding: 4px 12px; border-radius: 999px; }
+  .relbody { font-size: 12px; line-height: 1.85; color: #52617D; margin-top: 11px; text-align: left; }
+  .relbody b { color: #3F6148; }
+  .relnote { font-size: 10.5px; line-height: 1.7; color: #8194B4; margin-top: 8px; padding-top: 8px;
+    border-top: 1px dashed rgba(110,140,190,.3); text-align: left; }
+  .relbtns { display: flex; gap: 10px; margin-top: 14px; }
+  .relbtn { flex: 1; font-family: inherit; font-size: 12px; letter-spacing: 2px; height: 38px;
+    border-radius: 999px; cursor: pointer; }
+  .relbtn.ghost { background: var(--paper, #fff); border: 1px solid rgba(110,140,190,.45); color: #5B7FB8; }
+  .relbtn.go { background: linear-gradient(135deg, #6E9A79, #5C8767); color: #fff; border: none;
+    box-shadow: 0 6px 14px rgba(74,116,86,.3); }
+  #habov { z-index: 46; background: rgba(16,26,46,.42); }
+  .habpage { position: absolute; inset: 0; background: var(--paper, #F4F8FD); overflow-y: auto; padding: 36px 16px 30px; }
+  .habclose { position: absolute; top: 18px; left: 18px; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--panelbg, rgba(255,255,255,.7)); border: 1px solid var(--c-line, rgba(110,140,190,.4));
+    color: #7A8CAE; font-size: 15px; cursor: pointer; font-family: inherit; z-index: 3; }
+  .habttl { text-align: center; font-size: 23px; letter-spacing: 6px; text-indent: 6px; color: var(--c-wel, #42537A); }
+  .habsub { text-align: center; font-family: "Segoe Script", cursive; font-size: 11px; color: #8194B4; margin-top: 4px; }
+  .habtabs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 13px; position: relative; z-index: 2; }
+  .habtab { font-family: inherit; font-size: 10.5px; letter-spacing: 1px; padding: 4px 11px; border-radius: 999px;
+    background: rgba(255,255,255,.6); border: 1px solid rgba(110,140,190,.3); color: #7A8CAE; cursor: pointer; }
+  .habtab.on { background: #E7EFFA; border-color: rgba(91,127,184,.55); color: #42537A; }
+  .hablist { margin-top: 12px; position: relative; z-index: 2; }
+  .habregion { border-radius: 16px; padding: 12px 12px 10px; margin-bottom: 11px; border: 1px solid rgba(110,140,190,.22); }
+  .habregion.forest { background: linear-gradient(140deg, rgba(220,238,218,.88), rgba(238,246,240,.9)); }
+  .habregion.highland { background: linear-gradient(140deg, rgba(214,225,240,.9), rgba(238,242,250,.92)); }
+  .habregion.moonfield { background: linear-gradient(140deg, rgba(224,219,240,.9), rgba(242,238,250,.92)); }
+  .habregion.stream { background: linear-gradient(140deg, rgba(214,235,240,.9), rgba(236,247,250,.92)); }
+  .habregion.starfield { background: linear-gradient(140deg, rgba(219,224,246,.9), rgba(236,239,252,.92)); }
+  .habrhead { display: flex; align-items: baseline; gap: 8px; }
+  .habrhead h2 { font-size: 15px; letter-spacing: 4px; font-weight: 500; color: #3C4C68; margin: 0; }
+  .habrhead .cnt { margin-left: auto; font-size: 10px; color: #7A8CAE; }
+  .habrdesc { font-size: 10px; color: #7C8DA6; margin-top: 2px; }
+  .habcard { position: relative; display: flex; gap: 10px; align-items: flex-start; margin-top: 9px;
+    background: rgba(255,255,255,.66); border: 1px solid rgba(110,140,190,.2); border-radius: 12px; padding: 8px 10px; }
+  .habavatar { width: 50px; height: 50px; flex: 0 0 auto; border-radius: 13px;
+    background-color: rgba(255,255,255,.78); background-repeat: no-repeat;
+    background-size: 300% 200%; background-position: 0 0;
+    border: 1px solid rgba(110,140,190,.35); box-shadow: 0 4px 10px rgba(50,70,110,.14); }
+  .habinfo { flex: 1; min-width: 0; }
+  .habname { font-size: 13px; letter-spacing: 2px; color: #364661; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .habsp { font-size: 9px; letter-spacing: 0; color: #8194B4; background: rgba(255,255,255,.7);
+    border: 1px solid rgba(110,140,190,.25); border-radius: 999px; padding: 1px 7px; }
+  .habstamp { position: absolute; right: 8px; top: 8px; font-size: 8px; letter-spacing: 1px; color: #5D7F66;
+    border: 1px solid rgba(93,127,102,.5); border-radius: 4px; padding: 2px 4px; transform: rotate(7deg);
+    background: rgba(255,255,255,.55); }
+  .habmeta { font-size: 10px; color: #8194B4; margin-top: 3px; }
+  .habword { font-size: 10.5px; line-height: 1.6; color: #5C6E89; margin-top: 3px; font-style: italic; }
+  .habempty { text-align: center; font-size: 12px; color: #8194B4; line-height: 2; padding: 40px 10px; }
+  .habfoot { text-align: center; font-size: 10px; letter-spacing: 1.5px; color: #8194B4; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -292,6 +378,7 @@
         </div>
         <div class="hsub">- little pet -</div>
         <div class="statline" id="statline"></div>
+        <div class="habrow"><button class="habpill" id="habEntry">✦ 自然栖息地 · <span id="habN">0</span></button></div>
       </div>
 
       <div id="zone">
@@ -377,6 +464,7 @@
         <div class="schips" id="schips"></div>
         <div class="smeta" id="smeta"></div>
         <div class="salbum" id="salbum"></div>
+        <div class="srelease" id="srelease"></div>
         <div class="sbtns">
           <button class="sbtn primary" id="sfeed">喂一喂</button>
           <button class="sbtn" onclick="hideSheet()">收起 ▴</button>
@@ -393,6 +481,31 @@
         <div class="sbtns">
           <button class="sbtn" onclick="hideAdopt()">先不领啦</button>
         </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="relov">
+      <div class="reldlg">
+        <div class="relphoto" id="relphoto"></div>
+        <div class="reltitle" id="reltitle"></div>
+        <div class="relhab" id="relhab"></div>
+        <div class="relbody" id="relbody"></div>
+        <div class="relnote" id="relnote"></div>
+        <div class="relbtns">
+          <button class="relbtn ghost" id="relCancel">再想想</button>
+          <button class="relbtn go" id="relConfirm">送它去自然</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="habov">
+      <div class="habpage">
+        <button class="habclose" id="habClose">✕</button>
+        <div class="habttl">自然栖息地</div>
+        <div class="habsub">where the old friends live now</div>
+        <div class="habtabs" id="habTabs"></div>
+        <div class="hablist" id="habList"></div>
+        <div class="habfoot">✦ 放归不可撤回 · 它们会一直记得你 ✦</div>
       </div>
     </div>
 
@@ -494,6 +607,9 @@
   ];
   let activeIdx = 0;
   const pantry = { count: 5 };
+  let RELEASED = [];
+  let HAB_FILTER = 'all';
+  let pendingReleasePetId = null;
 
   /* ── 壁纸取色兜底(同其他页)── */
   const imgCache = {};
@@ -830,6 +946,7 @@
     renderPantry();
     renderDots();
     renderMini();
+    renderHabEntry();
     const p = PETS[activeIdx];
     const sp = SPECIES[p.sp];
     const file = sheetFile(sp, p);
@@ -1060,6 +1177,7 @@
             : '<div class="arow"><span class="ltxt">还没进阶过 · 多陪陪它,长大就有纪念了</span></div>');
       }
     }
+    renderReleaseBlock(p);
     const fb = document.getElementById('sfeed');
     if (p.sp === 'egg') {
       if (p.hatchReady) {
@@ -1175,6 +1293,161 @@
     });
   }
 
+  /* ── 宠物放归与自然栖息地 ── */
+  const HABITAT_MAP = { 'forest':'forest', 'cove-cat':'forest', 'tide':'highland', 'cove-dog':'highland', 'moon':'moonfield', 'otter':'stream', 'stardust':'starfield' };
+  const HABITAT_NAMES = { forest:'森林', highland:'高山', moonfield:'月野', stream:'溪流', starfield:'星海' };
+  const HABITAT_ICON = { forest:'🌲', highland:'⛰', moonfield:'🌙', stream:'💧', starfield:'✦' };
+  const HABITAT_DESC = {
+    forest: '树影间有会发光的苔藓，长耳的家伙在这里最自在',
+    highland: '云海从脚下漫过，适合喜欢抱月光珠的潮汐蛟龙',
+    moonfield: '月亮升起的草甸，月光绒兽会在这里晒月亮',
+    stream: '溪水叮咚的山谷，水獭会在这里筑一个暖窝',
+    starfield: '星星落满的山脊，独角兽会在这里追着星光跑'
+  };
+  const RELEASE_WORDS = {
+    forest: '愿你每天都有新叶子可以闻。',
+    tide: '云海散开的时候，会想起你。',
+    moon: '今晚的月亮很圆，你也抬头看看呀。',
+    otter: '流水会替我记住你的声音。',
+    stardust: '我在星星最多的山脊上，替你留了一颗。',
+    'cove-cat': '窗台的阳光，我会替你晒着。',
+    'cove-dog': '山顶的风很大，我会跑得稳稳的。'
+  };
+  function habitatOf(sp) { return HABITAT_MAP[sp] || 'forest'; }
+  function habitatNameOf(sp) { return HABITAT_NAMES[habitatOf(sp)] || '自然'; }
+  function releaseWordOf(sp) { return RELEASE_WORDS[sp] || '我会在远方好好生活，也会记得你。'; }
+  function spriteOfPet(p) {
+    var sp = SPECIES[p.sp];
+    if (!sp) return '';
+    return ((typeof p.stage === 'number' && p.stage >= 2 && sp.adultFile) ? sp.adultFile : sp.file);
+  }
+  function renderHabEntry() {
+    var n = document.getElementById('habN');
+    if (n) n.textContent = (RELEASED || []).length;
+  }
+  function renderReleaseBlock(p) {
+    var box = document.getElementById('srelease');
+    if (!box) return;
+    if (!p || p.sp === 'egg' || (typeof p.stage === 'number' ? p.stage : 0) < 2) { box.innerHTML = ''; return; }
+    var hn = habitatNameOf(p.sp);
+    box.innerHTML = '<div class="relbox">' +
+      '<div class="rt"><b>放归自然</b><span class="rtag">成熟期已解锁</span></div>' +
+      '<div class="rb">它已经长大啦，可以去更适合它的远方生活。放归后它会<b>永久离开小屋</b>，留下一张放归纪念卡。</div>' +
+      '<div class="rrow"><span class="rhab">' + (HABITAT_ICON[habitatOf(p.sp)] || '🌿') + ' 归处 · ' + hn + '</span>' +
+      '<button class="rbtn" id="sreleaseBtn">放归到' + hn + '…</button></div></div>';
+    document.getElementById('sreleaseBtn').onclick = function () { openReleaseDialog(p); };
+  }
+  function openReleaseDialog(p) {
+    if (!p || p.sp === 'egg' || (typeof p.stage === 'number' ? p.stage : 0) < 2) {
+      hint('它还小，要到成熟期（成长 100、陪伴 14 天）才能放归自然');
+      return;
+    }
+    pendingReleasePetId = p.id;
+    var hn = habitatNameOf(p.sp);
+    var kind = (SPECIES[p.sp] && SPECIES[p.sp].kind) || '宠物';
+    var photo = document.getElementById('relphoto');
+    photo.style.backgroundImage = 'url("' + spriteOfPet(p) + '")';
+    document.getElementById('reltitle').textContent = '放归「' + p.name + '」到' + hn + '？';
+    document.getElementById('relhab').textContent = (HABITAT_ICON[habitatOf(p.sp)] || '🌿') + ' 归处 · ' + hn;
+    document.getElementById('relbody').innerHTML = kind + '属于<b>' + hn + '</b>。它已经长到' +
+      (p.stageName || '成熟期') + '，是时候去更辽阔的地方了。<br>' +
+      '放归后它会<b>永久离开小屋</b>，不能再召回；你会在「自然栖息地」得到一张放归纪念卡。';
+    document.getElementById('relnote').textContent = '它的成长纪念册会一起带走；宠物日记里会留下「放归」这一笔。卡片上的话：「' +
+      releaseWordOf(p.sp) + '」';
+    document.getElementById('relConfirm').textContent = '送它去' + hn;
+    document.getElementById('relov').classList.add('show');
+  }
+  function afterReleased(oldName, hn) {
+    return function () {
+      if (!PETS.length) { hideSheet(); openAdopt(); }
+      else {
+        if (activeIdx >= PETS.length) activeIdx = PETS.length - 1;
+        hideSheet(); renderAll();
+      }
+      hint('「' + oldName + '」放归到了' + hn + '，在自然栖息地留念 ✦', true);
+    };
+  }
+  document.getElementById('relCancel').onclick = function () { document.getElementById('relov').classList.remove('show'); };
+  document.getElementById('relov').addEventListener('click', function (ev) { if (ev.target === this) this.classList.remove('show'); });
+  document.getElementById('relConfirm').onclick = function () {
+    var id = pendingReleasePetId;
+    var pet = PETS.filter(function (x) { return x.id === id; })[0];
+    if (!pet) { document.getElementById('relov').classList.remove('show'); return; }
+    var oldName = pet.name;
+    var hn = habitatNameOf(pet.sp);
+    document.getElementById('relov').classList.remove('show');
+    var AW = window.AndroidWorld;
+    if (AW && typeof AW.releasePet === 'function') {
+      var st = null;
+      try { st = JSON.parse(AW.releasePet(id, null)); } catch (e) {}
+      if (st && !st.error) {
+        applyState(st);
+        afterReleased(oldName, hn)();
+        return;
+      }
+    }
+    // 浏览器/无桥兜底：本地模拟移除并写一张纪念卡
+    var idx = PETS.findIndex(function (x) { return x.id === id; });
+    if (idx >= 0) PETS.splice(idx, 1);
+    (RELEASED = RELEASED || []).push({
+      id: String(Date.now()), name: oldName, species: pet.sp,
+      speciesKind: (SPECIES[pet.sp] && SPECIES[pet.sp].kind) || '灵宠',
+      gender: pet.gender === '妹妹' ? 'girl' : 'boy',
+      genderLabel: pet.gender === '妹妹' ? '小妹妹' : '小弟弟',
+      isGolden: !!pet.golden, stageName: pet.stageName || '成熟期',
+      habitat: habitatOf(pet.sp), habitatName: hn,
+      word: releaseWordOf(pet.sp), releasedAt: Date.now()
+    });
+    if (activeIdx >= PETS.length) activeIdx = Math.max(0, PETS.length - 1);
+    afterReleased(oldName, hn)();
+  };
+  function renderHabitat() {
+    var tabs = document.getElementById('habTabs');
+    var list = document.getElementById('habList');
+    if (!tabs || !list) return;
+    var all = RELEASED || [];
+    var tabDefs = [['all', '全部']].concat(Object.keys(HABITAT_NAMES).map(function (k) { return [k, HABITAT_NAMES[k]]; }));
+    tabs.innerHTML = tabDefs.map(function (t) {
+      return '<button class="habtab' + (HAB_FILTER === t[0] ? ' on' : '') + '" data-hab="' + t[0] + '">' + t[1] + '</button>';
+    }).join('');
+    tabs.querySelectorAll('.habtab').forEach(function (b) {
+      b.onclick = function () { HAB_FILTER = b.dataset.hab; renderHabitat(); };
+    });
+    var items = all.filter(function (r) { return HAB_FILTER === 'all' || r.habitat === HAB_FILTER; });
+    if (!items.length) {
+      list.innerHTML = '<div class="habempty">' + (all.length
+        ? '这里还没有放归的老朋友。'
+        : '还没有老朋友放归到自然里。<br>宠物到成熟期后，可以在档案卡里「放归自然」。') + '</div>';
+      return;
+    }
+    var order = ['forest', 'highland', 'moonfield', 'stream', 'starfield'];
+    list.innerHTML = order.filter(function (h) {
+      return items.some(function (r) { return r.habitat === h; });
+    }).map(function (h) {
+      var rows = items.filter(function (r) { return r.habitat === h; });
+      return '<div class="habregion ' + h + '">' +
+        '<div class="habrhead"><h2>' + HABITAT_NAMES[h] + '</h2><span class="cnt">' + rows.length + ' 位老朋友</span></div>' +
+        '<div class="habrdesc">' + (HABITAT_DESC[h] || '') + '</div>' +
+        rows.map(function (r) {
+          var sp = SPECIES[r.species] || {};
+          var file = sp.adultFile ? sp.adultFile : (sp.file || '');
+          var d = new Date(r.releasedAt || Date.now());
+          var dateStr = (d.getMonth() + 1) + '月' + d.getDate() + '日放归 · ' + (r.stageName || '成熟期') + '时离开';
+          return '<div class="habcard"><div class="habavatar" style="background-image:url(\'' + file + '\')"></div>' +
+            '<div class="habinfo"><span class="habstamp">已放归</span>' +
+            '<div class="habname">' + r.name + ' <span class="habsp">' + (r.speciesKind || sp.kind || '灵宠') + ' · ' + (r.genderLabel || '') + '</span></div>' +
+            '<div class="habmeta">' + dateStr + '</div>' +
+            '<div class="habword">「' + (r.word || '') + '」</div></div></div>';
+        }).join('') + '</div>';
+    }).join('');
+  }
+  document.getElementById('habEntry').onclick = function () {
+    renderHabitat();
+    document.getElementById('habov').classList.add('show');
+  };
+  document.getElementById('habClose').onclick = function () { document.getElementById('habov').classList.remove('show'); };
+  document.getElementById('habov').addEventListener('click', function (ev) { if (ev.target === this) this.classList.remove('show'); });
+
   /* ── 启动 ── */
   (async function boot() {
     /* 首屏只等现有宠物实际用到的图集(按 stage 选 base/adult,去重);
@@ -1245,6 +1518,8 @@
       PETS.push(p);
     });
     pantry.count = st.pantry || 0;
+    RELEASED = st.released || [];
+    renderHabEntry();
     if (st.full) { /* 满员提示由领养浮层自己算,这里不重复 */ }
   }
 

@@ -30,6 +30,7 @@ import me.rerere.rikkahub.ui.pages.discover.SocialBadgeVM
 import me.rerere.rikkahub.ui.pages.setting.SettingVM
 import me.rerere.rikkahub.ui.pages.share.handler.ShareHandlerVM
 import me.rerere.rikkahub.ui.pages.translator.TranslatorVM
+import me.rerere.rikkahub.ui.pages.groupchat.ModelGroupChatVM
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -103,4 +104,12 @@ val viewModelModule = module {
     viewModelOf(::FavoriteVM)
     viewModelOf(::SearchVM)
     viewModelOf(::StatsVM)
+    viewModel<ModelGroupChatVM> { params ->
+        ModelGroupChatVM(
+            assistantIdParam = params.get(),
+            settingsStore = get(),
+            repository = get(),
+            consult = get(),
+        )
+    }
 }

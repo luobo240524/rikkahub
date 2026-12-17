@@ -19,4 +19,19 @@ sealed class UIMessageAnnotation {
     @Serializable
     @SerialName("inner_voice")
     data class InnerVoice(val text: String) : UIMessageAnnotation()
+
+    /**
+     * 上下文用量构成:本次请求输入的 token 分类估算(提示词/记忆/技能/工具/历史消息/其它)。
+     * 存的是各类估算值,界面按占比展示并可按本次实际 prompt token 折算总量。
+     */
+    @Serializable
+    @SerialName("context_usage")
+    data class ContextUsage(
+        val prompt: Int = 0,
+        val memory: Int = 0,
+        val skills: Int = 0,
+        val tools: Int = 0,
+        val history: Int = 0,
+        val other: Int = 0,
+    ) : UIMessageAnnotation()
 }

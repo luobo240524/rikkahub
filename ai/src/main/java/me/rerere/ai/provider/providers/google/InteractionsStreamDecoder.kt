@@ -22,6 +22,7 @@ import me.rerere.common.http.jsonPrimitiveOrNull
  */
 internal class InteractionsStreamDecoder(
     private val fallbackModel: String? = null,
+    private val endpoint: String? = null,
 ) : StreamChunkDecoder {
     private val steps = linkedMapOf<Int, StepState>()
     private var interactionId: String? = null
@@ -77,7 +78,10 @@ internal class InteractionsStreamDecoder(
     private fun captureInteraction(interaction: JsonObject?) {
         if (interaction == null) return
         interaction.stringOrNull("id")?.let { interactionId = it }
-        interaction.stringOrNull("model")?.let { model = it }
+        interaction.stringOrNull("model")?.let {
+            model = it
+            me.rerere.ai.provider.ModelRouteGuard.check(fallbackModel, it, endpoint)
+        }
         interaction.stringOrNull("status")?.let { status = it }
     }
 

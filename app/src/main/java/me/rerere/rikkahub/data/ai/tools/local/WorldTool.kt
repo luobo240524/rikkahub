@@ -34,6 +34,8 @@ import me.rerere.rikkahub.service.WorldLetterDeliveryWorker
 private val WORLD_PROMPT =
     "world_read/world_write 是你们共同的小世界(碎碎念/留灯/花园/宠物/邮局信件):粮仓每聊一轮 +1,喂食消耗;" +
         "宠物要喂要陪,蛋攒孵化信号(普通满 7、稀有金蛋满 9)破壳;" +
+        "宠物到成熟期后可以放归自然(release_pet,或对方在宠物页点「放归自然」):按物种去森林/高山/月野/溪流/星海," +
+        "永久离开小屋并留下一张放归纪念卡(可传 note 写告别语);" +
         "花按时间慢慢长(有水分才长,约 2~6 天开花),渴了要浇水,长虫长草要除虫除草;" +
         "开花两天内可以剪下来(harvest,切花进花瓶),花瓶里的花可以按花种和支数自选扎成束送给对方(give_flowers,混搭用 bouquet;" +
         "world_read 的【花瓶】会列出每种花现有几支);" +
@@ -474,7 +476,9 @@ internal fun buildWorldWriteTool(
         "thirstiest pot, clear pests and weeds, fertilize the slowest growing pot, cut a blooming plant into the vase, " +
         "tidy a wilted pot), sow (plant a flower in an empty pot), give_flowers (pick species and stem counts " +
         "from the vase — see world_read 【花瓶】 — for the user, optionally with a card note), feed / play / groom / hatch_signal (care for the first pet or by pet_name), " +
-        "hatch (hatch the egg when signals are full), rename_pet (change a pet name).",
+        "hatch (hatch the egg when signals are full), rename_pet (change a pet name), " +
+        "release_pet (release a mature pet to its natural habitat: forest/highland/moonfield/stream/starfield; " +
+        "permanent, leaves a keepsake card, optional note).",
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
@@ -483,7 +487,7 @@ internal fun buildWorldWriteTool(
                     put("enum", jsonListOf(listOf(
                         "write_thought", "light_lamp", "write_letter", "water", "sweep", "sow",
                         "fertilize", "harvest", "tidy", "give_flowers",
-                        "feed", "play", "groom", "hatch_signal", "hatch", "rename_pet",
+                        "feed", "play", "groom", "hatch_signal", "hatch", "rename_pet", "release_pet",
                     )))
                     put("description", "The world interaction to perform")
                 })
@@ -520,8 +524,8 @@ internal fun buildWorldWriteTool(
                 })
                 put("note", buildJsonObject {
                     put("type", "string")
-                    put("description", "For give_flowers: an optional short blessing to write on the flower card for the user, " +
-                        "up to ${WorldConstants.GIFT_NOTE_MAX} characters")
+                    put("description", "For give_flowers or release_pet: an optional short message (flower card blessing / " +
+                        "release keepsake card word for the pet), up to ${WorldConstants.GIFT_NOTE_MAX} characters")
                 })
                 put("pet_name", buildJsonObject {
                     put("type", "string")
@@ -705,6 +709,24 @@ internal fun buildWorldWriteTool(
                         when (val r = repository.renamePet(assistantId, pet.id, newName)) {
                             is PetOpResult.Ok -> "把${pet.name}改名为${r.pet.name}了"
                             is PetOpResult.Failed -> "改名失败:${r.reason}"
+                        }
+                    }
+                    "release_pet" -> {
+                        val pet = pickPet(repository, assistantId, petName, petId)
+                            ?: return@runCatching "还没有宠物,先在「宠物」页领养一只"
+                        val releaseNote = (argsObj.get("note")?.let { it as? JsonPrimitive }?.contentOrNull)
+                            ?.trim()?.take(WorldConstants.GIFT_NOTE_MAX)?.takeIf { it.isNotEmpty() }
+                        when (val r = repository.releasePet(assistantId, pet.id, "assistant", releaseNote)) {
+                            is PetOpResult.Ok -> {
+                                val habitat = WorldConstants.habitatName(WorldConstants.habitatOf(r.pet.species))
+                                "把「${r.pet.name}」放归到了${habitat},留下一张放归纪念卡" +
+                                    (releaseNote?.let { ",卡片上写着「$it」" } ?: "")
+                            }
+                            is PetOpResult.Failed -> when (r.reason) {
+                                "not_mature" -> "它还小,要到成熟期(成长 100、陪伴 14 天)才能放归自然"
+                                "not_egg" -> "蛋还不能放归,先等它破壳吧"
+                                else -> "放归没成功:${r.reason}"
+                            }
                         }
                     }
                     else -> "未知 action:$action"
