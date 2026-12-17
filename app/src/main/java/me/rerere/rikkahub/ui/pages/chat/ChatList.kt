@@ -1431,7 +1431,7 @@ private fun GroupRecordEntry(
                 )
             } else {
                 AutoAIIcon(
-                    name = message.groupModelId() ?: name,
+                    name = name,
                     modifier = Modifier.size(20.dp),
                 )
             }

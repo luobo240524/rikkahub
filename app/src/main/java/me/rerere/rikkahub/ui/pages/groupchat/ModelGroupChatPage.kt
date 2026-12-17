@@ -433,7 +433,7 @@ private fun MemberChip(
             )
         } else {
             AutoAIIcon(
-                name = modelId ?: name,
+                name = name,
                 modifier = Modifier.size(26.dp),
             )
         }
@@ -479,7 +479,7 @@ private fun GroupMessageItem(
             )
         } else {
             AutoAIIcon(
-                name = msg.modelId ?: msg.authorName,
+                name = msg.authorName,
                 modifier = Modifier.padding(top = 2.dp).size(30.dp),
             )
         }
@@ -511,7 +511,7 @@ private fun GroupMessageItem(
 private fun StreamingGuestItem(guest: StreamingGuestUi) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
         AutoAIIcon(
-            name = guest.modelId,
+            name = guest.name,
             modifier = Modifier.padding(top = 2.dp).size(30.dp),
         )
         Spacer(Modifier.width(8.dp))
@@ -793,7 +793,7 @@ private fun InitiativeRow(
                 )
             } else {
                 AutoAIIcon(
-                    name = modelId ?: name,
+                    name = name,
                     modifier = Modifier.size(32.dp),
                 )
             }
