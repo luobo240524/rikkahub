@@ -112,3 +112,8 @@ status: active
 - [2026-12-14] **空取消静默化(r464)** — 取消标记未命中待触发任务时直接剥掉标记,界面不再显示「没有找到待触发的唤醒」内部说明;模型侧保留 `postCancelMissNote` 隐藏备注。
 - [2026-12-14] **唤醒操作回执隐藏备注(r463)** — 设置/取消被系统接受后回注 isSynthetic 隐藏备注(已设置:事项+触发时间/已取消:事项),同名回执只留最新;send_sticker 幻觉文本只在显示层剥除,真发送只走工具链。
 - [2026-12-14] **合成消息持久化口径(r467)** — isSynthetic 落库持久化(隐藏备注重启后不现形);生成流过滤只剔「在途」合成消息(触发指令/尾部状态块),保留已落库合成备注节点,避免扁平列表与节点树错位。
+- [2026-12-17] **宠物放归规则(r474)** — 仅成熟期(stage≥2，有效成长≥100 且陪伴≥14 天)可放归；按物种进森林/高山/月野/溪流/星海；永久离开不可召回、留 `world_released/<assistantId>.json` 纪念卡+日记 `release`；用户默认告别语，TA `release_pet` 可带 `note`。
+- [2026-12-17] **模型群聊规则(r474)** — 独立 Compose 页，入口聊天抽屉「拉群聊」；成员名复用模型昵称（`Model.displayName`→`modelId`/助手名），不写死「小助手」；host=当前助手人设+记忆，顾问=已配置 Model 无记忆只给建议；一轮 host→顾问逐个流式；文件 `model_group/<assistantId>.json` 持久化，成员/记录可清。
+- [2026-12-17] **游戏室规则(r474)** — 新 WebView 页 `game.html`（发现页「游戏室」→`Screen.YourWorld(page="game")`）；真心话大冒险去掉顶部分页：问题卡+输入框作答，答不上来才弹「真心话/大冒险」二选一；大富翁 16 格，TA 决策由当前助手模型 `monopoly_decide` JSON `{buy,say}` 决定（解析失败兜底）；页面称呼走 `getGameMeta` 返回的模型昵称；壁纸跟随/仿宋字体同你的世界页。
+- [2026-12-17] **模型身份守卫(r474)** — 始终开启无开关；每次响应比对请求 modelId 与响应声明 model，归一化合法别名（provider 前缀/日期/latest/preview/exp/chatgpt→gpt）放行；不一致抛 `ModelRouteGuardException` 拦截、不提供「仍要使用」；覆盖 OpenAI ChatCompletions/Responses、Claude、Google/Interactions 非流式+流式。
+- [2026-12-17] **上下文用量构成(r474)** — 估算（CJK 1/字、其它 4 字符/token）六类：提示词/记忆/技能(`use_skill`)/工具/历史消息/其它(尾插/注入/合成)；存 `UIMessageAnnotation.ContextUsage` 随消息落库；消息用量展开点「构成」看弹窗，按实际 promptTokens 折算总量；输出 token 不计；每轮重算覆盖。
