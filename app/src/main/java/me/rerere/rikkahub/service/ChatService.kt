@@ -2804,6 +2804,8 @@ class ChatService(
      * - r436 限频(用户拍板调整):每股每天最多 3 次,同股两次间隔 ≥1 小时,总量不限
      *   (旧规则:每助手每天最多一次,已废);`drive_notify_day_$subject` 仍写入,
      *   供自主活动检查沿用「今天冲顶找过你→不再自己做事」的门
+     * - 醒来即释放(2026-12-17):触发的那一股回到初始值 0 重新攒,
+     *   冷却/每日上限从此只是兜底,正常不会再连环醒
      * - 驱力冲顶是「想找TA」的冲动,与静默提醒(对方沉默)语义不同:requireVisibleReply=true
      */
     suspend fun runDrivePeakCheck() {
@@ -2853,7 +2855,10 @@ class ChatService(
                 context.writeStringPreference(
                     "drive_notify_day_${subject}_${peak.key}", "$today|${prevCount + 1}")
                 context.writeStringPreference("drive_notify_day_$subject", today)
-                Logging.log(TAG, "runDrivePeakCheck: ${assistant.id} peak=${peak.key}(${peak.value})")
+                // 醒来即释放(用户 2026-12-17 拍板):这一股回到初始值 0 重新攒,
+                // 不再「醒来后 90 还挂在原地,冷却一过又被拉起来一次」
+                innerWorldRecorder.releaseDrive(subject, peak.key)
+                Logging.log(TAG, "runDrivePeakCheck: ${assistant.id} peak=${peak.key}(${peak.value}) -> released")
                 // r438:台账记原因(行为在生成结束后如实回填,见 triggerDriveNotify)
                 wakeLedger.record(
                     subject = subject, src = "驱力冲顶", outcome = "触发",

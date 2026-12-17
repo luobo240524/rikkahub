@@ -250,6 +250,25 @@ class InnerWorldRecorder(
     }
 
     /**
+     * 冲顶释放(用户 2026-12-17 拍板):某股驱力冲顶醒来一次,该股就回到初始值 0 重新攒。
+     * 以前醒来只记水位不清值,1 小时冷却一过 90 还挂在原地,又被拉起来一次(一天 3 次顶格刷)。
+     * 先结算再清零落库,写一条「冲顶释放」进数值档案;只动这一股,别的股不受影响。
+     */
+    suspend fun releaseDrive(subject: String, key: String, note: String = ""): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val (settled, now) = settleNow(subject)
+                val after = settled.mapValues { (k, v) -> if (k == key) 0f else v }
+                writeBack(
+                    subject, settled, after, now, "冲顶释放",
+                    note.ifBlank { "${DriveEngine.labelOf(key)} 冲顶醒来,回到初始值重新攒" },
+                )
+                Logging.log("InnerWorldRecorder", "releaseDrive subject=$subject key=$key -> 0")
+                true
+            }.getOrDefault(false)
+        }
+
+    /**
      * 自主活动完成后的解压:只在该动作真实执行成功时调用。
      * 同时写一条 source=act 的念头,作为世界/念头墙上的可见痕迹与下一轮上下文。
      */
