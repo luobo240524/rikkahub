@@ -214,6 +214,8 @@ val appModule = module {
             affectRecorder = get(),
             appraisalService = get(),
             wakeLedger = get(),
+            modelConsult = get(),
+            modelGroupRepository = get(),
         )
     }
 

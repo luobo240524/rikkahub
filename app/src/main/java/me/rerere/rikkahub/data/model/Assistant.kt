@@ -64,6 +64,7 @@ data class Assistant(
     val voiceCallModelId: Uuid? = null, // 通话专用模型(null = 跟随聊天模型);通话轮自动截短上下文并屏蔽无关工具
     val voiceCallSkipThinking: Boolean = true, // 通话跳过思考: 通话轮强制关闭模型思考(reasoning OFF),首字延迟大幅下降(用户确认默认开)
     val voiceCallMode: Boolean = false, // (仅运行时)通话轮标记:随 assistantOverride 注入,工具工厂据此只保留挂断工具,记忆/搜索/MCP/技能/工作区全下线;不落库,默认 false
+    val gameRoomEnabled: Boolean = false, // 游戏室开关(每助手独立,默认关): 开启后聊天页侧栏 ✨ 菜单出现「游戏室」,和 TA 玩真心话大冒险/大富翁,游戏记录写进当前对话;仅小手机模式可用
     val discoverEnabled: Boolean = true, // 发现页入口开关: 开启后聊天页顶栏显示地球下拉;关闭 = 顶栏隐藏地球(每助手独立)
     val timelineEnabled: Boolean = false, // 时间轴读写开关: 开启后助手获得 timeline_read/timeline_write 工具(查看/记录事件与提醒)
     val worldEnabled: Boolean = false, // 「我的世界」总开关(每助手独立): 开启后 TA 获得 world_read/world_write 工具、发现页/顶栏下拉出现入口、每聊一轮粮仓+1;默认关(与社交功能同口径,助手页手动开启)

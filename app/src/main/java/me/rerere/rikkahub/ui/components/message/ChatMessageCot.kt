@@ -10,6 +10,8 @@ import me.rerere.rikkahub.utils.JsonInstant
 
 internal const val CHART_DISPLAY_TOOL_NAME = "chart_display"
 
+internal const val GROUP_CHAT_INVITE_TOOL_NAME = "group_chat_invite"
+
 /**
  * 思考步骤类型，用于分组 Reasoning、客户端 Tool 和 ServerTool
  */
@@ -42,6 +44,9 @@ sealed interface MessagePartBlock {
 
     /** 成功执行的 send_voice 工具调用, 在正文中以语音条展示 */
     data class VoiceBlock(val tool: UIMessagePart.Tool, val index: Int) : MessagePartBlock
+
+    /** 成功执行的 group_chat_invite 工具调用, 在正文中展示「群聊邀请」卡(点按进入群聊) */
+    data class GroupInviteBlock(val tool: UIMessagePart.Tool, val index: Int) : MessagePartBlock
 }
 
 /**
@@ -77,6 +82,9 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
                 } else if (part.isSuccessfulVoiceSend()) {
                     flushThinkingSteps()
                     result.add(MessagePartBlock.VoiceBlock(part, index))
+                } else if (part.isSuccessfulGroupInvite()) {
+                    flushThinkingSteps()
+                    result.add(MessagePartBlock.GroupInviteBlock(part, index))
                 } else {
                     currentThinkingSteps.add(ThinkingStep.ToolStep(part))
                 }
@@ -144,4 +152,20 @@ internal fun UIMessagePart.Tool.stickerUrlFromOutput(): String? {
     val outputText = output.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
     val result = runCatching { JsonInstant.parseToJsonElement(outputText) }.getOrNull() as? JsonObject
     return (result?.get("url") as? JsonPrimitive)?.contentOrNull
+}
+
+private fun UIMessagePart.Tool.isSuccessfulGroupInvite(): Boolean {
+    if (toolName != GROUP_CHAT_INVITE_TOOL_NAME || !isExecuted) return false
+    val outputText = output.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+    val result = runCatching { JsonInstant.parseToJsonElement(outputText) }.getOrNull() as? JsonObject
+    return (result?.get("ok") as? JsonPrimitive)?.booleanOrNull == true
+}
+
+/** 群聊邀请卡文案:优先取工具入参 message,空则用默认邀请语 */
+internal fun UIMessagePart.Tool.groupInviteMessage(): String {
+    val msg = runCatching {
+        (inputAsJson() as? JsonObject)?.get("message")
+            ?.let { it as? JsonPrimitive }?.contentOrNull
+    }.getOrNull()?.trim().orEmpty()
+    return msg.ifBlank { "我想拉几个模型朋友进来一起聊聊天，你来挑人吧～" }
 }

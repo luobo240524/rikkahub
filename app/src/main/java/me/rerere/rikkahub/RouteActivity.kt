@@ -663,7 +663,12 @@ class RouteActivity : ComponentActivity() {
                                     fadeIn(tween(200)) togetherWith fadeOut(tween(160))
                                 }
                             ) { key ->
-                                WorldPage(initialPage = key.page, initialLetterId = key.letterId, assistantIdOverride = key.assistantId)
+                                WorldPage(
+                                    initialPage = key.page,
+                                    initialLetterId = key.letterId,
+                                    assistantIdOverride = key.assistantId,
+                                    conversationId = key.conversationId,
+                                )
                             }
 
                             entry<Screen.InnerWorld>(
@@ -681,10 +686,8 @@ class RouteActivity : ComponentActivity() {
                             }
 
                             entry<Screen.ModelGroupChat> { key ->
-                                val settings = LocalSettings.current
                                 ModelGroupChatPage(
-                                    assistantId = key.assistantId?.takeIf { it.isNotBlank() }
-                                        ?: settings.getCurrentAssistant().id.toString()
+                                    conversationId = key.conversationId?.takeIf { it.isNotBlank() }
                                 )
                             }
                         }
@@ -949,6 +952,8 @@ sealed interface Screen : NavKey {
         val page: String = "cover",
         val assistantId: String? = null,
         val letterId: Long = 0L,
+        // 游戏室从聊天页 ✨ 菜单发起时传入当前对话 id,游戏记录写进该对话
+        val conversationId: String? = null,
     ) : Screen
 
     /** 「内心世界」:心潮调频/念头/驱力键盘/梦/情绪星图,WebView 本地闭环(每助手独立,r378) */
@@ -962,7 +967,7 @@ sealed interface Screen : NavKey {
     @Serializable
     data class VoiceCall(val assistantId: String? = null, val incoming: Boolean = false) : Screen
 
-    /** 模型群聊:当前助手(带记忆)+ 拉进来的顾问模型;assistantId=null = 当前助手 */
+    /** 模型群聊:绑定当前对话(消息写进对话并折叠成群聊卡);conversationId=null = 最近打开的当前助手对话 */
     @Serializable
-    data class ModelGroupChat(val assistantId: String? = null) : Screen
+    data class ModelGroupChat(val conversationId: String? = null) : Screen
 }

@@ -1,8 +1,10 @@
 package me.rerere.rikkahub.ui.pages.groupchat
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,9 +34,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -62,30 +66,61 @@ import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowLeft01
 import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.Check
-import me.rerere.hugeicons.stroke.MoreVertical
-import me.rerere.rikkahub.data.groupchat.ModelGroupMessage
+import me.rerere.hugeicons.stroke.Settings02
+import me.rerere.rikkahub.data.groupchat.ModelGroupMember
+import me.rerere.rikkahub.data.groupchat.ModelGroupSession
+import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
+import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.context.LocalNavController
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val INITIATIVE_LABELS = listOf(
+    "always" to "每轮都说",
+    "random" to "随机插话",
+    "mentioned" to "被点名才说",
+    "silent" to "潜水静默",
+)
+
+private fun initiativeLabel(value: String): String =
+    INITIATIVE_LABELS.firstOrNull { it.first == value }?.second ?: "随机插话"
+
+private val ORDER_LABELS = listOf(
+    "sequential" to "顺序发言",
+    "random" to "每轮随机",
+    "mentioned" to "只被点名",
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ModelGroupChatPage(
-    assistantId: String,
-    vm: ModelGroupChatVM = koinViewModel(parameters = { parametersOf(assistantId) }),
+    conversationId: String? = null,
+    vm: ModelGroupChatVM = koinViewModel(parameters = { parametersOf(conversationId.orEmpty()) }),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
     var input by rememberSaveable { mutableStateOf("") }
-    var showAdd by remember { mutableStateOf(false) }
-    var showMenu by remember { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
+    var showPicker by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var pickerSelected by remember { mutableStateOf(setOf<String>()) }
     val listState = rememberLazyListState()
+    val activeSession = state.session?.takeIf { it.active }
 
-    LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
-        if (state.messages.isNotEmpty()) {
-            listState.animateScrollToItem(state.messages.lastIndex)
+    // 没有进行中的群聊 → 自动弹出选人对话框(邀请卡点进来后由用户挑成员)
+    LaunchedEffect(state.loading, activeSession?.groupId) {
+        if (!state.loading && activeSession == null) showPicker = true
+    }
+
+    val totalCount = state.messages.size + (if (state.streamingGuest != null) 1 else 0)
+    LaunchedEffect(totalCount, state.messages.lastOrNull()?.content?.length, state.streamingGuest?.text?.length) {
+        if (totalCount > 0) {
+            listState.animateScrollToItem((totalCount - 1).coerceAtLeast(0))
         }
+    }
+
+    val memberNames = buildList {
+        if (state.assistantName.isNotBlank()) add(state.assistantName)
+        activeSession?.members?.forEach { add(it.displayName.ifBlank { it.providerName.ifBlank { "模型" } }) }
     }
 
     Scaffold(
@@ -100,13 +135,13 @@ fun ModelGroupChatPage(
                 title = {
                     Column {
                         Text(
-                            text = "模型群聊",
+                            text = "群聊",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = if (state.hostName.isBlank()) "${state.members.size} 位顾问模型"
-                            else "${state.hostName} × ${state.members.size} 位顾问模型",
+                            text = if (activeSession == null) "拉几个模型一起聊"
+                            else memberNames.joinToString("、"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -115,18 +150,21 @@ fun ModelGroupChatPage(
                     }
                 },
                 actions = {
-                    Box {
-                        IconButton(onClick = { showMenu = true }, enabled = !state.sending) {
-                            Icon(HugeIcons.MoreVertical, "更多")
+                    if (activeSession != null) {
+                        IconButton(
+                            onClick = { showSettings = true },
+                            enabled = !state.roundActive,
+                        ) {
+                            Icon(HugeIcons.Settings02, "群聊设置")
                         }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("清空聊天记录") },
-                                onClick = {
-                                    showMenu = false
-                                    confirmClear = true
-                                },
-                            )
+                        TextButton(
+                            onClick = {
+                                vm.endGroup()
+                                navController.popBackStack()
+                            },
+                            enabled = !state.roundActive,
+                        ) {
+                            Text("结束")
                         }
                     }
                 },
@@ -137,56 +175,69 @@ fun ModelGroupChatPage(
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                item {
-                    MemberChip(
-                        name = state.hostName.ifBlank { "当前助手" },
-                        tag = "当前助手",
-                        highlighted = true,
-                        onClick = null,
-                    )
-                }
-                items(state.members, key = { it.modelId }) { member ->
-                    MemberChip(
-                        name = member.displayName.ifBlank { member.providerName.ifBlank { "顾问" } },
-                        tag = null,
-                        highlighted = false,
-                        onClick = if (state.sending) null else ({ vm.removeMember(member.modelId) }),
-                    )
-                }
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color.Transparent,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.clip(RoundedCornerShape(50))
-                            .clickable(enabled = !state.sending) { showAdd = true },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            if (activeSession != null) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item {
+                        MemberChip(
+                            name = state.assistantName.ifBlank { "助手" },
+                            isHost = true,
+                            modelId = null,
+                            avatar = state.assistantAvatar,
+                            enabled = !state.roundActive,
+                            onClick = { input = appendMention(input, state.assistantName) },
+                            onLongClick = null,
+                        )
+                    }
+                    items(activeSession.members, key = { it.modelId }) { member ->
+                        val name = member.displayName.ifBlank { member.providerName.ifBlank { "模型" } }
+                        MemberChip(
+                            name = name,
+                            isHost = false,
+                            modelId = member.modelId,
+                            avatar = null,
+                            enabled = !state.roundActive,
+                            onClick = { input = appendMention(input, name) },
+                            onLongClick = if (state.roundActive) null else ({ vm.removeMember(member.modelId) }),
+                        )
+                    }
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color.Transparent,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(enabled = !state.roundActive) {
+                                    pickerSelected = activeSession.members.map { it.modelId }.toSet()
+                                    showPicker = true
+                                },
                         ) {
-                            Icon(
-                                HugeIcons.Add01,
-                                null,
-                                modifier = Modifier.size(15.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                "拉模型",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    HugeIcons.Add01,
+                                    null,
+                                    modifier = Modifier.size(15.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    "拉人",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(8.dp))
 
             if (state.error != null) {
                 Surface(
@@ -211,47 +262,57 @@ fun ModelGroupChatPage(
                 }
             }
 
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    ) {
+            if (activeSession == null) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (state.loading) {
+                        CircularProgressIndicator()
+                    } else {
                         Text(
-                            text = "当前助手带着记忆发言；顾问模型没有记忆，只针对当前问题给出建议。",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (state.messages.isEmpty() && !state.loading) {
-                    item {
-                        Text(
-                            text = "拉几个模型进来当顾问，或者直接发消息让 ${state.hostName.ifBlank { "当前助手" }} 开个头吧。",
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
+                            text = "拉几个模型进来，和你跟 ${state.assistantName.ifBlank { "TA" }} 一起聊天吧。",
+                            modifier = Modifier.padding(horizontal = 24.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                items(state.messages, key = { it.id }) { msg ->
-                    GroupMessageItem(msg = msg, defaultName = state.hostName)
-                }
-                if (state.sending && state.status != null) {
-                    item {
-                        Text(
-                            text = state.status.orEmpty(),
-                            modifier = Modifier.padding(start = 38.dp, top = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (state.messages.isEmpty() && state.streamingGuest == null) {
+                        item {
+                            Text(
+                                text = "对群里说点什么吧，大家会按设置里的顺序和主动性接话。",
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    items(state.messages, key = { it.id }) { msg ->
+                        GroupMessageItem(
+                            msg = msg,
+                            assistantName = state.assistantName,
+                            assistantAvatar = state.assistantAvatar,
                         )
+                    }
+                    state.streamingGuest?.let { guest ->
+                        item(key = "streaming_${guest.modelId}") {
+                            StreamingGuestItem(guest)
+                        }
+                    }
+                    if (state.roundActive && state.status != null && state.streamingGuest == null) {
+                        item(key = "status") {
+                            Text(
+                                text = state.status.orEmpty(),
+                                modifier = Modifier.padding(start = 38.dp, top = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -269,7 +330,7 @@ fun ModelGroupChatPage(
                         placeholder = { Text("对群里说点什么…") },
                         shape = RoundedCornerShape(24.dp),
                         maxLines = 4,
-                        enabled = !state.sending,
+                        enabled = activeSession != null && !state.roundActive,
                     )
                     FilledIconButton(
                         onClick = {
@@ -277,9 +338,9 @@ fun ModelGroupChatPage(
                             input = ""
                             vm.send(text)
                         },
-                        enabled = input.isNotBlank() && !state.sending,
+                        enabled = input.isNotBlank() && activeSession != null && !state.roundActive,
                     ) {
-                        if (state.sending) {
+                        if (state.roundActive) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         } else {
                             Icon(HugeIcons.ArrowUp01, "发送")
@@ -290,141 +351,90 @@ fun ModelGroupChatPage(
         }
     }
 
-    if (showAdd) {
-        AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("拉模型进群") },
-            text = {
-                Column {
-                    Text(
-                        text = "从已配置的模型里挑顾问 —— 选的是模型，不是助手",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    if (state.options.isEmpty()) {
-                        Text(
-                            text = "还没有已配置的模型，请先去 设置 → 模型 里添加。",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 380.dp)
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            state.options.forEach { option ->
-                                val selected = state.members.any { it.modelId == option.modelId }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            if (selected) {
-                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                            } else {
-                                                Color.Transparent
-                                            }
-                                        )
-                                        .clickable { vm.toggleMember(option) }
-                                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = option.label,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                        )
-                                        Text(
-                                            text = listOf(option.providerName, option.rawModelId)
-                                                .filter { it.isNotBlank() }
-                                                .joinToString(" · "),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (selected) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.surfaceVariant
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (selected) {
-                                            Icon(
-                                                imageVector = HugeIcons.Check,
-                                                contentDescription = "已选",
-                                                modifier = Modifier.size(14.dp),
-                                                tint = MaterialTheme.colorScheme.onPrimary,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+    if (showPicker) {
+        MemberPickerDialog(
+            options = state.options,
+            selectedIds = if (activeSession != null) activeSession.members.map { it.modelId }.toSet()
+            else pickerSelected,
+            editMode = activeSession != null,
+            onToggle = { option ->
+                if (activeSession != null) {
+                    vm.toggleMember(option)
+                } else {
+                    pickerSelected = if (option.modelId in pickerSelected) pickerSelected - option.modelId
+                    else pickerSelected + option.modelId
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showAdd = false }) { Text("完成") }
+            onConfirm = {
+                if (activeSession == null) {
+                    val selected = state.options.filter { it.modelId in pickerSelected }
+                    vm.startGroup(selected)
+                }
+                showPicker = false
+            },
+            onDismiss = {
+                showPicker = false
+                if (activeSession == null) navController.popBackStack()
             },
         )
     }
 
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("清空聊天记录？") },
-            text = { Text("只会清空这个助手的模型群聊记录，群里的顾问成员会保留。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    vm.clearMessages()
-                }) { Text("清空") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("取消") }
-            },
+    if (showSettings && activeSession != null) {
+        GroupSettingsSheet(
+            session = activeSession,
+            assistantName = state.assistantName,
+            assistantAvatar = state.assistantAvatar,
+            onDismiss = { showSettings = false },
+            onSetOrder = vm::setOrder,
+            onSetHostInitiative = vm::setHostInitiative,
+            onSetMemberInitiative = vm::setMemberInitiative,
         )
     }
 }
 
+private fun appendMention(input: String, name: String): String {
+    val n = name.trim()
+    if (n.isEmpty()) return input
+    return if (input.isBlank()) "@$n " else input.trimEnd() + " @" + n + " "
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MemberChip(
     name: String,
-    tag: String?,
-    highlighted: Boolean,
-    onClick: (() -> Unit)?,
+    isHost: Boolean,
+    modelId: String?,
+    avatar: me.rerere.rikkahub.data.model.Avatar?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
 ) {
-    val background = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-    val foreground = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val background = if (isHost) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    val foreground = if (isHost) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     val base = Modifier
         .clip(RoundedCornerShape(50))
         .background(background)
-        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        .combinedClickable(
+            enabled = enabled,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
         .padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
     Row(
         modifier = base,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = name.firstOrNull()?.toString() ?: "TA",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (highlighted) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+        if (isHost && avatar != null) {
+            UIAvatar(
+                name = name,
+                value = avatar,
+                modifier = Modifier.size(26.dp),
+            )
+        } else {
+            AutoAIIcon(
+                name = modelId ?: name,
+                modifier = Modifier.size(26.dp),
             )
         }
         Text(
@@ -434,18 +444,15 @@ private fun MemberChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (tag != null) {
-            Text(
-                text = tag,
-                style = MaterialTheme.typography.labelSmall,
-                color = foreground.copy(alpha = 0.65f),
-            )
-        }
     }
 }
 
 @Composable
-private fun GroupMessageItem(msg: ModelGroupMessage, defaultName: String) {
+private fun GroupMessageItem(
+    msg: GroupMessageUi,
+    assistantName: String,
+    assistantAvatar: me.rerere.rikkahub.data.model.Avatar,
+) {
     if (msg.role == "user") {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Surface(
@@ -463,45 +470,26 @@ private fun GroupMessageItem(msg: ModelGroupMessage, defaultName: String) {
         return
     }
     val isHost = msg.role == "host"
-    val name = msg.authorName.ifBlank { if (isHost) defaultName.ifBlank { "当前助手" } else "顾问" }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-        Box(
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(if (isHost) MaterialTheme.colorScheme.primary else advisorColor(name)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = name.firstOrNull()?.toString() ?: "?",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
+        if (isHost) {
+            UIAvatar(
+                name = assistantName.ifBlank { "助手" },
+                value = assistantAvatar,
+                modifier = Modifier.padding(top = 2.dp).size(30.dp),
+            )
+        } else {
+            AutoAIIcon(
+                name = msg.modelId ?: msg.authorName,
+                modifier = Modifier.padding(top = 2.dp).size(30.dp),
             )
         }
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (isHost) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Text(
-                        text = if (isHost) "当前助手" else "顾问",
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isHost) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-            }
+            Text(
+                text = msg.authorName,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
             Spacer(Modifier.height(3.dp))
             Surface(
                 shape = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp),
@@ -519,13 +507,354 @@ private fun GroupMessageItem(msg: ModelGroupMessage, defaultName: String) {
     }
 }
 
-private fun advisorColor(name: String): Color {
-    val palette = listOf(
-        Color(0xFF2E6E62),
-        Color(0xFF95522F),
-        Color(0xFF5B6C9A),
-        Color(0xFF7A5A9C),
-        Color(0xFFB0763B),
+@Composable
+private fun StreamingGuestItem(guest: StreamingGuestUi) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+        AutoAIIcon(
+            name = guest.modelId,
+            modifier = Modifier.padding(top = 2.dp).size(30.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = guest.name,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(3.dp))
+            Surface(
+                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.widthIn(max = 312.dp),
+            ) {
+                Text(
+                    text = guest.text.ifEmpty { "正在想…" },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemberPickerDialog(
+    options: List<GroupModelOption>,
+    selectedIds: Set<String>,
+    editMode: Boolean,
+    onToggle: (GroupModelOption) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (editMode) "拉模型进群" else "拉模型进群") },
+        text = {
+            Column {
+                Text(
+                    text = "从已配置的模型里挑成员 —— 选的是模型，不是助手",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (options.isEmpty()) {
+                    Text(
+                        text = "还没有已配置的模型，请先去 设置 → 模型 里添加。",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        options.forEach { option ->
+                            val selected = option.modelId in selectedIds
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (selected) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                        } else {
+                                            Color.Transparent
+                                        }
+                                    )
+                                    .clickable { onToggle(option) }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AutoAIIcon(
+                                    name = option.rawModelId.ifBlank { option.label },
+                                    modifier = Modifier.size(28.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = option.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        text = listOf(option.providerName, option.rawModelId)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.surfaceVariant
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = HugeIcons.Check,
+                                            contentDescription = "已选",
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = editMode || selectedIds.isNotEmpty(),
+            ) {
+                Text(if (editMode) "完成" else "开始群聊")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (editMode) "取消" else "返回")
+            }
+        },
     )
-    return palette[(name.hashCode() and 0x7fffffff) % palette.size]
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GroupSettingsSheet(
+    session: ModelGroupSession,
+    assistantName: String,
+    assistantAvatar: me.rerere.rikkahub.data.model.Avatar,
+    onDismiss: () -> Unit,
+    onSetOrder: (String) -> Unit,
+    onSetHostInitiative: (String) -> Unit,
+    onSetMemberInitiative: (String, String) -> Unit,
+) {
+    var expandedInitiativeFor by remember { mutableStateOf<String?>(null) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 24.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                text = "群聊设置",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "发言顺序",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                ORDER_LABELS.forEach { (value, label) ->
+                    val selected = session.order == value
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
+                            .clickable { onSetOrder(value) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            Text(
+                text = "你说完后按这个顺序叫成员说话：顺序=助手先、其余按成员顺序；随机=每轮打乱；只被点名=只有你点到的才说话。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "成员主动性",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(4.dp))
+            InitiativeRow(
+                name = assistantName.ifBlank { "助手" },
+                subtitle = "助手的主动性也可以调",
+                isHost = true,
+                modelId = null,
+                avatar = assistantAvatar,
+                initiative = session.hostInitiative,
+                expanded = expandedInitiativeFor == "host",
+                onExpand = { expandedInitiativeFor = if (expandedInitiativeFor == "host") null else "host" },
+                onSelect = {
+                    onSetHostInitiative(it)
+                    expandedInitiativeFor = null
+                },
+            )
+            session.members.forEach { member ->
+                val name = member.displayName.ifBlank { member.providerName.ifBlank { "模型" } }
+                InitiativeRow(
+                    name = name,
+                    subtitle = null,
+                    isHost = false,
+                    modelId = member.modelId,
+                    avatar = null,
+                    initiative = member.initiative,
+                    expanded = expandedInitiativeFor == member.modelId,
+                    onExpand = {
+                        expandedInitiativeFor = if (expandedInitiativeFor == member.modelId) null else member.modelId
+                    },
+                    onSelect = {
+                        onSetMemberInitiative(member.modelId, it)
+                        expandedInitiativeFor = null
+                    },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "点群聊里的成员可以单独「点名」发言；顺序和主动性只在 App 层决定叫谁说话，不会给模型加任何提示词。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InitiativeRow(
+    name: String,
+    subtitle: String?,
+    isHost: Boolean,
+    modelId: String?,
+    avatar: me.rerere.rikkahub.data.model.Avatar?,
+    initiative: String,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            if (isHost && avatar != null) {
+                UIAvatar(
+                    name = name,
+                    value = avatar,
+                    modifier = Modifier.size(32.dp),
+                )
+            } else {
+                AutoAIIcon(
+                    name = modelId ?: name,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Box {
+                Surface(
+                    shape = RoundedCornerShape(15.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    modifier = Modifier.clip(RoundedCornerShape(15.dp)).clickable { onExpand() },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = initiativeLabel(initiative),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "▾",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = onExpand,
+                ) {
+                    INITIATIVE_LABELS.forEach { (value, label) ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = label + if (value == initiative) "  ✓" else "",
+                                    color = if (value == initiative) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (value == initiative) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            },
+                            onClick = { onSelect(value) },
+                        )
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+    }
 }

@@ -46,6 +46,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -480,6 +482,39 @@ internal fun AssistantBasicContent(
                         }
                     )
                 }
+                HorizontalDivider()
+                // 游戏室:每助手独立开关(默认关),小手机模式内可用;长文模式整组隐藏
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("游戏室")
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = "新 · 默认关",
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                    },
+                    description = {
+                        Text("开启后聊天页侧栏 ✨ 菜单里出现「游戏室」：和 TA 玩真心话大冒险 / 大富翁；游戏内容记进当前对话，TA 之后也记得。")
+                    },
+                    tail = {
+                        Switch(
+                            checked = assistant.gameRoomEnabled,
+                            onCheckedChange = { onUpdate(assistant.copy(gameRoomEnabled = it)) }
+                        )
+                    }
+                )
             }
             // 长文模式收纳结束
 
@@ -488,7 +523,7 @@ internal fun AssistantBasicContent(
                     modifier = Modifier.padding(8.dp),
                     label = { Text("已收纳") },
                     description = {
-                        Text("发现页入口、时间轴、我的世界、生命体征、内心世界、语音服务、语音通话、自主唤醒（含顶栏时钟）。数值保留，切回小手机模式恢复。")
+                        Text("发现页入口、时间轴、我的世界、生命体征、内心世界、语音服务、语音通话、游戏室、自主唤醒（含顶栏时钟）。数值保留，切回小手机模式恢复。")
                     },
                 )
             }

@@ -140,11 +140,15 @@ class ModelConsultService(
         return lastText.trim()
     }
 
-    /** 游戏室:用当前助手模型生成题目/点评/大富翁决策 */
+    /**
+     * 游戏室:用当前助手模型生成题目/点评/大富翁决策。
+     * recentContext = 当前对话最近的消息/游戏记录(让 TA 结合上下文继续玩)。
+     */
     suspend fun gameGenerate(
         assistantId: String,
         scene: String,
         context: String,
+        recentContext: String? = null,
         onPartial: (suspend (String) -> Unit)? = null,
     ): String {
         val settings = settingsStore.settingsFlow.first()
@@ -168,10 +172,18 @@ class ModelConsultService(
             appendLine()
             append("用中文自然口语回复，保持你的人设但保持简短;不要提自己是 AI，不要输出多余解释。")
         }
+        val prompt = buildString {
+            if (!recentContext.isNullOrBlank()) {
+                appendLine("【最近的对话 / 游戏记录】")
+                appendLine(recentContext.take(3000))
+                appendLine()
+            }
+            append(context)
+        }
         return generate(
             model = resolved.model,
             provider = resolved.provider,
-            messages = listOf(UIMessage.system(system), UIMessage.user(context.take(4000))),
+            messages = listOf(UIMessage.system(system), UIMessage.user(prompt.take(6000))),
             temperature = assistant.temperature,
             maxTokens = assistant.maxTokens,
             reasoningLevel = ReasoningLevel.OFF,

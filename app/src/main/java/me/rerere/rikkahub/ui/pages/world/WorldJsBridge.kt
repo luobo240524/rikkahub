@@ -14,7 +14,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import me.rerere.ai.core.MessageRole
+import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.model.Avatar
+import me.rerere.rikkahub.data.model.gameAuthorName
+import me.rerere.rikkahub.data.model.gameId
+import me.rerere.rikkahub.data.model.groupAuthorName
+import me.rerere.rikkahub.data.model.groupId
 import me.rerere.rikkahub.service.ModelConsultService
 import me.rerere.rikkahub.data.db.entity.isDue
 import me.rerere.rikkahub.data.music.MusicPlayerController
@@ -60,6 +66,8 @@ class WorldJsBridge(
     private val repository: WorldRepository,
     private val music: MusicPlayerController,
     private val modelConsult: ModelConsultService,
+    private val chatService: me.rerere.rikkahub.service.ChatService,
+    private val conversationId: String? = null,
     initialLetterId: Long = 0L,
 ) {
     /** 原生壳注入:回写 JS(主线程由壳切);游戏 AI 完成后调 window.__gameReply(reqId, json) */
@@ -514,17 +522,48 @@ class WorldJsBridge(
         }
     }
 
-    // ================= 游戏室(AI 回合异步回调) =================
+    // ================= 游戏室(AI 回合异步回调 + 游戏记录写进当前对话) =================
 
-    /** 游戏页面展示名:复用当前助手模型的模型昵称(不用固定称呼) */
+    /** 游戏页面展示名/头像:用当前助手本人(不再是模型昵称) */
     @JavascriptInterface
     fun getGameMeta(): String = runBlocking {
         runCatching {
+            val avatarUrl = (avatar as? Avatar.Image)?.url?.let { resolveAvatarUrl(it) }
+            val avatarText = when (val a = avatar) {
+                is Avatar.Emoji -> a.content
+                else -> assistantName.firstOrNull()?.toString() ?: "TA"
+            }
             buildJsonObject {
-                put("name", modelConsult.assistantModelNickname(assistantId))
+                put("name", assistantName.ifBlank { "TA" })
                 put("userAlias", userAlias.ifBlank { "你" })
+                put("avatarText", avatarText)
+                if (avatarUrl != null) put("avatarUrl", avatarUrl)
             }.toString()
         }.getOrElse { err(it) }
+    }
+
+    /** 当前对话最近的消息/游戏记录(让 TA 结合上下文继续玩) */
+    private suspend fun buildGameRecentContext(): String? {
+        val cid = conversationId?.let { runCatching { kotlin.uuid.Uuid.parse(it) }.getOrNull() } ?: return null
+        return runCatching {
+            val conv = chatService.getConversationSnapshot(cid) ?: return null
+            conv.currentMessages.filter { !it.isSynthetic }.takeLast(12).mapNotNull { m ->
+                val text = m.parts.filterIsInstance<UIMessagePart.Text>()
+                    .joinToString("\n") { it.text }
+                    .trim()
+                if (text.isBlank()) null else {
+                    val who = when {
+                        m.groupId() != null -> m.groupAuthorName()
+                            ?: if (m.role == MessageRole.USER) userAlias.ifBlank { "你" } else assistantName
+                        m.gameId() != null -> m.gameAuthorName()
+                            ?: if (m.role == MessageRole.USER) userAlias.ifBlank { "你" } else assistantName
+                        m.role == MessageRole.USER -> userAlias.ifBlank { "你" }
+                        else -> assistantName
+                    }
+                    "[$who] ${text.take(200)}"
+                }
+            }.joinToString("\n").takeIf { it.isNotBlank() }
+        }.getOrNull()
     }
 
     /**
@@ -536,7 +575,12 @@ class WorldJsBridge(
         val cleanReqId = reqId.take(64)
         gameScope.launch {
             val resultJson = runCatching {
-                val text = modelConsult.gameGenerate(assistantId, scene.take(40), context.take(6000))
+                val text = modelConsult.gameGenerate(
+                    assistantId = assistantId,
+                    scene = scene.take(40),
+                    context = context.take(6000),
+                    recentContext = buildGameRecentContext(),
+                )
                 buildJsonObject {
                     put("ok", true)
                     put("text", text)
@@ -551,6 +595,39 @@ class WorldJsBridge(
                 JsonInstant.encodeToString(cleanReqId) + ", " +
                 JsonInstant.encodeToString(resultJson) + ");"
             evalJs?.invoke(js)
+        }
+    }
+
+    /** 游戏事件写进当前对话(带 game_room/game_id 元数据,ChatList 折叠成游戏记录卡) */
+    @JavascriptInterface
+    fun gameLog(gameId: String, gameKind: String, event: String, author: String, text: String, round: Int) {
+        val cid = conversationId?.let { runCatching { kotlin.uuid.Uuid.parse(it) }.getOrNull() } ?: return
+        val gid = gameId.take(64)
+        if (gid.isBlank() || text.isBlank()) return
+        // 桥线程同步落库:保证事件按发生顺序写进对话
+        runBlocking {
+            runCatching {
+                chatService.appendGameMessage(
+                    conversationId = cid,
+                    gameId = gid,
+                    gameKind = gameKind.take(20),
+                    event = event.take(20),
+                    author = author.take(10),
+                    text = text,
+                    round = round,
+                )
+            }
+        }
+    }
+
+    /** 结束一局游戏(给最后一条游戏记录打 game_end 标记) */
+    @JavascriptInterface
+    fun gameEnd(gameId: String, gameKind: String) {
+        val cid = conversationId?.let { runCatching { kotlin.uuid.Uuid.parse(it) }.getOrNull() } ?: return
+        val gid = gameId.take(64)
+        if (gid.isBlank()) return
+        runBlocking {
+            runCatching { chatService.endGameRoom(cid, gid) }
         }
     }
 

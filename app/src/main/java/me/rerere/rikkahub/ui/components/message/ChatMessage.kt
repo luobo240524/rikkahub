@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CardDefaults
@@ -140,6 +142,7 @@ import me.rerere.rikkahub.utils.openUrl
 import me.rerere.rikkahub.utils.urlDecode
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.uuid.Uuid
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -150,6 +153,7 @@ fun ChatMessage(
     model: Model? = null,
     modelProviderName: String? = null,
     assistant: Assistant? = null,
+    conversationId: Uuid? = null,
     lastMessage: Boolean = false,
     showDateTime: Boolean = true,
     showActionsRow: Boolean = true,
@@ -231,6 +235,7 @@ fun ChatMessage(
                     annotations = message.annotations,
                     loading = loading,
                     model = model,
+                    conversationId = conversationId,
                     hazeState = hazeState,
                     backdrop = backdrop,
                     blurAllowed = blurAllowed,
@@ -406,6 +411,7 @@ private fun MessagePartsBlock(
     parts: List<UIMessagePart>,
     annotations: List<UIMessageAnnotation>,
     loading: Boolean,
+    conversationId: Uuid? = null,
     hazeState: HazeState? = null,
     backdrop: Backdrop? = null, // 液态玻璃采样源(聊天背景层),API33+ 才渲染
     blurAllowed: Boolean = true, // 模糊降级守卫:消息过多时由调用方传 false,玻璃/磨砂退化为无模糊透色
@@ -637,6 +643,15 @@ private fun MessagePartsBlock(
                         transcript = spokenText,
                     )
                 }
+            }
+
+            is MessagePartBlock.GroupInviteBlock -> key(block.index) {
+                GroupInviteCard(
+                    tool = block.tool,
+                    assistantName = assistant?.name?.takeIf { it.isNotBlank() }
+                        ?: LocalSettings.current.getCurrentAssistant().name.ifBlank { "助手" },
+                    conversationId = conversationId,
+                )
             }
 
             is MessagePartBlock.ContentBlock -> key(block.index) {
@@ -1388,6 +1403,87 @@ private fun InnerVoiceChip(text: String) {
                     .weight(1f, fill = false)
                     .padding(start = 6.dp),
             )
+        }
+    }
+}
+
+/** 群聊邀请卡(TA 调用 group_chat_invite 后渲染):点按进入群聊页,成员由用户自己选 */
+@Composable
+private fun GroupInviteCard(
+    tool: UIMessagePart.Tool,
+    assistantName: String,
+    conversationId: Uuid?,
+) {
+    val navController = LocalNavController.current
+    val message = remember(tool.toolCallId, tool.input) { tool.groupInviteMessage() }
+    Surface(
+        onClick = {
+            navController.navigate(Screen.ModelGroupChat(conversationId = conversationId?.toString()))
+        },
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+        ),
+        modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("👥")
+                }
+                Text(
+                    text = "群聊邀请",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    text = "来自$assistantName",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary,
+                ) {
+                    Text(
+                        text = "去拉人 ›",
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Text(
+                    text = "点按进入群聊",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                )
+            }
         }
     }
 }

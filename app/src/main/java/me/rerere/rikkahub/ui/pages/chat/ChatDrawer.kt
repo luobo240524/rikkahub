@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.BubbleChatQuestion
 import me.rerere.hugeicons.stroke.ChartColumn
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.Earth
@@ -481,6 +482,26 @@ fun ChatDrawerContent(
                                 }
                             )
                         }
+                        // 游戏室:每助手开关(默认关,小手机模式内);从当前对话发起,游戏记录写进当前对话
+                        val menuAssistant = settings.getCurrentAssistant()
+                        if (!menuAssistant.isLongFormMode && menuAssistant.gameRoomEnabled) {
+                            DropdownMenuItem(
+                                text = { Text("游戏室") },
+                                leadingIcon = { Icon(HugeIcons.BubbleChatQuestion, null) },
+                                onClick = {
+                                    showMenuPopup = false
+                                    scope.launch {
+                                        closeDrawerThenNavigate(
+                                            Screen.YourWorld(
+                                                page = "game",
+                                                assistantId = menuAssistant.id.toString(),
+                                                conversationId = current.id.toString(),
+                                            )
+                                        )
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -522,18 +543,6 @@ fun ChatDrawerContent(
                         },
                     )
                 }
-
-                DrawerAction(
-                    icon = {
-                        Icon(HugeIcons.Message02, "模型群聊")
-                    },
-                    label = {
-                        Text("拉群聊")
-                    },
-                    onClick = {
-                        scope.launch { closeDrawerThenNavigate(Screen.ModelGroupChat()) }
-                    },
-                )
 
                 DrawerAction(
                     icon = {

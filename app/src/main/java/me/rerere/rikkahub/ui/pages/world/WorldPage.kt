@@ -87,12 +87,14 @@ fun WorldPage(
     initialPage: String = "cover",
     initialLetterId: Long = 0L,
     assistantIdOverride: String? = null,
+    conversationId: String? = null,
 ) {
     val navController = LocalNavController.current
     val repository = koinInject<WorldRepository>()
     val settingsStore = koinInject<SettingsStore>()
     val musicController = koinInject<MusicPlayerController>()
     val modelConsult = koinInject<me.rerere.rikkahub.service.ModelConsultService>()
+    val chatService = koinInject<me.rerere.rikkahub.service.ChatService>()
     val appContext = LocalContext.current.applicationContext
     val assistant = remember(assistantIdOverride) {
         val settings = settingsStore.settingsFlow.value
@@ -108,8 +110,8 @@ fun WorldPage(
         ?: ""
 
     // JS 桥按助手池化(见 WorldWebViewPool 注释);助手名/头像变更时池作废重建
-    val poolSig = "$assistantId|${assistant.name}|${assistant.avatar}|$userAlias"
-    val bridge = remember(assistantId, initialLetterId) {
+    val poolSig = "$assistantId|${assistant.name}|${assistant.avatar}|$userAlias|${conversationId.orEmpty()}"
+    val bridge = remember(assistantId, initialLetterId, conversationId) {
         val pooled = WorldWebViewPool.bridge
         if (WorldWebViewPool.assistantId == assistantId &&
             WorldWebViewPool.sig == poolSig && pooled != null
@@ -127,6 +129,8 @@ fun WorldPage(
                 repository = repository,
                 music = musicController,
                 modelConsult = modelConsult,
+                chatService = chatService,
+                conversationId = conversationId,
                 initialLetterId = initialLetterId,
             ).also {
                 WorldWebViewPool.bridge = it

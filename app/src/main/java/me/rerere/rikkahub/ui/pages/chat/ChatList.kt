@@ -85,6 +85,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -105,14 +106,28 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.data.model.Avatar
 import me.rerere.rikkahub.data.model.MessageNode
+import me.rerere.rikkahub.data.model.gameAuthor
+import me.rerere.rikkahub.data.model.gameAuthorName
+import me.rerere.rikkahub.data.model.gameId
+import me.rerere.rikkahub.data.model.gameKind
+import me.rerere.rikkahub.data.model.gameRound
+import me.rerere.rikkahub.data.model.groupAuthor
+import me.rerere.rikkahub.data.model.groupAuthorName
+import me.rerere.rikkahub.data.model.groupId
+import me.rerere.rikkahub.data.model.groupModelId
+import me.rerere.rikkahub.data.model.isGameEnded
+import me.rerere.rikkahub.data.model.isGroupEnded
 import me.rerere.rikkahub.service.ChatError
 import me.rerere.rikkahub.ui.components.message.ChatMessage
 import me.rerere.rikkahub.ui.components.message.VoiceMessageBubble
+import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
 import me.rerere.rikkahub.ui.components.ui.ErrorCardsDisplay
 import me.rerere.rikkahub.ui.components.ui.ListSelectableItem
 import me.rerere.rikkahub.ui.components.ui.RabbitLoadingIndicator
 import me.rerere.rikkahub.ui.components.ui.Tooltip
+import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.hooks.ImeLazyListAutoScroller
 import me.rerere.rikkahub.ui.theme.ChatFontProvider
 import me.rerere.rikkahub.utils.plus
@@ -372,6 +387,59 @@ private fun ChatListNormal(
                             )
                         }
                     }
+                    is GroupChatDisplayGroup -> {
+                        val memberIds = display.messageIndices.map { conversation.messageNodes[it].id }
+                        val firstId = conversation.messageNodes[display.startIndex].id
+                        ListSelectableItem(
+                            key = firstId,
+                            onSelectChange = {
+                                if (selectedItems.contains(firstId)) {
+                                    selectedItems.removeAll(memberIds)
+                                } else {
+                                    selectedItems.addAll(memberIds)
+                                }
+                            },
+                            selectedKeys = selectedItems,
+                            enabled = selecting,
+                        ) {
+                            GroupChatRecordCard(
+                                messages = display.messageIndices
+                                    .map { conversation.messageNodes[it].currentMessage },
+                                assistantName = assistant?.name?.ifBlank { null } ?: "助手",
+                                assistantAvatar = assistant?.avatar ?: Avatar.Dummy,
+                                userName = assistant?.userNickname?.takeIf { it.isNotBlank() }
+                                    ?: settings.displaySetting.userNickname.takeIf { it.isNotBlank() }
+                                    ?: "你",
+                            )
+                        }
+                    }
+                    is GameDisplayGroup -> {
+                        val memberIds = display.messageIndices.map { conversation.messageNodes[it].id }
+                        val firstId = conversation.messageNodes[display.startIndex].id
+                        ListSelectableItem(
+                            key = firstId,
+                            onSelectChange = {
+                                if (selectedItems.contains(firstId)) {
+                                    selectedItems.removeAll(memberIds)
+                                } else {
+                                    selectedItems.addAll(memberIds)
+                                }
+                            },
+                            selectedKeys = selectedItems,
+                            enabled = selecting,
+                        ) {
+                            GameRecordCard(
+                                messages = display.messageIndices
+                                    .map { conversation.messageNodes[it].currentMessage },
+                                gameKind = display.gameKind,
+                                assistantName = assistant?.name?.ifBlank { null } ?: "助手",
+                                assistantAvatar = assistant?.avatar ?: Avatar.Dummy,
+                                userName = assistant?.userNickname?.takeIf { it.isNotBlank() }
+                                    ?: settings.displaySetting.userNickname.takeIf { it.isNotBlank() }
+                                    ?: "你",
+                            )
+                        }
+                    }
                     is CallDisplayNode -> {
                         val index = display.index
                         val node = conversation.messageNodes[index]
@@ -402,6 +470,7 @@ private fun ChatListNormal(
                                     model = modelInfo?.first,
                                     modelProviderName = modelInfo?.second,
                                     assistant = assistant,
+                                    conversationId = conversation.id,
                                     loading = loading && index == lastMessageIndex,
                                     hazeState = hazeState,
                                     backdrop = backdrop,
@@ -952,7 +1021,7 @@ private fun sameVoiceCall(a: UIMessage, b: UIMessage): Boolean {
     return kotlin.math.abs(ma - mb) <= 3
 }
 
-/** 聊天列表展示单元:普通消息节点 / 语音通话收纳组(同一通电话的连续消息) */
+/** 聊天列表展示单元:普通消息节点 / 语音通话收纳组 / 群聊收纳组 / 游戏记录组 */
 private sealed interface CallDisplay {
     val startIndex: Int
     val endIndex: Int
@@ -974,13 +1043,79 @@ private data class CallDisplayGroup(
     override fun keyOf(nodes: List<MessageNode>): Any = nodes[startIndex].id
 }
 
-/** 归组:连续的通话消息(同 call_id 或时间相近)折叠为一段;合成消息不展示也不打断归组 */
+private data class GroupChatDisplayGroup(
+    override val startIndex: Int,
+    override val endIndex: Int,
+    val groupId: String,
+    val messageIndices: List<Int>,
+) : CallDisplay {
+    override fun keyOf(nodes: List<MessageNode>): Any = nodes[startIndex].id
+}
+
+private data class GameDisplayGroup(
+    override val startIndex: Int,
+    override val endIndex: Int,
+    val gameId: String,
+    val gameKind: String,
+    val messageIndices: List<Int>,
+) : CallDisplay {
+    override fun keyOf(nodes: List<MessageNode>): Any = nodes[startIndex].id
+}
+
+/**
+ * 归组:
+ * - 连续的通话消息(同 call_id 或时间相近)折叠为一段;
+ * - 已结束的群聊(带 group_end 标记)按 group_id 整段折叠成群聊卡;
+ * - 游戏记录按 game_id 折叠成游戏记录卡;
+ * - 合成消息不展示也不打断归组。
+ */
 private fun buildCallDisplayItems(nodes: List<MessageNode>): List<CallDisplay> {
+    val endedGroups = mutableSetOf<String>()
+    val gameIds = mutableSetOf<String>()
+    nodes.forEach { node ->
+        val msg = node.currentMessage
+        if (msg.isSynthetic) return@forEach
+        msg.groupId()?.let { gid -> if (msg.isGroupEnded()) endedGroups.add(gid) }
+        msg.gameId()?.let { gameIds.add(it) }
+    }
     val items = mutableListOf<CallDisplay>()
+    val emittedGroups = mutableSetOf<String>()
+    val emittedGames = mutableSetOf<String>()
     var i = 0
     while (i < nodes.size) {
         val message = nodes[i].currentMessage
         if (message.isSynthetic) {
+            i += 1
+            continue
+        }
+        val gid = message.groupId()
+        if (gid != null && gid in endedGroups) {
+            if (gid !in emittedGroups) {
+                emittedGroups.add(gid)
+                val indices = nodes.indices.filter { idx ->
+                    val m = nodes[idx].currentMessage
+                    !m.isSynthetic && m.groupId() == gid
+                }
+                if (indices.isNotEmpty()) {
+                    items.add(GroupChatDisplayGroup(indices.first(), indices.last(), gid, indices))
+                }
+            }
+            i += 1
+            continue
+        }
+        val gameId = message.gameId()
+        if (gameId != null && gameId in gameIds) {
+            if (gameId !in emittedGames) {
+                emittedGames.add(gameId)
+                val indices = nodes.indices.filter { idx ->
+                    val m = nodes[idx].currentMessage
+                    !m.isSynthetic && m.gameId() == gameId
+                }
+                if (indices.isNotEmpty()) {
+                    val kind = nodes[indices.first()].currentMessage.gameKind().orEmpty()
+                    items.add(GameDisplayGroup(indices.first(), indices.last(), gameId, kind, indices))
+                }
+            }
             i += 1
             continue
         }
@@ -1159,4 +1294,329 @@ private fun formatCallCardDuration(sec: Long): String = when {
     sec < 60L -> "${sec}秒"
     sec < 3600L -> "${sec / 60L}分${sec % 60L}秒"
     else -> "${sec / 3600L}小时${(sec % 3600L) / 60L}分"
+}
+
+/** 群聊收纳卡:结束时按 group_id 折叠整段群聊(收起=胶囊,展开=带头像昵称的发言记录) */
+@Composable
+private fun GroupChatRecordCard(
+    messages: List<UIMessage>,
+    assistantName: String,
+    assistantAvatar: Avatar,
+    userName: String,
+) {
+    val first = messages.firstOrNull() ?: return
+    var expanded by rememberSaveable(first.id.toString()) { mutableStateOf(false) }
+    val names = messages.filter { it.groupAuthor() != "user" }
+        .mapNotNull { m -> m.groupAuthorName()?.takeIf { it.isNotBlank() } }
+        .distinct()
+    val titleText = if (names.isEmpty()) "群聊" else "群聊 · ${names.joinToString("、")}"
+    val rounds = messages.count { it.role == MessageRole.USER }
+    val timeText = "%02d:%02d".format(first.createdAt.hour, first.createdAt.minute)
+    Surface(
+        onClick = { expanded = !expanded },
+        shape = if (expanded) RoundedCornerShape(20.dp) else RoundedCornerShape(28.dp),
+        color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.background(
+                if (expanded) {
+                    SolidColor(MaterialTheme.colorScheme.surface)
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.surface,
+                        )
+                    )
+                }
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("👥")
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = titleText,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "$rounds 轮 · $timeText · 共 ${messages.size} 条",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = HugeIcons.ArrowDown01,
+                    contentDescription = if (expanded) "收起" else "展开",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .rotate(if (expanded) 180f else 0f),
+                )
+            }
+            if (expanded) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    messages.forEach { message ->
+                        GroupRecordEntry(message, assistantName, assistantAvatar, userName)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "群聊结束 · 共 ${messages.size} 条",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupRecordEntry(
+    message: UIMessage,
+    assistantName: String,
+    assistantAvatar: Avatar,
+    userName: String,
+) {
+    val author = message.groupAuthor()
+    val isUser = author == "user" || message.role == MessageRole.USER
+    val isHost = author == "host"
+    val name = message.groupAuthorName()?.takeIf { it.isNotBlank() } ?: when {
+        isUser -> userName
+        isHost -> assistantName
+        else -> "模型"
+    }
+    Column(modifier = Modifier.padding(top = 6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (isUser) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "我",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+            } else if (isHost) {
+                UIAvatar(
+                    name = assistantName,
+                    value = assistantAvatar,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                AutoAIIcon(
+                    name = message.groupModelId() ?: name,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+            )
+            Text(
+                text = "%02d:%02d".format(message.createdAt.hour, message.createdAt.minute),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val text = me.rerere.rikkahub.service.stripChatControlMarkers(
+            message.parts.filterIsInstance<UIMessagePart.Text>()
+                .joinToString("\n") { it.text }
+        ).trim()
+        if (text.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/** 游戏记录卡:游戏过程写进当前对话,按 game_id 折叠;收起/展开,内容已进入助手上下文 */
+@Composable
+private fun GameRecordCard(
+    messages: List<UIMessage>,
+    gameKind: String,
+    assistantName: String,
+    assistantAvatar: Avatar,
+    userName: String,
+) {
+    val first = messages.firstOrNull() ?: return
+    var expanded by rememberSaveable(first.id.toString()) { mutableStateOf(false) }
+    val kind = gameKind.ifBlank { messages.firstNotNullOfOrNull { it.gameKind() }.orEmpty() }
+    val isMonopoly = kind == "monopoly"
+    val title = if (isMonopoly) "游戏室 · 大富翁 · 小镇漫步" else "游戏室 · 真心话大冒险"
+    val icon = if (isMonopoly) "🎲" else "🎭"
+    val rounds = messages.maxOfOrNull { it.gameRound() } ?: 0
+    val roundsLabel = if (isMonopoly) "$rounds 回合" else "$rounds 轮"
+    val ended = messages.any { it.isGameEnded() }
+    val timeText = "%02d:%02d".format(first.createdAt.hour, first.createdAt.minute)
+    Surface(
+        onClick = { expanded = !expanded },
+        shape = if (expanded) RoundedCornerShape(20.dp) else RoundedCornerShape(28.dp),
+        color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.background(
+                if (expanded) {
+                    SolidColor(MaterialTheme.colorScheme.surface)
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.surface,
+                        )
+                    )
+                }
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(icon)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "和$assistantName · $roundsLabel · $timeText",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = HugeIcons.ArrowDown01,
+                    contentDescription = if (expanded) "收起" else "展开",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .rotate(if (expanded) 180f else 0f),
+                )
+            }
+            if (expanded) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    messages.forEach { message ->
+                        GameRecordEntry(message, assistantName, assistantAvatar, userName)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (ended) "游戏结束 · 共 $roundsLabel" else "游戏进行中 · 共 $roundsLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameRecordEntry(
+    message: UIMessage,
+    assistantName: String,
+    assistantAvatar: Avatar,
+    userName: String,
+) {
+    val isUser = message.gameAuthor() == "user" || message.role == MessageRole.USER
+    val name = message.gameAuthorName()?.takeIf { it.isNotBlank() }
+        ?: if (isUser) userName else assistantName
+    Column(modifier = Modifier.padding(top = 6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (isUser) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "我",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+            } else {
+                UIAvatar(
+                    name = assistantName,
+                    value = assistantAvatar,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+            )
+            Text(
+                text = "%02d:%02d".format(message.createdAt.hour, message.createdAt.minute),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val text = me.rerere.rikkahub.service.stripChatControlMarkers(
+            message.parts.filterIsInstance<UIMessagePart.Text>()
+                .joinToString("\n") { it.text }
+        ).trim()
+        if (text.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
 }

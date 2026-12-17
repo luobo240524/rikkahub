@@ -28,7 +28,6 @@ import kotlin.time.Clock
 internal class GoogleStreamDecoder(
     private val responseId: String,
     private val model: String,
-    private val endpoint: String? = null,
 ) : StreamChunkDecoder {
     private val streamState = GoogleStreamState()
     private var finishReason: String? = null
@@ -40,9 +39,6 @@ internal class GoogleStreamDecoder(
         if (event.data == "[DONE]") return DecodeResult(finish(), completed = true)
 
         val jsonData = json.parseToJsonElement(event.data).jsonObject
-        jsonData["modelVersion"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }?.let { actual ->
-            me.rerere.ai.provider.ModelRouteGuard.check(model, actual, endpoint)
-        }
         val blockedReason = jsonData["promptFeedback"]?.jsonObject
             ?.get("blockReason")?.jsonPrimitiveOrNull?.contentOrNull
         if (blockedReason != null) error("Prompt feedback: $blockedReason")

@@ -106,10 +106,13 @@ val viewModelModule = module {
     viewModelOf(::StatsVM)
     viewModel<ModelGroupChatVM> { params ->
         ModelGroupChatVM(
-            assistantIdParam = params.get(),
+            conversationIdParam = params.get(),
             settingsStore = get(),
             repository = get(),
             consult = get(),
+            chatService = get(),
+            conversationRepository = get(),
+            context = get(),
         )
     }
 }

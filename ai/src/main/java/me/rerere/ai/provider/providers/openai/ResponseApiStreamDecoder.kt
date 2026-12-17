@@ -20,10 +20,7 @@ import me.rerere.ai.util.json
 import me.rerere.ai.util.parseErrorDetail
 import me.rerere.common.http.jsonObjectOrNull
 
-internal class ResponseApiStreamDecoder(
-    private val expectedModel: String? = null,
-    private val endpoint: String? = null,
-) : StreamChunkDecoder {
+internal class ResponseApiStreamDecoder : StreamChunkDecoder {
     private val state = ResponseStreamState()
 
     override fun accept(event: SseEvent): DecodeResult {
@@ -31,9 +28,6 @@ internal class ResponseApiStreamDecoder(
         if (event.data == "[DONE]") return DecodeResult(state.finish(), completed = true)
 
         val payload = json.parseToJsonElement(event.data).jsonObject
-        val earlyModel = payload["response"]?.jsonObject?.get("model")?.jsonPrimitive?.contentOrNull
-            ?: payload["model"]?.jsonPrimitive?.contentOrNull
-        earlyModel?.let { me.rerere.ai.provider.ModelRouteGuard.check(expectedModel, it, endpoint) }
         val eventType = payload["type"]?.jsonPrimitive?.contentOrNull
         val chunks = parseEvent(payload)
         val completed = eventType == "response.completed" || eventType == "response.incomplete" ||
@@ -204,15 +198,12 @@ internal class ResponseApiStreamDecoder(
             status
         }
 
-        val actualModel = response?.get("model")?.jsonPrimitive?.contentOrNull
-        me.rerere.ai.provider.ModelRouteGuard.check(expectedModel, actualModel, endpoint)
-
         return buildList {
             parseUsage(response?.get("usage") as? JsonObject)?.let { add(StreamChunk.Usage(it)) }
             addAll(state.finish(
                 finishReason = finishReason,
                 responseId = response?.get("id")?.jsonPrimitive?.contentOrNull,
-                model = actualModel,
+                model = response?.get("model")?.jsonPrimitive?.contentOrNull,
             ))
         }
     }

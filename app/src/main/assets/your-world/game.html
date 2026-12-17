@@ -179,13 +179,13 @@
     <div class="lead">今晚玩点什么？</div>
     <div class="cards">
       <div class="gcard truth" id="openTruth">
-        <span class="gtag">和 TA 一起</span>
+        <span class="gtag">和 <span class="taNameText">TA</span> 一起</span>
         <div class="gico">🎭</div>
         <div class="gname">真心话大冒险 <span class="en">truth or dare</span></div>
-        <div class="gdesc"><span class="taNameText">TA</span> 先出一张问题卡，你在输入框里认真回答。<br>答不上来，才要选择真心话或大冒险——惩罚也由 TA 现场出题。</div>
+        <div class="gdesc"><span class="taNameText">TA</span> 先出一张问题卡，你在输入框里认真回答。<br>答不上来，才要选择真心话或大冒险——惩罚也由 <span class="taNameText">TA</span> 现场出题。</div>
       </div>
       <div class="gcard mono" id="openMono">
-        <span class="gtag">和 TA 一起</span>
+        <span class="gtag">和 <span class="taNameText">TA</span> 一起</span>
         <div class="gico">🎲</div>
         <div class="gname">大富翁 <span class="en">town walk</span></div>
         <div class="gdesc">掷骰子环游小镇，买下沿途的小店、收过路费。<br><span class="taNameText">TA</span> 会用自己的眼光决定买不买、怎么走。</div>
@@ -195,7 +195,7 @@
         <div class="gdesc">会陆续搬进游戏室，想到什么好玩的也可以告诉 TA。</div>
       </div>
     </div>
-    <div class="foot">✦ 题目与 TA 的选择由 <b>当前助手模型</b> 现场生成 ✦</div>
+    <div class="foot">✦ 题目和选择都是 <span class="taNameText">TA</span> 现场想的 ✦</div>
   </div>
 
   <!-- 真心话大冒险 -->
@@ -273,15 +273,29 @@
         <span>★ 星星 = 游戏币</span>
       </div>
     </div>
-    <div class="mono-foot">✦ TA 的回合由当前助手模型决定买不买、怎么说 ✦</div>
+    <div class="mono-foot">✦ 买不买、怎么说都由 <span class="taNameText">TA</span> 自己决定 ✦</div>
   </div>
 </div>
 
 <script>
-/* ── 基础:状态名用模型昵称(桥注入),桥返回异步结果 ── */
+/* ── 基础:名称/头像由桥注入(助手名/用户昵称),桥返回异步结果 ── */
 let TA_NAME = 'TA';
 let USER_ALIAS = '你';
+let TA_AVATAR_URL = '';
+let TA_AVATAR_TEXT = '';
 let metaReady = false;
+
+function applyTaAvatar(el) {
+  if (!el) return;
+  if (TA_AVATAR_URL) {
+    el.textContent = '';
+    el.style.backgroundImage = 'url("' + TA_AVATAR_URL + '")';
+    el.style.backgroundSize = 'cover';
+    el.style.backgroundPosition = 'center';
+  } else {
+    el.textContent = TA_AVATAR_TEXT || TA_NAME.charAt(0) || '助';
+  }
+}
 
 function applyMeta() {
   const aw = window.AndroidWorld;
@@ -290,14 +304,16 @@ function applyMeta() {
       const meta = JSON.parse(aw.getGameMeta()) || {};
       if (meta.name) TA_NAME = meta.name;
       if (meta.userAlias) USER_ALIAS = meta.userAlias;
+      if (meta.avatarUrl) TA_AVATAR_URL = meta.avatarUrl;
+      if (meta.avatarText) TA_AVATAR_TEXT = meta.avatarText;
     } catch (e) {}
   }
   document.querySelectorAll('.taNameText').forEach(function (el) { el.textContent = TA_NAME; });
   document.getElementById('lobbyTaName').textContent = TA_NAME;
   document.getElementById('tdTurnName').textContent = TA_NAME;
   document.getElementById('tdSrcName').textContent = TA_NAME;
-  document.getElementById('tdAvatar').textContent = TA_NAME.charAt(0) || '助';
-  document.getElementById('monoAvatar').textContent = TA_NAME.charAt(0) || '助';
+  applyTaAvatar(document.getElementById('tdAvatar'));
+  applyTaAvatar(document.getElementById('monoAvatar'));
   document.getElementById('tdRound').innerHTML = '第 1 轮 · ' + TA_NAME + ' 出题';
 }
 
@@ -361,13 +377,36 @@ function mockAsk(scene, ctx) {
   }
   if (scene === 'truth_personal') return { ok: true, text: '最近一次因为想起我而笑，是什么时候？' };
   if (scene === 'truth_react') return { ok: true, text: '这个回答很真诚，我会好好记住的。' };
-  if (scene === 'dare_card') return { ok: true, text: '给 TA 发一句今天最想说的夸奖，然后回来告诉我。' };
+  if (scene === 'dare_card') return { ok: true, text: '给 ' + TA_NAME + ' 发一句今天最想说的夸奖，然后回来告诉我。' };
   if (scene === 'dare_react') return { ok: true, text: '完成得很好，奖励你一颗小星星 ✦' };
   if (scene === 'monopoly_decide') {
     const buy = !!(ctx && ctx.price <= ctx.money);
     return { ok: true, text: JSON.stringify({ buy: buy, say: buy ? '买下吧，以后下雨可以来这里坐一会儿。' : '钱不太够，先在门口看看也好。' }) };
   }
   return { ok: true, text: '好呀，继续吧。' };
+}
+
+/* ── 游戏记录:写进当前对话(带 game_id 元数据,ChatList 折叠成游戏记录卡) ── */
+let GAME_ID = '';
+let GAME_KIND = '';
+function newGameId() {
+  return 'gm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+function startGameLog(kind) {
+  GAME_ID = newGameId();
+  GAME_KIND = kind;
+}
+function gameLog(event, author, text, round) {
+  const aw = window.AndroidWorld;
+  if (!GAME_ID || !aw || typeof aw.gameLog !== 'function' || !text) return;
+  try { aw.gameLog(GAME_ID, GAME_KIND, event, author, String(text), round || 0); } catch (e) {}
+}
+function endGameLog() {
+  const aw = window.AndroidWorld;
+  if (!GAME_ID || !aw || typeof aw.gameEnd !== 'function') return;
+  try { aw.gameEnd(GAME_ID, GAME_KIND); } catch (e) {}
+  GAME_ID = '';
+  GAME_KIND = '';
 }
 
 /* ── 视图切换 ── */
@@ -384,8 +423,8 @@ function goBackOrLobby(currentView) {
   showView('viewLobby');
 }
 document.getElementById('lobbyBack').onclick = function () { goBackOrLobby('viewLobby'); };
-document.getElementById('tdBack').onclick = function () { hideChoice(); goBackOrLobby('viewTD'); };
-document.getElementById('monoBack').onclick = function () { goBackOrLobby('viewMono'); };
+document.getElementById('tdBack').onclick = function () { hideChoice(); endGameLog(); goBackOrLobby('viewTD'); };
+document.getElementById('monoBack').onclick = function () { endGameLog(); goBackOrLobby('viewMono'); };
 document.getElementById('openTruth').onclick = function () { openTruthDare(); };
 document.getElementById('openMono').onclick = function () { openMonopoly(); };
 
@@ -403,7 +442,7 @@ const fallbackQuestions = [
   '最近一次偷偷笑，是因为想起了什么？',
   '有什么小事，是你最近特别想和我分享的？'
 ];
-const fallbackDare = '给 TA 发一句今天最想说的夸奖，然后回来告诉我。';
+function fallbackDareText() { return '给 ' + TA_NAME + ' 发一句今天最想说的夸奖，然后回来告诉我。'; }
 const fallbackPersonal = '最近一次因为想起我而笑，是什么时候？';
 
 function tdSetBusy(busy) {
@@ -441,6 +480,7 @@ function tdAskQuestion(personal) {
   const scene = personal ? 'truth_personal' : 'truth_question';
   askAI(scene, { round: td.round, recent: td.recent.slice(-6) }).then(function (r) {
     td.question = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : (personal ? fallbackPersonal : fallbackQuestions[td.round % fallbackQuestions.length]);
+    gameLog('question', 'host', td.question, td.round);
     tdSetBusy(false);
     tdRender();
   });
@@ -453,11 +493,13 @@ function tdAnswer() {
   tdSetBusy(true);
   td.reaction = '你说：' + answer;
   tdRender();
+  gameLog('answer', 'user', answer, td.round);
   const asked = td.question;
   const curMode = td.mode;
   const scene = curMode === 'dare' ? 'dare_react' : 'truth_react';
   askAI(scene, { question: asked, answer: answer, round: td.round, kind: curMode }).then(function (r) {
     td.reaction = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : '我听到了，谢谢你认真回答。';
+    gameLog('comment', 'host', td.reaction, td.round);
     td.recent.push({ q: asked, a: answer });
     if (td.recent.length > 12) td.recent = td.recent.slice(-12);
     td.round += 1;
@@ -494,12 +536,20 @@ document.getElementById('pickDare').onclick = function () {
   td.reaction = '';
   tdRender();
   askAI('dare_card', { round: td.round, recent: td.recent.slice(-6) }).then(function (r) {
-    td.question = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : fallbackDare;
+    td.question = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : fallbackDareText();
+    gameLog('question', 'host', td.question, td.round);
     tdSetBusy(false);
     tdRender();
   });
 };
 function openTruthDare() {
+  td.round = 1;
+  td.mode = 'question';
+  td.question = '';
+  td.reaction = '';
+  td.busy = false;
+  td.recent = [];
+  startGameLog('truth');
   showView('viewTD');
   tdRender();
   if (!td.question && !td.busy) tdAskQuestion(false);
@@ -574,7 +624,7 @@ function renderMonopoly() {
     if (mono.owner[i] === 'u') cls += ' own-u';
     if (mono.owner[i] === 't') cls += ' own-t';
     if (i === mono.pos.u || i === mono.pos.t) cls += ' here';
-    const ownerLabel = mono.owner[i] === 'u' ? '你的店' : (mono.owner[i] === 't' ? 'TA 的店' : (t.price > 0 ? t.price + ' ★' : '星星 +5'));
+    const ownerLabel = mono.owner[i] === 'u' ? '你的店' : (mono.owner[i] === 't' ? TA_NAME + ' 的店' : (t.price > 0 ? t.price + ' ★' : '星星 +5'));
     let toks = '';
     if (mono.pos.u === i) toks += '<span class="tok u">你</span>';
     if (mono.pos.t === i) toks += '<span class="tok t">' + (TA_NAME.charAt(0) || 'TA') + '</span>';
@@ -621,7 +671,7 @@ function renderMonopoly() {
   document.getElementById('monoRound').textContent = '第 ' + mono.round + ' 回合 · ' + (mono.turn === 'u' ? '你的回合' : TA_NAME + ' 的回合');
   document.getElementById('monoBubbleHead').textContent = mono.commentTitle || (TA_NAME + ' · 看着小镇');
   document.getElementById('monoBubbleText').textContent = mono.comment || '';
-  document.getElementById('monoAvatar').textContent = TA_NAME.charAt(0) || '助';
+  applyTaAvatar(document.getElementById('monoAvatar'));
   const rollBtn = document.getElementById('monoRoll');
   if (rollBtn) rollBtn.onclick = monoUserRoll;
   const passBtn = document.getElementById('monoPass');
@@ -644,17 +694,21 @@ function monoUserRoll() {
   mono.currentIdx = to;
   const t = MONO_TILES[to];
   monoSetComment(TA_NAME + ' · 看你掷出了 ' + mono.dice, '走到了「' + t.name + '」。' + (t.home ? '刚好回到起点，领 5 颗星星 ★' : ''));
+  gameLog('roll', 'user', '掷出了 ' + mono.dice + '，走到了「' + t.name + '」', mono.round);
   if (t.home) {
     mono.phase = 'done';
+    gameLog('event', 'user', '回到起点，领 5 颗星星 ★', mono.round);
   } else if (mono.owner[to] === undefined) {
     mono.phase = 'buy';
   } else if (mono.owner[to] === 't') {
     const rent = Math.max(1, Math.ceil(t.price / 2));
     mono.money.u -= rent; mono.money.t += rent;
-    monoSetComment(TA_NAME + ' · ' + t.name + ' 是 TA 的店', '「' + t.name + '」是 TA 的店，交过路费 ' + rent + ' ★。');
+    monoSetComment(TA_NAME + ' · ' + t.name + ' 是 ' + TA_NAME + ' 的店', '「' + t.name + '」是 ' + TA_NAME + ' 的店，交过路费 ' + rent + ' ★。');
+    gameLog('event', 'user', '交过路费 ' + rent + ' ★ 给 ' + TA_NAME, mono.round);
     mono.phase = 'done';
   } else {
     monoSetComment(TA_NAME + ' · 回到自家小店', '这是你自己的店，歇口气。');
+    gameLog('event', 'user', '回到了自己的店「' + t.name + '」', mono.round);
     mono.phase = 'done';
   }
   monoBusy = false;
@@ -669,8 +723,10 @@ function monoPassOrBuy(buy) {
     mono.money.u -= t.price;
     mono.owner[mono.currentIdx] = 'u';
     monoSetComment(TA_NAME + ' · 你买下了 ' + t.name, '「' + t.name + '」变成你的店了 ✦');
+    gameLog('buy', 'user', '买下了「' + t.name + '」，花掉 ' + t.price + ' ★', mono.round);
   } else {
     monoSetComment(TA_NAME + ' · 你路过了 ' + t.name, '没关系，下次再来看看。');
+    gameLog('pass', 'user', '路过了「' + t.name + '」', mono.round);
   }
   mono.phase = 'done';
   renderMonopoly();
@@ -696,8 +752,10 @@ function monoAiTurn() {
     mono.currentIdx = to;
     const t = MONO_TILES[to];
     renderMonopoly();
+    gameLog('roll', 'host', '掷出了 ' + mono.dice + '，走到了「' + t.name + '」', mono.round);
     if (t.home) {
       monoSetComment(TA_NAME + ' · 也走到了起点', '回到起点啦，领了 5 颗星星 ★');
+      gameLog('comment', 'host', '回到起点啦，领了 5 颗星星 ★', mono.round);
       setTimeout(monoFinishAiTurn, 900);
       return;
     }
@@ -705,11 +763,13 @@ function monoAiTurn() {
       const rent = Math.max(1, Math.ceil(t.price / 2));
       mono.money.t -= rent; mono.money.u += rent;
       monoSetComment(TA_NAME + ' · 逛到了你的店', '「' + t.name + '」原来是你的店呀，过路费 ' + rent + ' ★ 给你。');
+      gameLog('comment', 'host', '「' + t.name + '」原来是你的店呀，过路费 ' + rent + ' ★ 给你。', mono.round);
       setTimeout(monoFinishAiTurn, 1000);
       return;
     }
     if (mono.owner[to] === 't') {
       monoSetComment(TA_NAME + ' · 回到自家小店', '又逛回自己的「' + t.name + '」啦。');
+      gameLog('comment', 'host', '又逛回自己的「' + t.name + '」啦。', mono.round);
       setTimeout(monoFinishAiTurn, 900);
       return;
     }
@@ -740,7 +800,9 @@ function monoAiTurn() {
         mono.money.t -= t.price;
         mono.owner[to] = 't';
       }
-      monoSetComment(TA_NAME + ' · 看了看那家' + t.name, (decision.say || '').trim() || (willBuy ? '买下吧。' : '这次先路过。') + (willBuy ? '' : '（「' + t.name + '」无人认领）'));
+      const sayText = (decision.say || '').trim() || (willBuy ? '买下吧。' : '这次先路过。');
+      monoSetComment(TA_NAME + ' · 看了看那家' + t.name, sayText + (willBuy ? '' : '（「' + t.name + '」无人认领）'));
+      gameLog('comment', 'host', sayText + (willBuy ? '（买下了「' + t.name + '」）' : ''), mono.round);
       setTimeout(monoFinishAiTurn, 900);
     });
   }, 700);
@@ -754,6 +816,7 @@ function monoFinishAiTurn() {
   renderMonopoly();
 }
 function openMonopoly() {
+  startGameLog('monopoly');
   showView('viewMono');
   // 每次进来重置一局新的(保持简单)
   mono.pos = { u: 0, t: 0 };

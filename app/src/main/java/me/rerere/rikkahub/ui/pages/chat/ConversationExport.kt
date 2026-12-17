@@ -84,6 +84,7 @@ import me.rerere.rikkahub.ui.components.message.MessagePartBlock
 import me.rerere.rikkahub.ui.components.message.ThinkingStep
 import me.rerere.rikkahub.ui.components.message.ChatMessageServerToolStep
 import me.rerere.rikkahub.ui.components.message.groupMessageParts
+import me.rerere.rikkahub.ui.components.message.groupInviteMessage
 import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
 import me.rerere.rikkahub.ui.components.message.stickerUrlFromOutput
@@ -611,6 +612,10 @@ private fun ExportedChatMessage(
                     is MessagePartBlock.VoiceBlock -> {
                         // 导出/打印场景语音条不可播放,以占位文本呈现
                         Text("[语音条]")
+                    }
+
+                    is MessagePartBlock.GroupInviteBlock -> {
+                        Text("[群聊邀请] ${block.tool.groupInviteMessage()}")
                     }
 
                     is MessagePartBlock.ContentBlock -> {

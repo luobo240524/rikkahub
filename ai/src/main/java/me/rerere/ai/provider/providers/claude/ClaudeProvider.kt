@@ -323,11 +323,6 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
         // 从 JsonObject 中提取必要的信息
         val id = bodyJson["id"]?.jsonPrimitive?.contentOrNull ?: ""
         val model = bodyJson["model"]?.jsonPrimitive?.contentOrNull ?: ""
-        me.rerere.ai.provider.ModelRouteGuard.check(
-            requested = params.model.modelId,
-            actual = model.ifBlank { null },
-            endpoint = me.rerere.ai.provider.ModelRouteGuard.hostOf(providerSetting.baseUrl),
-        )
         val content = bodyJson["content"]?.jsonArray ?: JsonArray(emptyList())
         val stopReason = bodyJson["stop_reason"]?.jsonPrimitive?.contentOrNull ?: "unknown"
         val usage = parseTokenUsage(bodyJson)
@@ -372,10 +367,7 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
             Log.i(TAG, "streamText: $it")
         }
 
-        val decoder = ClaudeStreamDecoder(
-            expectedModel = params.model.modelId,
-            endpoint = me.rerere.ai.provider.ModelRouteGuard.hostOf(providerSetting.baseUrl),
-        )
+        val decoder = ClaudeStreamDecoder()
 
         fun sendChunks(chunks: Iterable<StreamChunk>) {
             chunks.forEach { chunk ->

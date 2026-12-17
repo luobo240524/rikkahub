@@ -18,6 +18,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -65,6 +67,7 @@ import me.rerere.rikkahub.data.ai.tools.shouldUseExternalWebSearch
 import me.rerere.rikkahub.data.ai.transformers.VitalsReportTransformer
 import me.rerere.rikkahub.data.ai.transformers.Base64ImageToLocalFileTransformer
 import me.rerere.rikkahub.data.ai.transformers.DocumentAsPromptTransformer
+import me.rerere.rikkahub.data.ai.transformers.GroupChatSpeakerTransformer
 import me.rerere.rikkahub.data.ai.transformers.OcrTransformer
 import me.rerere.rikkahub.data.ai.transformers.StickerToolFoldTransformer
 import me.rerere.rikkahub.data.ai.transformers.PlaceholderTransformer
@@ -93,10 +96,35 @@ import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.AssistantAffectScope
+import me.rerere.rikkahub.data.model.META_GAME_AUTHOR
+import me.rerere.rikkahub.data.model.META_GAME_AUTHOR_NAME
+import me.rerere.rikkahub.data.model.META_GAME_END
+import me.rerere.rikkahub.data.model.META_GAME_EVENT
+import me.rerere.rikkahub.data.model.META_GAME_ID
+import me.rerere.rikkahub.data.model.META_GAME_KIND
+import me.rerere.rikkahub.data.model.META_GAME_ROOM
+import me.rerere.rikkahub.data.model.META_GAME_ROUND
+import me.rerere.rikkahub.data.model.META_GROUP_AUTHOR
+import me.rerere.rikkahub.data.model.META_GROUP_AUTHOR_NAME
+import me.rerere.rikkahub.data.model.META_GROUP_CHAT
+import me.rerere.rikkahub.data.model.META_GROUP_END
+import me.rerere.rikkahub.data.model.META_GROUP_ID
+import me.rerere.rikkahub.data.model.META_GROUP_MODEL_ID
 import me.rerere.rikkahub.data.model.MessageNode
+import me.rerere.rikkahub.data.model.gameId
+import me.rerere.rikkahub.data.model.groupId
+import me.rerere.rikkahub.data.model.groupMetaText
+import me.rerere.rikkahub.data.model.isGameEnded
+import me.rerere.rikkahub.data.model.isGameRoomMeta
+import me.rerere.rikkahub.data.model.isGroupChatMeta
+import me.rerere.rikkahub.data.model.isGroupEnded
 import me.rerere.rikkahub.data.model.localFileUrls
+import me.rerere.rikkahub.data.model.metaString
 import me.rerere.rikkahub.data.model.replaceRegexes
 import me.rerere.rikkahub.data.model.toMessageNode
+import me.rerere.rikkahub.data.groupchat.ModelGroupMember
+import me.rerere.rikkahub.data.groupchat.ModelGroupRepository
+import me.rerere.rikkahub.data.groupchat.ModelGroupSession
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.FolderRepository
 import me.rerere.rikkahub.data.repository.MemoryRepository
@@ -175,6 +203,26 @@ enum class ChatErrorSolution {
     CheckFastModelSettings,
 }
 
+/** 群聊轮次运行时状态(群聊页订阅:是否在跑、哪个 guest 正在流式、错误信息) */
+data class GroupRoundState(
+    val conversationId: String = "",
+    val groupId: String = "",
+    val active: Boolean = false,
+    val streamingModelId: String? = null,
+    val streamingName: String? = null,
+    val streamingText: String = "",
+    val status: String? = null,
+    val error: String? = null,
+)
+
+private data class GroupSpeaker(
+    val key: String, // "host" 或模型 uuid
+    val name: String,
+    val modelId: String?,
+    val initiative: String, // always | random | mentioned | silent
+    val isHost: Boolean,
+)
+
 private val inputTransformers by lazy {
     listOf(
         // StickerToolFoldTransformer 已停用：历史折叠文本会被模型模仿（直接打字而不调工具），
@@ -184,6 +232,7 @@ private val inputTransformers by lazy {
         PlaceholderTransformer,
         DocumentAsPromptTransformer,
         OcrTransformer,
+        GroupChatSpeakerTransformer,
     )
 }
 
@@ -251,6 +300,8 @@ class ChatService(
     private val affectRecorder: AffectRecorder,
     private val appraisalService: AppraisalService,
     private val wakeLedger: WakeLedger, // r436:唤醒记录台账
+    private val modelConsult: ModelConsultService,
+    private val modelGroupRepository: me.rerere.rikkahub.data.groupchat.ModelGroupRepository,
 ) {
     /**
      * 上一轮没赶上用掉的评价结果(按会话)。
@@ -276,6 +327,10 @@ class ChatService(
     // 错误状态
     private val _errors = MutableStateFlow<List<ChatError>>(emptyList())
     val errors: StateFlow<List<ChatError>> = _errors.asStateFlow()
+
+    // 群聊轮次状态(群聊页订阅:正在跑/guest 流式文本/错误)
+    private val _groupRoundState = MutableStateFlow(GroupRoundState())
+    val groupRoundState: StateFlow<GroupRoundState> = _groupRoundState.asStateFlow()
 
     fun addError(
         error: Throwable,
@@ -349,6 +404,11 @@ class ChatService(
 
     fun getConversationFlow(conversationId: Uuid): StateFlow<Conversation> =
         sessionManager.getConversationFlow(conversationId)
+
+    /** 只读取当前会话快照(内存优先,未加载时读库),不创建空会话 */
+    suspend fun getConversationSnapshot(conversationId: Uuid): Conversation? =
+        sessionManager.get(conversationId)?.state?.value
+            ?: conversationRepo.getConversationById(conversationId)
 
     fun getGenerationJobStateFlow(conversationId: Uuid): Flow<Job?> =
         sessionManager.getGenerationJobStateFlow(conversationId)
@@ -505,6 +565,381 @@ class ChatService(
             dispatchNextQueuedMessage(conversationId)
         }
         return reply
+    }
+
+    // ---- 群聊(绑定当前对话,消息带 group_chat/group_id 元数据写进对话) ----
+
+    /**
+     * 发一条群聊消息并跑完这一轮:
+     * 用户消息 → 按「发言顺序 + 成员主动性」在 App 层决定叫谁(不调模型、不花 token、不加提示词)
+     * → host(当前助手本人,正常人设/记忆/工具,无额外群聊提示词) → 其他模型(零 system prompt,
+     * 只给带说话人名字的群聊记录,流式文本通过 [groupRoundState] 回传,完成后才落进对话)。
+     */
+    fun sendGroupRound(conversationId: Uuid, groupId: String, text: String) {
+        val content = text.trim()
+        if (content.isEmpty()) return
+        if (_groupRoundState.value.active) return
+        val session = sessionManager.getOrCreate(conversationId)
+        if (session.getJob()?.isActive == true) {
+            _groupRoundState.value = GroupRoundState(
+                conversationId = conversationId.toString(),
+                groupId = groupId,
+                error = "正在生成回复，请稍候再发",
+            )
+            return
+        }
+        appScope.launch {
+            _groupRoundState.value = GroupRoundState(
+                conversationId = conversationId.toString(),
+                groupId = groupId,
+                active = true,
+                status = "群聊进行中…",
+            )
+            try {
+                runGroupRound(conversationId, groupId, content)
+                _groupRoundState.update {
+                    it.copy(
+                        active = false,
+                        status = null,
+                        streamingModelId = null,
+                        streamingName = null,
+                        streamingText = "",
+                    )
+                }
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                Logging.log(TAG, "runGroupRound failed: $e")
+                _groupRoundState.update {
+                    it.copy(
+                        active = false,
+                        status = null,
+                        streamingModelId = null,
+                        streamingName = null,
+                        streamingText = "",
+                        error = e.message ?: "群聊发言失败",
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun runGroupRound(conversationId: Uuid, groupId: String, userText: String) {
+        val settings = settingsStore.settingsFlow.first()
+        val conversation = getConversationFlow(conversationId).value
+        val assistant = settings.getAssistantById(conversation.assistantId) ?: settings.getCurrentAssistant()
+        val userDisplayName = assistant.userNickname?.takeIf { it.isNotBlank() }
+            ?: settings.displaySetting.userNickname.takeIf { it.isNotBlank() } ?: "你"
+        val session = modelGroupRepository.load(conversationId.toString()).session
+            ?.takeIf { it.groupId == groupId && it.active }
+            ?: error("群聊已结束")
+        // 用户消息写进当前对话
+        appendGroupMessage(
+            conversationId = conversationId,
+            groupId = groupId,
+            role = MessageRole.USER,
+            author = "user",
+            authorName = userDisplayName,
+            text = userText,
+        )
+        // App 层决定这一轮谁说话
+        val mentioned = parseGroupMentions(userText, assistant.name, session.members)
+        val hostSpeaker = GroupSpeaker(
+            key = "host",
+            name = assistant.name.ifBlank { "助手" },
+            modelId = null,
+            initiative = session.hostInitiative,
+            isHost = true,
+        )
+        val memberSpeakers = session.members.map { m ->
+            GroupSpeaker(
+                key = m.modelId,
+                name = m.displayName.ifBlank { m.providerName.ifBlank { "模型" } },
+                modelId = m.modelId,
+                initiative = m.initiative,
+                isHost = false,
+            )
+        }
+        val ordered = pickGroupSpeakers(listOf(hostSpeaker) + memberSpeakers, session.order, mentioned)
+        if (ordered.isEmpty()) return
+        for (speaker in ordered) {
+            if (speaker.isHost) {
+                _groupRoundState.update { it.copy(status = "${speaker.name} 正在想…") }
+                val ok = generateGroupHostReply(conversationId, groupId, speaker.name)
+                if (!ok) _groupRoundState.update { it.copy(error = "${speaker.name} 发言失败") }
+            } else {
+                val member = session.members.firstOrNull { it.modelId == speaker.modelId } ?: continue
+                val settingsNow = settingsStore.settingsFlow.first()
+                val resolved = modelConsult.resolveModel(settingsNow, member.modelId) ?: continue
+                val (model, provider) = resolved
+                val displayName = modelConsult.modelDisplayName(model)
+                _groupRoundState.update {
+                    it.copy(
+                        streamingModelId = member.modelId,
+                        streamingName = displayName,
+                        streamingText = "",
+                        status = "等待 $displayName 发言…",
+                    )
+                }
+                // 其他模型零 system prompt:只给带说话人名字的群聊记录
+                val transcript = buildGroupTranscript(conversationId, groupId)
+                val prompt = buildString {
+                    appendLine("以下是群聊的最近记录(按时间顺序):")
+                    appendLine(transcript)
+                    appendLine()
+                    append("现在轮到你($displayName)发言。只输出你的回复正文。")
+                }
+                val guestText = try {
+                    modelConsult.generate(
+                        model = model,
+                        provider = provider,
+                        messages = listOf(UIMessage.user(prompt)),
+                        onPartial = { partial ->
+                            _groupRoundState.update { st ->
+                                if (st.streamingModelId == member.modelId) st.copy(streamingText = partial) else st
+                            }
+                        },
+                    )
+                } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
+                    _groupRoundState.update { it.copy(error = "$displayName 发言失败:${e.message ?: "生成失败"}") }
+                    ""
+                }
+                if (guestText.isNotBlank()) {
+                    appendGroupMessage(
+                        conversationId = conversationId,
+                        groupId = groupId,
+                        role = MessageRole.ASSISTANT,
+                        author = "model",
+                        authorName = displayName,
+                        text = guestText,
+                        modelId = member.modelId,
+                    )
+                }
+                _groupRoundState.update {
+                    it.copy(streamingModelId = null, streamingName = null, streamingText = "", status = null)
+                }
+            }
+        }
+    }
+
+    /** 点名解析:用户消息里出现成员名(或 @成员名)即视为点名 */
+    private fun parseGroupMentions(
+        userText: String,
+        hostName: String,
+        members: List<ModelGroupMember>,
+    ): Set<String> {
+        val result = mutableSetOf<String>()
+        fun mentioned(name: String): Boolean {
+            val n = name.trim()
+            if (n.isEmpty()) return false
+            return userText.contains("@$n", ignoreCase = true) || userText.contains(n, ignoreCase = true)
+        }
+        if (mentioned(hostName)) result.add("host")
+        members.forEach { m ->
+            val n = m.displayName.ifBlank { m.providerName }
+            if (mentioned(n)) result.add(m.modelId)
+        }
+        return result
+    }
+
+    /** 发言顺序 + 成员主动性:全在 App 层决定叫谁(不调模型不花 token 不加提示词) */
+    private fun pickGroupSpeakers(
+        all: List<GroupSpeaker>,
+        order: String,
+        mentioned: Set<String>,
+    ): List<GroupSpeaker> {
+        fun willSpeak(s: GroupSpeaker): Boolean {
+            val isMentioned = s.key in mentioned
+            if (s.initiative == "silent") return false
+            if (order == "mentioned") return isMentioned
+            if (isMentioned) return true
+            return when (s.initiative) {
+                "always" -> true
+                "random" -> kotlin.random.Random.nextInt(100) < 50
+                "mentioned" -> false
+                else -> false
+            }
+        }
+        val speakers = all.filter(::willSpeak)
+        return if (order == "random") speakers.shuffled() else speakers
+    }
+
+    /** guest 模型看到的群聊记录:每行 [说话人] 正文 */
+    private fun buildGroupTranscript(conversationId: Uuid, groupId: String): String {
+        val messages = getConversationFlow(conversationId).value.currentMessages
+        return messages.mapNotNull { m ->
+            val meta = m.groupMetaText() ?: return@mapNotNull null
+            if (meta.metaString(META_GROUP_ID) != groupId) return@mapNotNull null
+            if (meta.metaString(META_GROUP_END) == "true") return@mapNotNull null
+            val author = meta.metaString(META_GROUP_AUTHOR).orEmpty()
+            val name = meta.metaString(META_GROUP_AUTHOR_NAME)?.takeIf { it.isNotBlank() }
+                ?: when (author) {
+                    "user" -> "用户"
+                    "host" -> "助手"
+                    else -> "模型"
+                }
+            val text = m.parts.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }.trim()
+            if (text.isBlank()) null else "[$name] ${text.take(1200)}"
+        }.takeLast(24).joinToString("\n")
+    }
+
+    private suspend fun appendGroupMessage(
+        conversationId: Uuid,
+        groupId: String,
+        role: MessageRole,
+        author: String,
+        authorName: String,
+        text: String,
+        modelId: String? = null,
+    ) {
+        val metadata = buildJsonObject {
+            put(META_GROUP_CHAT, true)
+            put(META_GROUP_ID, groupId)
+            put(META_GROUP_AUTHOR, author)
+            put(META_GROUP_AUTHOR_NAME, authorName)
+            if (modelId != null) put(META_GROUP_MODEL_ID, modelId)
+        }
+        val message = UIMessage(
+            role = role,
+            parts = listOf(UIMessagePart.Text(text = text, metadata = metadata)),
+            modelId = modelId?.let { runCatching { Uuid.parse(it) }.getOrNull() },
+        )
+        appendConversationMessage(conversationId, message)
+    }
+
+    /** host(当前助手本人)按正常聊天管线生成回复,新增回复打上 group 元数据;返回是否成功 */
+    private suspend fun generateGroupHostReply(conversationId: Uuid, groupId: String, hostName: String): Boolean {
+        val session = sessionManager.getOrCreate(conversationId)
+        var ok = false
+        val job = launchGenerationJob(conversationId, keepAliveInBackground = true) {
+            try {
+                ok = handleMessageComplete(
+                    conversationId = conversationId,
+                    groupTag = groupId,
+                    groupAuthorName = hostName,
+                )
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                Logging.log(TAG, "generateGroupHostReply failed: $e")
+            }
+        }
+        session.setJob(job)
+        job.join()
+        return ok
+    }
+
+    /** 结束群聊:给该群最后一条群消息打 group_end 标记,ChatList 据此把整段折叠成群聊卡 */
+    fun endGroupChat(conversationId: Uuid, groupId: String) {
+        appScope.launch {
+            val session = sessionManager.get(conversationId)
+            if (session?.getJob()?.isActive == true) session.getJob()?.join()
+            val current = sessionManager.get(conversationId)?.state?.value
+                ?: conversationRepo.getConversationById(conversationId) ?: return@launch
+            var changed = false
+            val updatedNodes = current.messageNodes.asReversed().map { node ->
+                if (changed) node else {
+                    val msg = node.currentMessage
+                    if (msg.groupId() != groupId || msg.isGroupEnded()) node
+                    else {
+                        changed = true
+                        node.copy(
+                            messages = node.messages.map { m ->
+                                if (m.id != msg.id) m else m.copy(
+                                    parts = m.parts.map { p ->
+                                        if (p is UIMessagePart.Text && p.isGroupChatMeta()) {
+                                            p.copy(metadata = mergeMeta(p.metadata, mapOf(META_GROUP_END to "true")))
+                                        } else p
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+            }.asReversed()
+            if (changed) saveConversation(conversationId, current.copy(messageNodes = updatedNodes))
+        }
+    }
+
+    // ---- 游戏室(游戏过程以 game_room/game_id 元数据写进当前对话) ----
+
+    suspend fun appendGameMessage(
+        conversationId: Uuid,
+        gameId: String,
+        gameKind: String,
+        event: String,
+        author: String,
+        text: String,
+        round: Int,
+    ) {
+        val clean = text.trim().take(600)
+        if (clean.isEmpty() || gameId.isBlank()) return
+        val settings = settingsStore.settingsFlow.first()
+        val current = sessionManager.get(conversationId)?.state?.value
+            ?: conversationRepo.getConversationById(conversationId) ?: return
+        val assistant = settings.getAssistantById(current.assistantId) ?: settings.getCurrentAssistant()
+        val userName = assistant.userNickname?.takeIf { it.isNotBlank() }
+            ?: settings.displaySetting.userNickname.takeIf { it.isNotBlank() } ?: "你"
+        val assistantName = assistant.name.ifBlank { "助手" }
+        val isUser = author == "user"
+        val metadata = buildJsonObject {
+            put(META_GAME_ROOM, true)
+            put(META_GAME_ID, gameId)
+            put(META_GAME_KIND, gameKind)
+            put(META_GAME_EVENT, event)
+            put(META_GAME_AUTHOR, if (isUser) "user" else "host")
+            put(META_GAME_AUTHOR_NAME, if (isUser) userName else assistantName)
+            put(META_GAME_ROUND, round)
+        }
+        val message = UIMessage(
+            role = if (isUser) MessageRole.USER else MessageRole.ASSISTANT,
+            parts = listOf(UIMessagePart.Text(text = clean, metadata = metadata)),
+        )
+        appendConversationMessage(conversationId, message)
+    }
+
+    /** 结束一局游戏:给该局最后一条游戏消息打 game_end 标记(卡片底部显示「游戏结束」) */
+    suspend fun endGameRoom(conversationId: Uuid, gameId: String) {
+        val session = sessionManager.get(conversationId)
+        if (session?.getJob()?.isActive == true) session.getJob()?.join()
+        val current = sessionManager.get(conversationId)?.state?.value
+            ?: conversationRepo.getConversationById(conversationId) ?: return
+        var changed = false
+        val updatedNodes = current.messageNodes.asReversed().map { node ->
+            if (changed) node else {
+                val msg = node.currentMessage
+                if (msg.gameId() != gameId || msg.isGameEnded()) node
+                else {
+                    changed = true
+                    node.copy(
+                        messages = node.messages.map { m ->
+                            if (m.id != msg.id) m else m.copy(
+                                parts = m.parts.map { p ->
+                                    if (p is UIMessagePart.Text && p.isGameRoomMeta()) {
+                                        p.copy(metadata = mergeMeta(p.metadata, mapOf(META_GAME_END to "true")))
+                                    } else p
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+        }.asReversed()
+        if (changed) saveConversation(conversationId, current.copy(messageNodes = updatedNodes))
+    }
+
+    private fun mergeMeta(base: JsonObject?, extra: Map<String, String>): JsonObject = buildJsonObject {
+        base?.forEach { (k, v) -> put(k, v) }
+        extra.forEach { (k, v) -> put(k, v) }
+    }
+
+    /** 往对话末尾追加一条消息并落库(生成进行中会先等当前生成结束,避免下标映射错位) */
+    private suspend fun appendConversationMessage(conversationId: Uuid, message: UIMessage) {
+        val session = sessionManager.get(conversationId)
+        if (session?.getJob()?.isActive == true) session.getJob()?.join()
+        val current = sessionManager.get(conversationId)?.state?.value
+            ?: conversationRepo.getConversationById(conversationId) ?: return
+        val updated = current.copy(messageNodes = current.messageNodes + message.toMessageNode())
+        saveConversation(conversationId, updated)
     }
 
     private fun dispatchNextQueuedMessage(conversationId: Uuid): Job? {
@@ -950,6 +1385,9 @@ class ChatService(
         extraSystemPrompt: String? = null,
         assistantOverride: Assistant? = null,
         voiceCallTag: String? = null,
+        // 群聊轮:给本轮新增的助手回复打 group_chat/group_id/group_author=host 元数据
+        groupTag: String? = null,
+        groupAuthorName: String? = null,
         // 自主活动轮(r388):跳过每轮副作用(粮仓+1/驱力满足/各类上下文注入),并抑制本轮输出落库
         backgroundActivity: Boolean = false,
         // 活动轮完成回调:拿到本轮新消息(已被抑制不落库),用于检查工具是否真的执行、应用解压
@@ -1304,15 +1742,27 @@ class ChatService(
                                     }
                                 })
                                 // 语音通话轮:新增的助手回复打上 voice_call/call_id 标记,聊天页折叠成通话记录卡
-                                if (voiceCallTag != null && m.id !in preGenMessageIds) {
+                                // 群聊轮:新增的助手回复打上 group_chat/group_id 标记,聊天页折叠成群聊卡并进入上下文
+                                if ((voiceCallTag != null || groupTag != null) && m.id !in preGenMessageIds) {
                                     cleaned.copy(parts = cleaned.parts.map { p ->
                                         if (p is UIMessagePart.Text) {
                                             p.copy(metadata = (p.metadata ?: kotlinx.serialization.json.buildJsonObject { })
                                                 .let { base ->
                                                     kotlinx.serialization.json.buildJsonObject {
                                                         base.forEach { (k, v) -> put(k, v) }
-                                                        put("voice_call", true)
-                                                        put("call_id", voiceCallTag)
+                                                        if (voiceCallTag != null) {
+                                                            put("voice_call", true)
+                                                            put("call_id", voiceCallTag)
+                                                        }
+                                                        if (groupTag != null) {
+                                                            put(META_GROUP_CHAT, true)
+                                                            put(META_GROUP_ID, groupTag)
+                                                            put(META_GROUP_AUTHOR, "host")
+                                                            put(
+                                                                META_GROUP_AUTHOR_NAME,
+                                                                groupAuthorName ?: senderName
+                                                            )
+                                                        }
                                                     }
                                                 })
                                         } else p
@@ -1382,12 +1832,13 @@ class ChatService(
             ok = false
             // 语音通话轮失败不锁队列(通话由 VoiceSessionController 自动重试;pause 会卡死后续轮次,表现为通话中途断开)
             // 自主活动轮失败也不锁队列:TA 自己做事失败不该影响你正常聊天
-            if (voiceCallTag == null && !backgroundActivity) sessionManager.get(conversationId)?.messageQueue?.pause()
+            // 群聊轮失败同理:由群聊页显示错误,不锁正常聊天队列
+            if (voiceCallTag == null && groupTag == null && !backgroundActivity) sessionManager.get(conversationId)?.messageQueue?.pause()
 
             it.printStackTrace()
             // 唤醒生成的失败不在对话里放错误卡片（信息从胶囊面板的重试中/已放弃状态看）
             // 通话轮同理:重试成功后错误卡片只会像坏了,失败反馈走通话页
-            if (hiddenInput == null && voiceCallTag == null) {
+            if (hiddenInput == null && voiceCallTag == null && groupTag == null) {
                 addError(it, conversationId, title = context.getString(R.string.error_title_generation))
             }
             Logging.log(TAG, "handleMessageComplete: $it")
@@ -1405,7 +1856,8 @@ class ChatService(
             if (backgroundActivity) {
                 // 活动轮:把本轮新消息(含工具结果)交给回调检查/解压;不生成标题、不解析唤醒标记
                 onActivityRoundFinished?.invoke(activityRoundMessages)
-            } else {
+            } else if (groupTag == null) {
+                // 群聊轮跳过标题/建议/唤醒解析:群聊轮次之间还要接着追加 guest 消息,后台并发改会话会互相覆盖
                 sessionManager.launchWithSession(conversationId) {
                     generateTitle(conversationId, finalConversation)
                 }

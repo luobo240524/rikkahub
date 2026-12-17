@@ -160,6 +160,8 @@ class LocalTools(
 
     val voiceCallRingTool by lazy { buildVoiceCallRingTool(context, settingsStore) }
 
+    val groupChatInviteTool by lazy { buildGroupChatInviteTool() }
+
     val sendVoiceTool by lazy { buildSendVoiceTool(context, ttsManager, settingsStore) }
 
     val musicControlTool by lazy { buildMusicControlTool(musicPlayer) }
@@ -262,6 +264,11 @@ class LocalTools(
         // 语音服务总开关+语音通话开关都开启的助手:授予主动来电(响铃通知)
         if (assistant.voiceServiceEnabled && assistant.voiceCallEnabled && !longForm) {
             tools.add(voiceCallRingTool)
+        }
+        // 群聊邀请卡:小手机模式下 TA 可以主动发邀请卡(点按进入群聊,成员由用户自己选)
+        // 通话轮(voiceCallMode)只保留挂断工具,不注入
+        if (!longForm && !assistant.voiceCallMode) {
+            tools.add(groupChatInviteTool)
         }
         // hang_up_call:仅通话轮由 ChatService 注入(用户已授权 TA 主动挂断);普通聊天轮不出现
         if (options.contains(LocalToolOption.HangUpCall) && conversationId != null) {

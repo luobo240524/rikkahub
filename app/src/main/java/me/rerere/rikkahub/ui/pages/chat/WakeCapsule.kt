@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,10 +47,13 @@ import me.rerere.hugeicons.stroke.QuillWrite01
 import me.rerere.hugeicons.stroke.Sparkles
 import me.rerere.hugeicons.stroke.Voice
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.service.WakeRecord
 import me.rerere.rikkahub.service.WakeRegistry
+import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.pages.discover.SocialBadgeVM
+import me.rerere.rikkahub.ui.pages.discover.discoverEntries
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.context.GlobalContext
@@ -94,8 +98,12 @@ fun WakeCapsule(
     // 地球聚合红点 = 全部社交未读 + 时间轴未读提醒
     val socialUnreadTotal = socialUnread.sumOf { it.cnt } + timelineUnread
 
-    fun unreadOf(type: String): Int =
-        socialUnread.firstOrNull { it.targetType == type }?.cnt ?: 0
+    fun unreadOf(type: String?): Int = when (type) {
+        null -> 0
+        "timeline" -> timelineUnread
+        else -> socialUnread.firstOrNull { it.targetType == type }?.cnt ?: 0
+    }
+    val effectiveAssistant = assistant ?: LocalSettings.current.getCurrentAssistant()
 
     // 社交形态判定:全局「顶部功能收纳」开 × 该助手发现页开,才显示地球下拉;
     // 否则退化为时钟形态:仅作为唤醒任务入口(点按/长按都打开任务列表)
@@ -147,117 +155,53 @@ fun WakeCapsule(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
             ) {
-            DropdownMenuItem(
-                text = { Text("发现") },
-                leadingIcon = { Icon(HugeIcons.Earth, null) },
-                onClick = {
-                    menuOpen = false
-                    navController.navigate(Screen.Discover)
-                },
-            )
-            // 我的世界:每助手总开关(worldEnabled,默认关)开启才出现
-            if (assistant?.worldEnabled == true) {
                 DropdownMenuItem(
-                    text = { Text("我的世界") },
-                    leadingIcon = { Icon(HugeIcons.Sparkles, null) },
+                    text = { Text("发现") },
+                    leadingIcon = { Icon(HugeIcons.Earth, null) },
                     onClick = {
                         menuOpen = false
-                        navController.navigate(Screen.YourWorld())
+                        navController.navigate(Screen.Discover)
                     },
                 )
-            }
-            // 内心世界:每助手总开关(innerWorldEnabled,默认开)开启才出现
-            if (assistant?.innerWorldEnabled == true) {
-                DropdownMenuItem(
-                    text = { Text("内心世界") },
-                    leadingIcon = { Icon(HugeIcons.Brain02, null) },
-                    onClick = {
-                        menuOpen = false
-                        navController.navigate(Screen.InnerWorld())
-                    },
-                )
-            }
-            DropdownMenuItem(
-                text = { Text("朋友圈") },
-                leadingIcon = { Icon(HugeIcons.InLove, null) },
-                trailingIcon = {
-                    if (unreadOf("moment") > 0) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error))
+                // 与发现页共用同一份条目/显示条件/红点;群聊从当前对话进
+                discoverEntries(effectiveAssistant).forEach { entry ->
+                    val target = if (entry.key == "group_chat") {
+                        Screen.ModelGroupChat(conversationId = conversationId.toString())
+                    } else {
+                        entry.screen
                     }
-                },
-                onClick = {
-                    menuOpen = false
-                    navController.navigate(Screen.Moments)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("心里话") },
-                leadingIcon = { Icon(HugeIcons.QuillWrite01, null) },
-                trailingIcon = {
-                    if (unreadOf("secret") > 0) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error))
-                    }
-                },
-                onClick = {
-                    menuOpen = false
-                    navController.navigate(Screen.Secrets)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("心情打卡") },
-                leadingIcon = { Icon(HugeIcons.Clock02, null) },
-                trailingIcon = {
-                    if (unreadOf("checkin") > 0) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error))
-                    }
-                },
-                onClick = {
-                    menuOpen = false
-                    navController.navigate(Screen.MoodCheckin)
-                },
-            )
-            // r216:下拉与发现页入口完全一致——补时间轴(带未读红点)与语音通话(仅开启通话的助手)
-            DropdownMenuItem(
-                text = { Text("时间轴") },
-                leadingIcon = { Icon(HugeIcons.Calendar03, null) },
-                trailingIcon = {
-                    if (timelineUnread > 0) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error))
-                    }
-                },
-                onClick = {
-                    menuOpen = false
-                    navController.navigate(Screen.Timeline)
-                },
-            )
-            if (assistant?.let { it.voiceServiceEnabled && it.voiceCallEnabled } == true) {
-                DropdownMenuItem(
-                    text = { Text("语音通话") },
-                    leadingIcon = { Icon(HugeIcons.Voice, null) },
-                    onClick = {
-                        menuOpen = false
-                        navController.navigate(Screen.VoiceCall())
-                    },
-                )
-            }
-            // r250:一起听入口(与发现页一致)——点歌/切歌/暂停/关闭都在音乐主页
-            DropdownMenuItem(
-                text = { Text("一起听") },
-                leadingIcon = { Icon(HugeIcons.MusicNote03, null) },
-                onClick = {
-                    menuOpen = false
-                    navController.navigate(Screen.Music)
-                },
-            )
-            // 共同阅读入口(与发现页一致)
-            DropdownMenuItem(
-                text = { Text("共同阅读") },
-                leadingIcon = { Icon(HugeIcons.BookOpen01, null) },
-                onClick = {
-                    menuOpen = false
-                    navController.navigate(Screen.ReadTogether)
-                },
-            )
+                    val unread = unreadOf(entry.unreadType)
+                    DropdownMenuItem(
+                        text = { Text(entry.title) },
+                        leadingIcon = { Icon(entry.icon, null) },
+                        trailingIcon = {
+                            if (entry.isNew) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primary,
+                                ) {
+                                    Text(
+                                        text = "新",
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
+                            } else if (unread > 0) {
+                                Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.error)
+                                )
+                            }
+                        },
+                        onClick = {
+                            menuOpen = false
+                            navController.navigate(target)
+                        },
+                    )
+                }
             }
         }
     }
