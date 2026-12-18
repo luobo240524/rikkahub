@@ -113,7 +113,7 @@ class VoiceCallForegroundService : Service() {
 
     private fun buildNotification(assistantName: String) =
         NotificationCompat.Builder(this, VOICE_CALL_NOTIFICATION_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_rikkahub)
+            .setSmallIcon(R.drawable.ic_stat_sonder)
             .setContentTitle("通话中 · $assistantName")
             .setContentText("通话正在后台进行,点按继续")
             .setContentIntent(getResumePendingIntent())

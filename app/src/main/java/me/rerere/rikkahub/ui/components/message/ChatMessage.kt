@@ -16,6 +16,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +94,13 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.AssistantAffectScope
 import me.rerere.rikkahub.data.model.BubbleBeautify
 import me.rerere.rikkahub.data.model.MessageNode
+import me.rerere.rikkahub.data.model.META_GAME_INVITE_FROM
+import me.rerere.rikkahub.data.model.META_GAME_INVITE_ID
+import me.rerere.rikkahub.data.model.META_GAME_INVITE_MESSAGE
+import me.rerere.rikkahub.data.model.META_GAME_KIND
+import me.rerere.rikkahub.data.model.metaString
+import me.rerere.rikkahub.data.game.ModelGameRepository
+import org.koin.compose.koinInject
 import me.rerere.rikkahub.data.model.replaceRegexes
 import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
 import me.rerere.rikkahub.ui.components.richtext.SvgPreviewDialog
@@ -650,6 +659,23 @@ private fun MessagePartsBlock(
                     tool = block.tool,
                     assistantName = assistant?.name?.takeIf { it.isNotBlank() }
                         ?: LocalSettings.current.getCurrentAssistant().name.ifBlank { "助手" },
+                    conversationId = conversationId,
+                )
+            }
+
+            is MessagePartBlock.GameInviteBlock -> key(block.index) {
+                val tool = block.tool
+                val textPart = block.part
+                GameInviteCard(
+                    inviteId = tool?.gameInviteField("invite_id")
+                        ?: textPart?.metaString(META_GAME_INVITE_ID),
+                    fallbackKind = tool?.gameInviteField("kind")
+                        ?: textPart?.metaString(META_GAME_KIND).orEmpty(),
+                    fallbackFrom = if (tool != null) "assistant"
+                    else textPart?.metaString(META_GAME_INVITE_FROM) ?: "user",
+                    fallbackMessage = tool?.gameInviteField("message")
+                        ?: textPart?.metaString(META_GAME_INVITE_MESSAGE).orEmpty(),
+                    fallbackAssistantId = assistant?.id?.toString(),
                     conversationId = conversationId,
                 )
             }
@@ -1403,6 +1429,200 @@ private fun InnerVoiceChip(text: String) {
                     .weight(1f, fill = false)
                     .padding(start = 6.dp),
             )
+        }
+    }
+}
+
+/** 游戏邀请卡:我或助手发起,接受/拒绝;任一方拒绝则无法开启 */
+@Composable
+private fun GameInviteCard(
+    inviteId: String?,
+    fallbackKind: String,
+    fallbackFrom: String,
+    fallbackMessage: String,
+    fallbackAssistantId: String?,
+    conversationId: Uuid?,
+) {
+    val navController = LocalNavController.current
+    val gameRepo: ModelGameRepository = koinInject()
+    val revision by gameRepo.revision.collectAsState()
+    val invite = remember(revision, conversationId, inviteId) {
+        if (conversationId != null && !inviteId.isNullOrBlank()) {
+            gameRepo.findInvite(conversationId.toString(), inviteId)
+        } else null
+    }
+    val kind = invite?.kind ?: fallbackKind.ifBlank { "truth" }
+    val from = invite?.from ?: fallbackFrom
+    val status = invite?.status ?: "pending"
+    val message = invite?.message?.takeIf { it.isNotBlank() }
+        ?: fallbackMessage.ifBlank { "想一起玩一局「${if (kind == "monopoly") "大富翁·小镇漫步" else "真心话大冒险"}」吗？" }
+    val assistantId = invite?.assistantId?.takeIf { it.isNotBlank() } ?: fallbackAssistantId
+    val gameId = invite?.gameId.orEmpty()
+    val isMonopoly = kind == "monopoly"
+    val kindLabel = if (isMonopoly) "大富翁 · 小镇漫步" else "真心话大冒险"
+    val icon = if (isMonopoly) "🎲" else "🎭"
+
+    fun startGame() {
+        val cid = conversationId?.toString() ?: return
+        navController.navigate(
+            Screen.YourWorld(
+                page = "game",
+                assistantId = assistantId,
+                conversationId = cid,
+                gameId = gameId.takeIf { it.isNotBlank() },
+                gameKind = kind,
+            )
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f),
+        ),
+        modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(icon)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "游戏邀请 · $kindLabel",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                    Text(
+                        text = if (from == "assistant") "来自${LocalSettings.current.getCurrentAssistant().name.ifBlank { "助手" }}"
+                        else "来自你",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(10.dp))
+            when {
+                status == "accepted" -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "双方都同意了，可以开始了",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Surface(
+                            onClick = { startGame() },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primary,
+                        ) {
+                            Text(
+                                text = "开始游戏 ›",
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                status == "declined" -> {
+                    Text(
+                        text = if (from == "assistant") "你拒绝了这次邀请，游戏没有开启" else "TA 拒绝了这次邀请，游戏没有开启",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                from == "assistant" -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Surface(
+                            onClick = {
+                                val cid = conversationId?.toString()
+                                if (cid != null && !inviteId.isNullOrBlank()) {
+                                    val updated = gameRepo.respondInvite(cid, inviteId, true)
+                                    if (updated != null) startGame()
+                                }
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primary,
+                        ) {
+                            Text(
+                                text = "接受",
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Surface(
+                            onClick = {
+                                val cid = conversationId?.toString()
+                                if (cid != null && !inviteId.isNullOrBlank()) {
+                                    gameRepo.respondInvite(cid, inviteId, false)
+                                }
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                        ) {
+                            Text(
+                                text = "拒绝",
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "等待 TA 回应…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(
+                            onClick = {
+                                val cid = conversationId?.toString()
+                                if (cid != null && !inviteId.isNullOrBlank()) {
+                                    gameRepo.respondInvite(cid, inviteId, false)
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text("取消邀请", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -193,6 +193,10 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.biometric)
     implementation(platform(libs.androidx.compose.bom))
+    // 闪退修复:material3 alpha 传递拉入 animation-core 1.13.0-alpha01,在 SeekableTransitionState
+    // 动画值为 NaN 时 Math.round 崩溃;显式提到含 isNaN 守卫的 1.13.1
+    implementation("androidx.compose.animation:animation:1.13.1")
+    implementation("androidx.compose.animation:animation-core:1.13.1")
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)

@@ -21,7 +21,7 @@ class AutonomousWakeWorker(
         val notification = androidx.core.app.NotificationCompat.Builder(
             applicationContext, CHAT_LIVE_UPDATE_NOTIFICATION_CHANNEL_ID
         )
-            .setSmallIcon(me.rerere.rikkahub.R.drawable.small_icon)
+            .setSmallIcon(me.rerere.rikkahub.R.drawable.ic_stat_sonder)
             .setContentTitle("助手唤醒任务执行中")
             .setSilent(true)
             .build()

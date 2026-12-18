@@ -12,13 +12,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.game.ModelGameRepository
 import me.rerere.rikkahub.data.model.Avatar
+import me.rerere.rikkahub.data.model.gameAuthor
 import me.rerere.rikkahub.data.model.gameAuthorName
 import me.rerere.rikkahub.data.model.gameId
+import me.rerere.rikkahub.data.model.groupAuthor
 import me.rerere.rikkahub.data.model.groupAuthorName
 import me.rerere.rikkahub.data.model.groupId
 import me.rerere.rikkahub.service.ModelConsultService
@@ -67,7 +73,10 @@ class WorldJsBridge(
     private val music: MusicPlayerController,
     private val modelConsult: ModelConsultService,
     private val chatService: me.rerere.rikkahub.service.ChatService,
+    private val gameRepository: ModelGameRepository,
     private val conversationId: String? = null,
+    private val pendingGameId: String? = null,
+    private val pendingGameKind: String? = null,
     initialLetterId: Long = 0L,
 ) {
     /** 原生壳注入:回写 JS(主线程由壳切);游戏 AI 完成后调 window.__gameReply(reqId, json) */
@@ -538,6 +547,87 @@ class WorldJsBridge(
                 put("userAlias", userAlias.ifBlank { "你" })
                 put("avatarText", avatarText)
                 if (avatarUrl != null) put("avatarUrl", avatarUrl)
+                put("sessionKey", assistantId + ":" + conversationId.orEmpty())
+                if (!pendingGameKind.isNullOrBlank()) {
+                    put("pendingGame", buildJsonObject {
+                        put("kind", if (pendingGameKind == "monopoly") "monopoly" else "truth")
+                        if (!pendingGameId.isNullOrBlank()) put("gameId", pendingGameId)
+                    })
+                }
+            }.toString()
+        }.getOrElse { err(it) }
+    }
+
+    /** 游戏界面显示的最近聊天记录(当前对话最近 30 条,含普通聊天与游戏记录) */
+    @JavascriptInterface
+    fun getGameHistory(): String = runBlocking {
+        runCatching {
+            val cid = conversationId?.let { runCatching { kotlin.uuid.Uuid.parse(it) }.getOrNull() }
+                ?: return@runCatching "[]"
+            val conv = chatService.getConversationSnapshot(cid)
+            val result = buildJsonArray {
+                conv?.currentMessages.orEmpty().filter { !it.isSynthetic }.takeLast(30).forEach { m ->
+                    val text = m.parts.filterIsInstance<UIMessagePart.Text>()
+                        .joinToString("\n") { it.text }
+                        .let { me.rerere.rikkahub.service.stripChatControlMarkers(it) }
+                        .trim()
+                    val hasSticker = m.parts.any { p ->
+                        p is UIMessagePart.Image && (
+                            (p.metadata?.get("sticker") as? JsonPrimitive)?.contentOrNull == "true" ||
+                                p.url.contains("/stickers/")
+                            )
+                    }
+                    if (text.isBlank() && !hasSticker) return@forEach
+                    val isUser = when {
+                        m.gameId() != null -> m.gameAuthor() == "user"
+                        m.groupId() != null -> m.groupAuthor() == "user"
+                        m.role == MessageRole.USER -> true
+                        else -> false
+                    }
+                    val name = when {
+                        m.gameId() != null -> m.gameAuthorName()
+                        m.groupId() != null -> m.groupAuthorName()
+                        isUser -> userAlias.ifBlank { "你" }
+                        else -> assistantName
+                    }?.takeIf { it.isNotBlank() } ?: if (isUser) userAlias.ifBlank { "你" } else assistantName
+                    add(buildJsonObject {
+                        put("a", if (isUser) "user" else "host")
+                        put("n", name)
+                        put("t", text.ifBlank { "[表情包]" })
+                    })
+                }
+            }
+            result.toString()
+        }.getOrElse { "[]" }
+    }
+
+    /**
+     * 开始/继续一局游戏:Kotlin 侧建立 active 会话(游戏记录带新 game_id 续写进当前对话),
+     * 并把「你正在游戏中」状态备注写进上下文。返回 {ok, gameId, kind, resume}。
+     */
+    @JavascriptInterface
+    fun gameBegin(kind: String, gameId: String, resume: Boolean): String = runBlocking {
+        runCatching {
+            val cid = conversationId?.let { runCatching { kotlin.uuid.Uuid.parse(it) }.getOrNull() }
+                ?: error("NO_CONVERSATION")
+            val k = gameRepository.normalizeKind(kind)
+            val state = gameRepository.load(cid.toString())
+            val resumeFrom = if (resume) {
+                state.session?.takeIf { it.active } ?: state.archived.lastOrNull()
+            } else null
+            val session = gameRepository.startSession(
+                conversationId = cid.toString(),
+                assistantId = assistantId,
+                kind = k,
+                gameId = gameId.takeIf { it.isNotBlank() } ?: gameRepository.newGameId(),
+                resumeFrom = resumeFrom,
+            )
+            chatService.recordGameStarted(cid, session, resume = resume)
+            buildJsonObject {
+                put("ok", true)
+                put("gameId", session.gameId)
+                put("kind", session.kind)
+                put("resume", resume)
             }.toString()
         }.getOrElse { err(it) }
     }

@@ -6,11 +6,14 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.model.isGameInviteMeta
 import me.rerere.rikkahub.utils.JsonInstant
 
 internal const val CHART_DISPLAY_TOOL_NAME = "chart_display"
 
 internal const val GROUP_CHAT_INVITE_TOOL_NAME = "group_chat_invite"
+
+internal const val GAME_ROOM_INVITE_TOOL_NAME = "game_room_invite"
 
 /**
  * 思考步骤类型，用于分组 Reasoning、客户端 Tool 和 ServerTool
@@ -47,6 +50,13 @@ sealed interface MessagePartBlock {
 
     /** 成功执行的 group_chat_invite 工具调用, 在正文中展示「群聊邀请」卡(点按进入群聊) */
     data class GroupInviteBlock(val tool: UIMessagePart.Tool, val index: Int) : MessagePartBlock
+
+    /** 游戏邀请卡:由助手工具 game_room_invite 发出, 或用户发出的带 game_invite 元数据的消息 */
+    data class GameInviteBlock(
+        val tool: UIMessagePart.Tool? = null,
+        val part: UIMessagePart.Text? = null,
+        val index: Int,
+    ) : MessagePartBlock
 }
 
 /**
@@ -85,6 +95,9 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
                 } else if (part.isSuccessfulGroupInvite()) {
                     flushThinkingSteps()
                     result.add(MessagePartBlock.GroupInviteBlock(part, index))
+                } else if (part.isSuccessfulGameInvite()) {
+                    flushThinkingSteps()
+                    result.add(MessagePartBlock.GameInviteBlock(tool = part, index = index))
                 } else {
                     currentThinkingSteps.add(ThinkingStep.ToolStep(part))
                 }
@@ -92,6 +105,15 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
 
             is UIMessagePart.ServerTool -> {
                 currentThinkingSteps.add(ThinkingStep.ServerToolStep(part))
+            }
+
+            is UIMessagePart.Text -> {
+                flushThinkingSteps()
+                if (part.isGameInviteMeta()) {
+                    result.add(MessagePartBlock.GameInviteBlock(part = part, index = index))
+                } else {
+                    result.add(MessagePartBlock.ContentBlock(part, index))
+                }
             }
 
             else -> {
@@ -169,3 +191,21 @@ internal fun UIMessagePart.Tool.groupInviteMessage(): String {
     }.getOrNull()?.trim().orEmpty()
     return msg.ifBlank { "我想拉几个模型朋友进来一起聊聊天，你来挑人吧～" }
 }
+
+private fun UIMessagePart.Tool.isSuccessfulGameInvite(): Boolean {
+    if (toolName != GAME_ROOM_INVITE_TOOL_NAME || !isExecuted) return false
+    val result = runCatching {
+        val outputText = output.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+        JsonInstant.parseToJsonElement(outputText) as? JsonObject
+    }.getOrNull() ?: return false
+    return (result.get("ok") as? JsonPrimitive)?.booleanOrNull == true
+}
+
+/** 游戏邀请工具输出里的字段(invite_id / kind / message) */
+internal fun UIMessagePart.Tool.gameInviteField(key: String): String? = runCatching {
+    val outputText = output.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+    val outputObj = JsonInstant.parseToJsonElement(outputText) as? JsonObject
+    val fromOutput = (outputObj?.get(key) as? JsonPrimitive)?.contentOrNull
+    if (!fromOutput.isNullOrBlank()) fromOutput
+    else (inputAsJson() as? JsonObject)?.get(key)?.let { (it as? JsonPrimitive)?.contentOrNull }
+}.getOrNull()

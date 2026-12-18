@@ -291,6 +291,11 @@ class ChatVM(
         }
     }
 
+    /** TA 在聊天里发起游戏邀请卡(之后助手用 game_room_accept/decline 回应) */
+    fun sendGameInvite(kind: String) {
+        chatService.sendGameInvite(_conversationId, kind)
+    }
+
     fun saveConversationAsync() {
         viewModelScope.launch {
             chatService.saveConversation(_conversationId, conversation.value)

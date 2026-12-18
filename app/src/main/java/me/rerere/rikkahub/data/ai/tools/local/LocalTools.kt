@@ -3,6 +3,7 @@ package me.rerere.rikkahub.data.ai.tools.local
 import android.content.Context
 import me.rerere.ai.core.Tool
 import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.game.ModelGameRepository
 import me.rerere.rikkahub.data.db.fts.MessageFtsManager
 import me.rerere.rikkahub.data.db.dao.AnniversaryDAO
 import me.rerere.rikkahub.data.db.dao.MomentsPostDAO
@@ -36,6 +37,7 @@ class LocalTools(
     private val musicPlayer: MusicPlayerController,
     private val readTogether: me.rerere.rikkahub.data.readtogether.ReadTogetherRepository,
     private val worldRepository: me.rerere.rikkahub.data.world.WorldRepository,
+    private val modelGameRepository: ModelGameRepository,
 ) {
     val javascriptTool by lazy { buildJavascriptTool() }
 
@@ -162,6 +164,8 @@ class LocalTools(
 
     val groupChatInviteTool by lazy { buildGroupChatInviteTool() }
 
+    val groupChatStartTool by lazy { buildGroupChatStartTool(settingsStore) }
+
     val sendVoiceTool by lazy { buildSendVoiceTool(context, ttsManager, settingsStore) }
 
     val musicControlTool by lazy { buildMusicControlTool(musicPlayer) }
@@ -265,10 +269,17 @@ class LocalTools(
         if (assistant.voiceServiceEnabled && assistant.voiceCallEnabled && !longForm) {
             tools.add(voiceCallRingTool)
         }
-        // 群聊邀请卡:小手机模式下 TA 可以主动发邀请卡(点按进入群聊,成员由用户自己选)
+        // 群聊邀请卡/直接开群聊:小手机模式下 TA 可以主动发邀请卡或自己拉起群聊
         // 通话轮(voiceCallMode)只保留挂断工具,不注入
         if (!longForm && !assistant.voiceCallMode) {
             tools.add(groupChatInviteTool)
+            if (conversationId != null) tools.add(groupChatStartTool)
+        }
+        // 游戏室工具:仅开启了游戏室开关的助手;邀请卡 + 回应 TA 的邀请
+        if (assistant.gameRoomEnabled && !longForm && !assistant.voiceCallMode && conversationId != null) {
+            tools.add(buildGameRoomInviteTool(modelGameRepository, conversationId.toString(), assistant.id.toString()))
+            tools.add(buildGameRoomAcceptTool(modelGameRepository, conversationId.toString()))
+            tools.add(buildGameRoomDeclineTool(modelGameRepository, conversationId.toString()))
         }
         // hang_up_call:仅通话轮由 ChatService 注入(用户已授权 TA 主动挂断);普通聊天轮不出现
         if (options.contains(LocalToolOption.HangUpCall) && conversationId != null) {

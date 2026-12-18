@@ -23,12 +23,20 @@ const val META_GAME_AUTHOR_NAME = "game_author_name"
 const val META_GAME_ROUND = "game_round"
 const val META_GAME_END = "game_end"
 
+/** 游戏邀请卡(我或助手发起,Text 部件上的 metadata) */
+const val META_GAME_INVITE = "game_invite"
+const val META_GAME_INVITE_ID = "game_invite_id"
+const val META_GAME_INVITE_FROM = "game_invite_from" // user | assistant
+const val META_GAME_INVITE_MESSAGE = "game_invite_message"
+
 fun UIMessagePart.Text.metaString(key: String): String? =
     (metadata?.get(key) as? JsonPrimitive)?.contentOrNull
 
 fun UIMessagePart.Text.isGroupChatMeta(): Boolean = metaString(META_GROUP_CHAT) == "true"
 
 fun UIMessagePart.Text.isGameRoomMeta(): Boolean = metaString(META_GAME_ROOM) == "true"
+
+fun UIMessagePart.Text.isGameInviteMeta(): Boolean = metaString(META_GAME_INVITE) == "true"
 
 fun UIMessage.groupMetaText(): UIMessagePart.Text? =
     parts.filterIsInstance<UIMessagePart.Text>().firstOrNull { it.isGroupChatMeta() }
@@ -57,3 +65,6 @@ fun UIMessage.gameAuthorName(): String? = gameMetaText()?.metaString(META_GAME_A
 fun UIMessage.gameRound(): Int = gameMetaText()?.metaString(META_GAME_ROUND)?.toIntOrNull() ?: 0
 
 fun UIMessage.isGameEnded(): Boolean = gameMetaText()?.metaString(META_GAME_END) == "true"
+
+fun UIMessage.gameInviteText(): UIMessagePart.Text? =
+    parts.filterIsInstance<UIMessagePart.Text>().firstOrNull { it.isGameInviteMeta() }

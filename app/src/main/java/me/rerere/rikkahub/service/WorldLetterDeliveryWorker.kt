@@ -75,7 +75,7 @@ class WorldLetterDeliveryWorker(
         NotificationUtil.notify(applicationContext, WORLD_LETTER_NOTIFICATION_CHANNEL_ID, letter.id.toInt()) {
             title = "一封信送达了"
             content = "邮局里有一封信，等你拆开。"
-            smallIcon = R.drawable.small_icon
+            smallIcon = R.drawable.ic_stat_sonder
             autoCancel = true
             category = NotificationCompat.CATEGORY_MESSAGE
             contentIntent = pending

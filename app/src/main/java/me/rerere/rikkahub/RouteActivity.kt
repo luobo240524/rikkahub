@@ -668,6 +668,8 @@ class RouteActivity : ComponentActivity() {
                                     initialLetterId = key.letterId,
                                     assistantIdOverride = key.assistantId,
                                     conversationId = key.conversationId,
+                                    gameId = key.gameId,
+                                    gameKind = key.gameKind,
                                 )
                             }
 
@@ -952,8 +954,10 @@ sealed interface Screen : NavKey {
         val page: String = "cover",
         val assistantId: String? = null,
         val letterId: Long = 0L,
-        // 游戏室从聊天页 ✨ 菜单发起时传入当前对话 id,游戏记录写进该对话
+        // 游戏室从聊天页 ✨ 菜单 / 邀请卡发起时传入当前对话与待开游戏,游戏记录写进该对话
         val conversationId: String? = null,
+        val gameId: String? = null,
+        val gameKind: String? = null,
     ) : Screen
 
     /** 「内心世界」:心潮调频/念头/驱力键盘/梦/情绪星图,WebView 本地闭环(每助手独立,r378) */

@@ -37,6 +37,7 @@
   .gcard::before { content: ''; position: absolute; inset: 6px; border-radius: 13px; border: 1px dashed rgba(110,140,190,.3); pointer-events: none; }
   .gcard.truth { background: linear-gradient(135deg, rgba(255,240,222,.94), rgba(255,249,242,.92)); }
   .gcard.mono { background: linear-gradient(135deg, rgba(221,234,248,.95), rgba(242,247,252,.92)); }
+  .gcard.resume { background: linear-gradient(135deg, rgba(232,244,233,.95), rgba(246,251,255,.92)); }
   .gcard.more { background: transparent; border: 1px dashed rgba(110,140,190,.42); box-shadow: none; min-height: 74px; padding: 14px 18px; cursor: default; }
   .gcard.more::before { display: none; }
   .gico { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 14px;
@@ -105,8 +106,8 @@
   .odesc { font-size: 10.5px; line-height: 1.65; color: #5F708C; margin-top: 7px; text-align: left; }
   .cancel { text-align: center; font-size: 11px; letter-spacing: 1px; color: #8194B4; margin-top: 14px; cursor: pointer; }
   /* Monopoly */
-  .board { position: absolute; left: 16px; right: 16px; top: 146px; height: 382px; display: grid;
-    grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 5px; z-index: 2; }
+  .board { position: absolute; left: 16px; right: 16px; top: 138px; height: 332px; display: grid;
+    grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 4px; z-index: 2; }
   .tile { position: relative; border-radius: 9px; background: rgba(255,255,255,.72); border: 1px solid rgba(110,140,190,.25);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
     box-shadow: 0 2px 5px rgba(50,70,110,.08); overflow: hidden; }
@@ -145,7 +146,28 @@
     border: 1px solid rgba(110,140,190,.4); background: rgba(255,255,255,.7); color: #5B7FB8; cursor: pointer; }
   .mbtn.primary { background: #6E8FBF; color: #fff; border: none; box-shadow: 0 4px 10px rgba(91,127,184,.28); }
   .mbtn[disabled] { opacity: .45; cursor: default; }
-  .info { position: absolute; left: 16px; right: 16px; top: 542px; z-index: 2; }
+  .info { position: absolute; left: 16px; right: 16px; top: 480px; z-index: 2; }
+  /* 聊天记录(用户右侧 / TA 左侧气泡,界面可见) */
+  .chatlog { position: absolute; left: 14px; right: 14px; overflow-y: auto; z-index: 3;
+    display: flex; flex-direction: column; gap: 7px; padding: 4px 2px 6px;
+    -webkit-overflow-scrolling: touch; }
+  .chatlog.td { top: 398px; bottom: 142px; }
+  .chatlog.mono { top: 606px; bottom: 44px; }
+  .log-row { display: flex; align-items: flex-start; gap: 7px; }
+  .log-row.user { justify-content: flex-end; }
+  .log-row.host { justify-content: flex-start; }
+  .log-avatar { width: 26px; height: 26px; border-radius: 50%; flex: none; margin-top: 1px;
+    background: linear-gradient(145deg,#D9828F,#8E4955); background-size: cover; background-position: center;
+    display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 600; }
+  .log-col { display: flex; flex-direction: column; gap: 2px; max-width: 78%; min-width: 0; }
+  .log-name { font-size: 9.5px; letter-spacing: .5px; color: #7A8CAE; }
+  .bubble { font-size: 12.5px; line-height: 1.65; padding: 8px 11px; border-radius: 14px;
+    word-break: break-word; white-space: pre-wrap; }
+  .bubble.user { background: #6E8FBF; color: #fff; border-top-right-radius: 4px;
+    box-shadow: 0 4px 10px rgba(91,127,184,.22); max-width: 78%; }
+  .bubble.host { background: rgba(255,255,255,.78); color: #42537A; border: 1px solid rgba(110,140,190,.22);
+    border-top-left-radius: 4px; box-shadow: 0 3px 9px rgba(40,60,100,.06); }
+  .log-empty { font-size: 10.5px; color: #93A2B9; text-align: center; padding: 12px 0; }
   .ta-bubble { margin: 0 2px; background: rgba(255,255,255,.7); border: 1px solid rgba(110,140,190,.24);
     border-radius: 14px; padding: 9px 11px; display: flex; gap: 9px; align-items: flex-start;
     box-shadow: 0 4px 12px rgba(50,70,110,.08); }
@@ -178,6 +200,12 @@
     </div>
     <div class="lead">今晚玩点什么？</div>
     <div class="cards">
+      <div class="gcard resume" id="resumeCard" style="display:none">
+        <span class="gtag">接着上次</span>
+        <div class="gico">⏯</div>
+        <div class="gname" id="resumeName">继续上次游戏</div>
+        <div class="gdesc" id="resumeDesc">接着上次的进度继续玩。</div>
+      </div>
       <div class="gcard truth" id="openTruth">
         <span class="gtag">和 <span class="taNameText">TA</span> 一起</span>
         <div class="gico">🎭</div>
@@ -215,10 +243,7 @@
         <div class="qsrc" id="tdQsrc">✦ <span id="tdSrcName">TA</span> 当场想的题 ✦</div>
       </div>
     </div>
-    <div class="ta">
-      <div class="avatar" id="tdAvatar">助</div>
-      <div class="txt" id="tdReact">慢慢想，认真答就好。实在答不上来也没关系——点下面的按钮。</div>
-    </div>
+    <div class="chatlog td" id="tdChatLog"></div>
     <div class="td-bottom">
       <div class="faillink"><button id="tdFail">答不上来？<b>选真心话或大冒险</b></button></div>
       <div class="inputrow">
@@ -273,6 +298,7 @@
         <span>★ 星星 = 游戏币</span>
       </div>
     </div>
+    <div class="chatlog mono" id="monoChatLog"></div>
     <div class="mono-foot">✦ 买不买、怎么说都由 <span class="taNameText">TA</span> 自己决定 ✦</div>
   </div>
 </div>
@@ -283,6 +309,8 @@ let TA_NAME = 'TA';
 let USER_ALIAS = '你';
 let TA_AVATAR_URL = '';
 let TA_AVATAR_TEXT = '';
+let SESSION_KEY = 'game';
+let PENDING_GAME = null;
 let metaReady = false;
 
 function applyTaAvatar(el) {
@@ -299,13 +327,16 @@ function applyTaAvatar(el) {
 
 function applyMeta() {
   const aw = window.AndroidWorld;
+  let meta = {};
   if (aw && typeof aw.getGameMeta === 'function') {
     try {
-      const meta = JSON.parse(aw.getGameMeta()) || {};
+      meta = JSON.parse(aw.getGameMeta()) || {};
       if (meta.name) TA_NAME = meta.name;
       if (meta.userAlias) USER_ALIAS = meta.userAlias;
       if (meta.avatarUrl) TA_AVATAR_URL = meta.avatarUrl;
       if (meta.avatarText) TA_AVATAR_TEXT = meta.avatarText;
+      if (meta.sessionKey) SESSION_KEY = meta.sessionKey;
+      if (meta.pendingGame) PENDING_GAME = meta.pendingGame;
     } catch (e) {}
   }
   document.querySelectorAll('.taNameText').forEach(function (el) { el.textContent = TA_NAME; });
@@ -315,6 +346,7 @@ function applyMeta() {
   applyTaAvatar(document.getElementById('tdAvatar'));
   applyTaAvatar(document.getElementById('monoAvatar'));
   document.getElementById('tdRound').innerHTML = '第 1 轮 · ' + TA_NAME + ' 出题';
+  return meta;
 }
 
 /* 壁纸跟随 */
@@ -386,27 +418,127 @@ function mockAsk(scene, ctx) {
   return { ok: true, text: '好呀，继续吧。' };
 }
 
-/* ── 游戏记录:写进当前对话(带 game_id 元数据,ChatList 折叠成游戏记录卡) ── */
+/* ── 游戏记录:写进当前对话 + 界面聊天气泡 + 本地续玩状态 ── */
 let GAME_ID = '';
 let GAME_KIND = '';
 function newGameId() {
   return 'gm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
-function startGameLog(kind) {
-  GAME_ID = newGameId();
+function stateKey() { return 'rikka_game_state_' + SESSION_KEY; }
+function saveGameState() {
+  try {
+    localStorage.setItem(stateKey(), JSON.stringify({
+      kind: GAME_KIND, gameId: GAME_ID,
+      td: { round: td.round, mode: td.mode, question: td.question, reaction: td.reaction, recent: td.recent },
+      mono: {
+        pos: mono.pos, money: mono.money, owner: mono.owner, turn: mono.turn, round: mono.round,
+        dice: mono.dice, phase: mono.phase, currentIdx: mono.currentIdx,
+        comment: mono.comment, commentTitle: mono.commentTitle
+      }
+    }));
+  } catch (e) {}
+}
+function loadSavedState() {
+  try { return JSON.parse(localStorage.getItem(stateKey()) || 'null'); } catch (e) { return null; }
+}
+function beginGameOnBridge(kind, explicitGameId, resume) {
+  const aw = window.AndroidWorld;
+  if (aw && typeof aw.gameBegin === 'function') {
+    try {
+      const r = JSON.parse(aw.gameBegin(kind, explicitGameId || '', !!resume) || '{}');
+      if (r && r.ok && r.gameId) { GAME_ID = r.gameId; GAME_KIND = r.kind || kind; return r; }
+    } catch (e) {}
+  }
+  GAME_ID = explicitGameId || newGameId();
   GAME_KIND = kind;
+  return { ok: true, gameId: GAME_ID, kind: kind, resume: !!resume };
+}
+function startGameLog(kind, gameId, resume) {
+  beginGameOnBridge(kind, gameId, resume);
+  saveGameState();
 }
 function gameLog(event, author, text, round) {
+  if (!GAME_ID || !text) return;
+  appendChatBubble(author, String(text));
+  saveGameState();
   const aw = window.AndroidWorld;
-  if (!GAME_ID || !aw || typeof aw.gameLog !== 'function' || !text) return;
-  try { aw.gameLog(GAME_ID, GAME_KIND, event, author, String(text), round || 0); } catch (e) {}
+  if (aw && typeof aw.gameLog === 'function') {
+    try { aw.gameLog(GAME_ID, GAME_KIND, event, author, String(text), round || 0); } catch (e) {}
+  }
 }
 function endGameLog() {
+  saveGameState();
+  if (!GAME_ID) return;
   const aw = window.AndroidWorld;
-  if (!GAME_ID || !aw || typeof aw.gameEnd !== 'function') return;
-  try { aw.gameEnd(GAME_ID, GAME_KIND); } catch (e) {}
+  if (aw && typeof aw.gameEnd === 'function') { try { aw.gameEnd(GAME_ID, GAME_KIND); } catch (e) {} }
   GAME_ID = '';
   GAME_KIND = '';
+}
+function activeLogEl() {
+  if (document.getElementById('viewMono').classList.contains('show')) return document.getElementById('monoChatLog');
+  if (document.getElementById('viewTD').classList.contains('show')) return document.getElementById('tdChatLog');
+  return null;
+}
+function appendChatBubbleTo(el, author, text, name) {
+  if (!el || !text) return;
+  const empty = el.querySelector('.log-empty');
+  if (empty) empty.remove();
+  const isUser = author === 'user';
+  const row = document.createElement('div');
+  row.className = 'log-row ' + (isUser ? 'user' : 'host');
+  if (isUser) {
+    const b = document.createElement('div');
+    b.className = 'bubble user';
+    b.textContent = text;
+    row.appendChild(b);
+  } else {
+    const av = document.createElement('div');
+    av.className = 'log-avatar';
+    av.textContent = TA_AVATAR_TEXT || TA_NAME.charAt(0) || 'TA';
+    applyTaAvatar(av);
+    const col = document.createElement('div');
+    col.className = 'log-col';
+    if (name) {
+      const nm = document.createElement('div');
+      nm.className = 'log-name';
+      nm.textContent = name;
+      col.appendChild(nm);
+    }
+    const b = document.createElement('div');
+    b.className = 'bubble host';
+    b.textContent = text;
+    col.appendChild(b);
+    row.appendChild(av);
+    row.appendChild(col);
+  }
+  el.appendChild(row);
+  el.scrollTop = el.scrollHeight;
+}
+function appendChatBubble(author, text, name) {
+  appendChatBubbleTo(activeLogEl(), author, text, name);
+}
+function loadHistoryInto(el) {
+  if (!el) return;
+  el.innerHTML = '';
+  const aw = window.AndroidWorld;
+  let list = [];
+  if (aw && typeof aw.getGameHistory === 'function') {
+    try { list = JSON.parse(aw.getGameHistory() || '[]') || []; } catch (e) { list = []; }
+  }
+  list.forEach(function (item) {
+    if (item && item.t) appendChatBubbleTo(el, item.a || 'host', item.t, item.a === 'user' ? null : item.n);
+  });
+  if (!el.children.length) {
+    const empty = document.createElement('div');
+    empty.className = 'log-empty';
+    empty.textContent = '还没有聊天记录，说点什么吧。';
+    el.appendChild(empty);
+  }
+  el.scrollTop = el.scrollHeight;
+}
+function resetLogs() {
+  loadHistoryInto(document.getElementById('tdChatLog'));
+  loadHistoryInto(document.getElementById('monoChatLog'));
 }
 
 /* ── 视图切换 ── */
@@ -423,8 +555,8 @@ function goBackOrLobby(currentView) {
   showView('viewLobby');
 }
 document.getElementById('lobbyBack').onclick = function () { goBackOrLobby('viewLobby'); };
-document.getElementById('tdBack').onclick = function () { hideChoice(); endGameLog(); goBackOrLobby('viewTD'); };
-document.getElementById('monoBack').onclick = function () { endGameLog(); goBackOrLobby('viewMono'); };
+document.getElementById('tdBack').onclick = function () { hideChoice(); endGameLog(); refreshResumeCard(); goBackOrLobby('viewTD'); };
+document.getElementById('monoBack').onclick = function () { endGameLog(); refreshResumeCard(); goBackOrLobby('viewMono'); };
 document.getElementById('openTruth').onclick = function () { openTruthDare(); };
 document.getElementById('openMono').onclick = function () { openMonopoly(); };
 
@@ -456,7 +588,6 @@ function tdRender() {
   const qtag = document.getElementById('tdQtag');
   const question = document.getElementById('tdQuestion');
   const qsrc = document.getElementById('tdQsrc');
-  const react = document.getElementById('tdReact');
   const labels = {
     question: ['问题卡', 'question card', '✦ ' + TA_NAME + ' 当场想的题 ✦'],
     truth: ['真心话', 'truth', '✦ ' + TA_NAME + ' 问你的真心话 ✦'],
@@ -467,9 +598,9 @@ function tdRender() {
   qtag.textContent = lb[1];
   qsrc.textContent = lb[2];
   question.textContent = td.question || (td.busy ? '正在想题…' : '准备好了就点下面的输入框作答');
-  react.textContent = td.reaction || '慢慢想，认真答就好。实在答不上来也没关系——点上面的按钮。';
   document.getElementById('tdTurnName').textContent = TA_NAME;
   document.getElementById('tdRound').innerHTML = '第 ' + td.round + ' 轮 · ' + TA_NAME + ' 出题';
+  saveGameState();
 }
 function tdAskQuestion(personal) {
   tdSetBusy(true);
@@ -504,6 +635,7 @@ function tdAnswer() {
     if (td.recent.length > 12) td.recent = td.recent.slice(-12);
     td.round += 1;
     td.mode = 'question';
+    td.question = '';
     tdSetBusy(false);
     tdRender();
     // 点评后自动换下一题
@@ -542,16 +674,31 @@ document.getElementById('pickDare').onclick = function () {
     tdRender();
   });
 };
-function openTruthDare() {
-  td.round = 1;
-  td.mode = 'question';
-  td.question = '';
-  td.reaction = '';
-  td.busy = false;
-  td.recent = [];
-  startGameLog('truth');
+function openTruthDare(gameId, resume) {
+  const saved = resume ? loadSavedState() : null;
+  if (resume && saved && saved.td) {
+    td.round = saved.td.round || 1;
+    td.mode = saved.td.mode || 'question';
+    td.question = saved.td.question || '';
+    td.reaction = saved.td.reaction || '';
+    td.recent = Array.isArray(saved.td.recent) ? saved.td.recent : [];
+    td.busy = false;
+  } else {
+    td.round = 1;
+    td.mode = 'question';
+    td.question = '';
+    td.reaction = '';
+    td.busy = false;
+    td.recent = [];
+  }
+  startGameLog('truth', gameId || '', !!resume);
+  loadHistoryInto(document.getElementById('tdChatLog'));
   showView('viewTD');
   tdRender();
+  if (resume && td.question) {
+    // 接着上次：保留当前这张问题卡；直接继续答即可
+    return;
+  }
   if (!td.question && !td.busy) tdAskQuestion(false);
 }
 
@@ -678,6 +825,7 @@ function renderMonopoly() {
   if (passBtn) passBtn.onclick = function () { monoPassOrBuy(false); };
   const buyBtn = document.getElementById('monoBuy');
   if (buyBtn) buyBtn.onclick = function () { monoPassOrBuy(true); };
+  saveGameState();
 }
 function monoSetComment(title, text) {
   mono.commentTitle = title;
@@ -815,29 +963,70 @@ function monoFinishAiTurn() {
   mono.dice = 0;
   renderMonopoly();
 }
-function openMonopoly() {
-  startGameLog('monopoly');
+function openMonopoly(gameId, resume) {
+  const saved = resume ? loadSavedState() : null;
+  if (resume && saved && saved.mono) {
+    const m = saved.mono;
+    mono.pos = m.pos || { u: 0, t: 0 };
+    mono.money = m.money || { u: 30, t: 30 };
+    mono.owner = m.owner || {};
+    mono.turn = m.turn || 'u';
+    mono.round = m.round || 1;
+    mono.dice = m.dice || 0;
+    mono.phase = m.phase || 'roll';
+    mono.currentIdx = m.currentIdx || 0;
+    mono.commentTitle = m.commentTitle || (TA_NAME + ' · 在等你掷骰子');
+    mono.comment = m.comment || '掷个骰子，我们出发去小镇上逛逛吧。';
+    if (mono.phase === 'ai' || mono.turn === 't') { mono.turn = 'u'; mono.phase = 'roll'; mono.dice = 0; }
+    monoBusy = false;
+  } else {
+    // 新的一局
+    mono.pos = { u: 0, t: 0 };
+    mono.money = { u: 30, t: 30 };
+    mono.owner = {};
+    mono.turn = 'u';
+    mono.round = 1;
+    mono.dice = 0;
+    mono.phase = 'roll';
+    mono.currentIdx = 0;
+    mono.commentTitle = TA_NAME + ' · 在等你掷骰子';
+    mono.comment = '掷个骰子，我们出发去小镇上逛逛吧。';
+    monoBusy = false;
+  }
+  startGameLog('monopoly', gameId || '', !!resume);
+  loadHistoryInto(document.getElementById('monoChatLog'));
   showView('viewMono');
-  // 每次进来重置一局新的(保持简单)
-  mono.pos = { u: 0, t: 0 };
-  mono.money = { u: 30, t: 30 };
-  mono.owner = {};
-  mono.turn = 'u';
-  mono.round = 1;
-  mono.dice = 0;
-  mono.phase = 'roll';
-  mono.currentIdx = 0;
-  mono.commentTitle = TA_NAME + ' · 在等你掷骰子';
-  mono.comment = '掷个骰子，我们出发去小镇上逛逛吧。';
-  monoBusy = false;
   renderMonopoly();
+}
+
+function refreshResumeCard() {
+  const card = document.getElementById('resumeCard');
+  if (!card) return;
+  const saved = loadSavedState();
+  if (saved && saved.kind) {
+    card.style.display = '';
+    document.getElementById('resumeName').textContent = '继续上次 · ' + (saved.kind === 'monopoly' ? '大富翁' : '真心话大冒险');
+    document.getElementById('resumeDesc').textContent = '接着上次的进度和聊天记录继续玩。';
+    card.onclick = function () {
+      if (saved.kind === 'monopoly') openMonopoly(null, true);
+      else openTruthDare(null, true);
+    };
+  } else {
+    card.style.display = 'none';
+  }
 }
 
 /* ── 启动 ── */
 (function init() {
-  applyMeta();
+  const meta = applyMeta();
   applyWall();
+  resetLogs();
+  refreshResumeCard();
   document.getElementById('viewLobby').classList.add('show');
+  if (PENDING_GAME && PENDING_GAME.kind) {
+    if (PENDING_GAME.kind === 'monopoly') openMonopoly(PENDING_GAME.gameId || null, false);
+    else openTruthDare(PENDING_GAME.gameId || null, false);
+  }
 })();
 </script>
 </body>

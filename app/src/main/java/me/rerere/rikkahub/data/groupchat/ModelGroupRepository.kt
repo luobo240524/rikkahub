@@ -14,6 +14,8 @@ data class ModelGroupMember(
     val providerName: String = "",
     // 主动性: always=每轮都说 / random=随机插话 / mentioned=被点名才说 / silent=潜水静默
     val initiative: String = "random",
+    // 气泡颜色:#AARRGGBB 或 #RRGGBB;空=跟随主题
+    val bubbleColor: String = "",
 )
 
 /**
@@ -33,11 +35,24 @@ data class ModelGroupSession(
     val active: Boolean = true,
     val createdAt: Long = 0L,
     val endedAt: Long = 0L,
+    // 继续上一次群聊时保存的历史分段 id;页面据此展示完整群聊记录
+    val previousGroupIds: List<String> = emptyList(),
+    // 标题(空则用成员名自动生成)
+    val title: String = "",
+    // 聊天背景预设 key(空=跟随主题)
+    val background: String = "",
+    // 助手气泡颜色
+    val hostBubbleColor: String = "",
+    // 模型互相 @ 自动接话(默认开)
+    val autoContinue: Boolean = true,
 )
 
 @Serializable
 data class ModelGroupState(
+    // 当前进行中的群聊(没有则为空)
     val session: ModelGroupSession? = null,
+    // 已结束的群聊历史(最新在最后;可继续/开新会话)
+    val archived: List<ModelGroupSession> = emptyList(),
 )
 
 /** 群聊按会话存 JSON 文件(filesDir/model_group/<conversationId>.json) */
@@ -47,10 +62,24 @@ class ModelGroupRepository(private val context: Context) {
     private fun file(conversationId: String): File =
         File(File(context.filesDir, "model_group").apply { mkdirs() }, "$conversationId.json")
 
-    fun load(conversationId: String): ModelGroupState = runCatching {
-        val f = file(conversationId)
-        if (!f.isFile) ModelGroupState() else json.decodeFromString<ModelGroupState>(f.readText())
-    }.getOrDefault(ModelGroupState())
+    fun load(conversationId: String): ModelGroupState {
+        val raw = runCatching {
+            val f = file(conversationId)
+            if (!f.isFile) ModelGroupState() else json.decodeFromString<ModelGroupState>(f.readText())
+        }.getOrDefault(ModelGroupState())
+        return normalize(raw)
+    }
+
+    /** 兼容旧版本:结束的 session 移动进 archived,不丢失记录 */
+    private fun normalize(state: ModelGroupState): ModelGroupState {
+        val archived = state.archived.toMutableList()
+        var session = state.session
+        if (session != null && !session.active) {
+            if (archived.none { it.groupId == session.groupId }) archived.add(session)
+            session = null
+        }
+        return ModelGroupState(session = session, archived = archived.takeLast(20))
+    }
 
     fun save(conversationId: String, state: ModelGroupState) {
         runCatching { file(conversationId).writeText(json.encodeToString(state)) }

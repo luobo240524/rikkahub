@@ -166,7 +166,7 @@ class ModelConsultService(
             }
             appendLine()
             appendLine()
-            append("【当前场景:和 ${alias} 一起玩游戏】")
+            append("【当前状态：游戏室中】你正在和 ${alias} 一起玩游戏（游戏记录会写进当前对话，之后也记得）。")
             appendLine()
             append(gameSceneInstruction(scene))
             appendLine()

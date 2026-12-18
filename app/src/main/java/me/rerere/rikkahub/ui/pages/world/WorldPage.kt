@@ -88,6 +88,8 @@ fun WorldPage(
     initialLetterId: Long = 0L,
     assistantIdOverride: String? = null,
     conversationId: String? = null,
+    gameId: String? = null,
+    gameKind: String? = null,
 ) {
     val navController = LocalNavController.current
     val repository = koinInject<WorldRepository>()
@@ -95,6 +97,7 @@ fun WorldPage(
     val musicController = koinInject<MusicPlayerController>()
     val modelConsult = koinInject<me.rerere.rikkahub.service.ModelConsultService>()
     val chatService = koinInject<me.rerere.rikkahub.service.ChatService>()
+    val gameRepository = koinInject<me.rerere.rikkahub.data.game.ModelGameRepository>()
     val appContext = LocalContext.current.applicationContext
     val assistant = remember(assistantIdOverride) {
         val settings = settingsStore.settingsFlow.value
@@ -110,8 +113,8 @@ fun WorldPage(
         ?: ""
 
     // JS 桥按助手池化(见 WorldWebViewPool 注释);助手名/头像变更时池作废重建
-    val poolSig = "$assistantId|${assistant.name}|${assistant.avatar}|$userAlias|${conversationId.orEmpty()}"
-    val bridge = remember(assistantId, initialLetterId, conversationId) {
+    val poolSig = "$assistantId|${assistant.name}|${assistant.avatar}|$userAlias|${conversationId.orEmpty()}|${gameId.orEmpty()}|${gameKind.orEmpty()}"
+    val bridge = remember(assistantId, initialLetterId, conversationId, gameId, gameKind) {
         val pooled = WorldWebViewPool.bridge
         if (WorldWebViewPool.assistantId == assistantId &&
             WorldWebViewPool.sig == poolSig && pooled != null
@@ -130,7 +133,10 @@ fun WorldPage(
                 music = musicController,
                 modelConsult = modelConsult,
                 chatService = chatService,
+                gameRepository = gameRepository,
                 conversationId = conversationId,
+                pendingGameId = gameId,
+                pendingGameKind = gameKind,
                 initialLetterId = initialLetterId,
             ).also {
                 WorldWebViewPool.bridge = it
@@ -140,7 +146,7 @@ fun WorldPage(
         }
     }
 
-    val webViewState = remember(assistantId, initialPage, initialLetterId) {
+    val webViewState = remember(assistantId, initialPage, initialLetterId, gameId, gameKind) {
         WebViewState(
             initialContent = WebContent.Url("$WEB_VIEW_ASSET_URL/your-world/$initialPage.html"),
             interfaces = mapOf("AndroidWorld" to bridge),

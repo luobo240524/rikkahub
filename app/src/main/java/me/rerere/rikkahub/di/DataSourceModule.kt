@@ -213,6 +213,10 @@ val dataSourceModule = module {
     }
 
     single {
+        me.rerere.rikkahub.data.game.ModelGameRepository(context = get())
+    }
+
+    single {
         MessageFtsManager(get())
     }
 

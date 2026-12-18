@@ -80,6 +80,8 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.model.Conversation
+import me.rerere.rikkahub.data.model.metaString
+import me.rerere.rikkahub.ui.components.message.gameInviteField
 import me.rerere.rikkahub.ui.components.message.MessagePartBlock
 import me.rerere.rikkahub.ui.components.message.ThinkingStep
 import me.rerere.rikkahub.ui.components.message.ChatMessageServerToolStep
@@ -616,6 +618,14 @@ private fun ExportedChatMessage(
 
                     is MessagePartBlock.GroupInviteBlock -> {
                         Text("[群聊邀请] ${block.tool.groupInviteMessage()}")
+                    }
+
+                    is MessagePartBlock.GameInviteBlock -> {
+                        val kind = block.tool?.gameInviteField("kind")
+                            ?: block.part?.metaString(me.rerere.rikkahub.data.model.META_GAME_KIND).orEmpty()
+                        val msg = block.tool?.gameInviteField("message")
+                            ?: block.part?.metaString(me.rerere.rikkahub.data.model.META_GAME_INVITE_MESSAGE).orEmpty()
+                        Text("[游戏邀请 · ${if (kind == "monopoly") "大富翁" else "真心话大冒险"}] $msg")
                     }
 
                     is MessagePartBlock.ContentBlock -> {

@@ -1,5 +1,8 @@
 package me.rerere.rikkahub.ui.pages.chat
 
+import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
+import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
+import me.rerere.rikkahub.ui.components.message.stickerUrlFromOutput
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.hugeicons.stroke.ArrowDown01
@@ -1453,10 +1456,25 @@ private fun GroupRecordEntry(
         ).trim()
         if (text.isNotBlank()) {
             Spacer(Modifier.height(2.dp))
-            Text(
-                text = text,
+            MarkdownBlock(
+                content = text,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        val stickerUrls = message.parts.mapNotNull { p ->
+            when (p) {
+                is UIMessagePart.Image -> p.url.takeIf { it.isNotBlank() }
+                is UIMessagePart.Tool -> if (p.toolName == "send_sticker") p.stickerUrlFromOutput() else null
+                else -> null
+            }
+        }
+        stickerUrls.forEach { url ->
+            Spacer(Modifier.height(2.dp))
+            ZoomableAsyncImage(
+                model = url,
+                contentDescription = "表情包",
+                modifier = Modifier.height(96.dp),
             )
         }
     }

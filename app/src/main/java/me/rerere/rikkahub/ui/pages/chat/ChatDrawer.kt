@@ -482,23 +482,26 @@ fun ChatDrawerContent(
                                 }
                             )
                         }
-                        // 游戏室:每助手开关(默认关,小手机模式内);从当前对话发起,游戏记录写进当前对话
-                        val menuAssistant = settings.getCurrentAssistant()
+                        // 游戏邀请卡:每助手开关(默认关,小手机模式内);绑定当前对话所属助手,由 TA 或助手发起邀请
+                        val menuAssistant = settings.assistants.firstOrNull { it.id == current.assistantId }
+                            ?: settings.getCurrentAssistant()
                         if (!menuAssistant.isLongFormMode && menuAssistant.gameRoomEnabled) {
                             DropdownMenuItem(
-                                text = { Text("游戏室") },
+                                text = { Text("游戏邀请 · 真心话大冒险") },
                                 leadingIcon = { Icon(HugeIcons.BubbleChatQuestion, null) },
                                 onClick = {
                                     showMenuPopup = false
-                                    scope.launch {
-                                        closeDrawerThenNavigate(
-                                            Screen.YourWorld(
-                                                page = "game",
-                                                assistantId = menuAssistant.id.toString(),
-                                                conversationId = current.id.toString(),
-                                            )
-                                        )
-                                    }
+                                    scope.launch { drawerState?.close() }
+                                    vm.sendGameInvite("truth")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("游戏邀请 · 大富翁") },
+                                leadingIcon = { Icon(HugeIcons.BubbleChatQuestion, null) },
+                                onClick = {
+                                    showMenuPopup = false
+                                    scope.launch { drawerState?.close() }
+                                    vm.sendGameInvite("monopoly")
                                 }
                             )
                         }

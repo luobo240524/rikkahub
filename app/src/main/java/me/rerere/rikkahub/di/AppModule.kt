@@ -45,7 +45,7 @@ val appModule = module {
     }
 
     single {
-        LocalTools(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get())
+        LocalTools(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get())
     }
 
     single {
@@ -216,6 +216,8 @@ val appModule = module {
             wakeLedger = get(),
             modelConsult = get(),
             modelGroupRepository = get(),
+            modelGameRepository = get(),
+            stickerStore = get(),
         )
     }
 
