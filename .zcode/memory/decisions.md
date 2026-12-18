@@ -121,3 +121,4 @@ status: active
 - [2026-12-18] **群聊共用表情包(r482)** — host/guest prompt 均注入 StickerStore 可见短 ID 目录，回复中 `[[sticker:sN]]` 解析为 `UIMessagePart.Image(sticker=true)`；`stickerToolLimit<=0` 表示全部（不要 coerce 成 1）；host 仍可调 `send_sticker`。
 - [2026-12-18] **游戏室邀请与续玩(r482)** — 新增 `ModelGameRepository`(session/archived/invites)；我或助手发邀请卡（user 侧渲染 card metadata `game_invite*`，助手侧 `game_room_invite` 工具），`game_room_accept/decline` 回应，任一方拒绝无法开启；游戏工具/绑定只用会话所属且 `gameRoomEnabled` 的助手；游戏页使用 `gameBegin/getGameHistory` 显示双气泡聊天记录与 localStorage 续玩；开始/结束写隐藏状态备注。
 - [2026-12-18] **状态提示与通知/闪退(r482)** — 群聊/游戏每轮向助手注入当前状态提示（cacheFriendly 尾插/extraSystemPrompt 双路径），开始/结束写 isSynthetic 备注；通知与 Live Update/灵动岛统一 `ic_stat_sonder` 白色透明底星轨图标；Compose animation `1.13.1` 显式覆盖 BOM/alpha01 修复 SeekableTransitionState NaN 闪退。
+- [2026-12-18] **群聊外观跟随助手(r483)** — 群聊不再有独立的聊天背景/成员气泡颜色配置；背景用 `AssistantBackground(assistant=会话归属助手)`，气泡直接复用 `ChatMessage`，材质/宽度/形状/配色/字体/美化全部跟随当前助手设置（host/guest 同按助手侧气泡，用户侧按用户气泡设置）。

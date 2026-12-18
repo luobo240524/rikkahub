@@ -11,6 +11,7 @@ status: active
 
 ## 活跃任务
 
+- [2026-12-18] **r483 已交付，待实机验收** | 群聊去掉独立背景预设/逐成员气泡色；气泡材质(玻璃/默认等)/宽度/形状/配色/字体与聊天背景全部跟随当前助手(复用 ChatMessage + AssistantBackground)；旧群聊 JSON 字段兼容忽略 | commit `e47409fa`，CI run#483(50323868128) success，APK `app-arm64-v8a-dist-r483.apk` sha256 `98f9b85d…` | facts.md
 - [2026-12-18] **r482 已交付，待实机验收** | 群聊续接/自动@接话/停止/踢人/背景气泡色/Markdown+SVG/共用表情包/唤醒自发群聊/状态备注；游戏室邀请卡+接受拒绝+续玩+聊天记录+工具；通知图标换 Sonder；animation-core 1.13.1 修 NaN 闪退 | 远端 `cc22731b`，CI run#482(50304945940) success，APK `app-arm64-v8a-dist-r482.apk` sha256 `bcbc5aa4…` | handoffs/r482群聊游戏室续接与图标闪退.memo.md
 - [2026-12-18] **r475 改稿已合入远端** | 群聊当前对话内绑定/邀请卡/结束折叠卡/顺序三模式+主动性四档/零提示词；撤模型守卫；游戏室每助手开关+✨菜单+记录卡；发现页/下拉共用；另一窗口完成 Sonder 改名/星轨图标 v3/dist 修复并合入 | 远端 `54ff7e05`（CI run#481 success） | handoffs/r475群聊改稿与游戏室交付.memo.md（absorbed）
 - [2026-12-17] **r474 旧包已交付待验收** | 宠物放归/上下文用量构成等；commit `1ff22ca8`，APK `app-arm64-v8a-dist-r474.apk` sha256 `35ca70d2…` | facts.md
