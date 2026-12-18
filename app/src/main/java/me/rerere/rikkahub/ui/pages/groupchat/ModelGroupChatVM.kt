@@ -20,6 +20,7 @@ import me.rerere.rikkahub.data.groupchat.ModelGroupMember
 import me.rerere.rikkahub.data.groupchat.ModelGroupRepository
 import me.rerere.rikkahub.data.groupchat.ModelGroupSession
 import me.rerere.rikkahub.data.groupchat.ModelGroupState
+import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Avatar
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.META_GROUP_AUTHOR
@@ -66,6 +67,8 @@ data class ModelGroupUiState(
     val assistantId: String = "",
     val assistantName: String = "",
     val assistantAvatar: Avatar = Avatar.Dummy,
+    // 会话实际归属的助手:群聊气泡材质/宽度/背景/配色全部跟随其设置
+    val assistant: Assistant? = null,
     val userAlias: String = "你",
     val session: ModelGroupSession? = null,
     val archived: List<ModelGroupSession> = emptyList(),
@@ -123,6 +126,7 @@ class ModelGroupChatVM(
                 assistantId = effectiveAssistant.id.toString(),
                 assistantName = assistantName,
                 assistantAvatar = effectiveAssistant.avatar,
+                assistant = effectiveAssistant,
                 userAlias = effectiveAssistant.userNickname?.takeIf { n -> n.isNotBlank() }
                     ?: settings.displaySetting.userNickname.takeIf { n -> n.isNotBlank() }
                     ?: "你",
@@ -165,7 +169,7 @@ class ModelGroupChatVM(
         }
     }
 
-    private suspend fun resolveConversationId(settings: Settings, assistant: me.rerere.rikkahub.data.model.Assistant): Uuid {
+    private suspend fun resolveConversationId(settings: Settings, assistant: Assistant): Uuid {
         if (conversationIdParam.isNotBlank()) {
             runCatching { return Uuid.parse(conversationIdParam) }
         }
@@ -374,30 +378,6 @@ class ModelGroupChatVM(
         val s = _state.value
         val session = s.session?.takeIf { it.active } ?: return
         updateSession(session.copy(autoContinue = enabled))
-    }
-
-    fun setBackground(background: String) {
-        val s = _state.value
-        val session = s.session?.takeIf { it.active } ?: return
-        updateSession(session.copy(background = background))
-    }
-
-    fun setHostBubbleColor(color: String) {
-        val s = _state.value
-        val session = s.session?.takeIf { it.active } ?: return
-        updateSession(session.copy(hostBubbleColor = color))
-    }
-
-    fun setMemberBubbleColor(modelId: String, color: String) {
-        val s = _state.value
-        val session = s.session?.takeIf { it.active } ?: return
-        updateSession(
-            session.copy(
-                members = session.members.map { m ->
-                    if (m.modelId == modelId) m.copy(bubbleColor = color) else m
-                }
-            )
-        )
     }
 
     fun endGroup() {

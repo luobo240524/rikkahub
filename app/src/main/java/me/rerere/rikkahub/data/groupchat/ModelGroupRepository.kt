@@ -14,8 +14,6 @@ data class ModelGroupMember(
     val providerName: String = "",
     // 主动性: always=每轮都说 / random=随机插话 / mentioned=被点名才说 / silent=潜水静默
     val initiative: String = "random",
-    // 气泡颜色:#AARRGGBB 或 #RRGGBB;空=跟随主题
-    val bubbleColor: String = "",
 )
 
 /**
@@ -39,10 +37,6 @@ data class ModelGroupSession(
     val previousGroupIds: List<String> = emptyList(),
     // 标题(空则用成员名自动生成)
     val title: String = "",
-    // 聊天背景预设 key(空=跟随主题)
-    val background: String = "",
-    // 助手气泡颜色
-    val hostBubbleColor: String = "",
     // 模型互相 @ 自动接话(默认开)
     val autoContinue: Boolean = true,
 )

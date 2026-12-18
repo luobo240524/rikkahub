@@ -5,7 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -38,7 +36,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -50,7 +47,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,13 +56,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import me.rerere.ai.core.MessageRole
+import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowLeft01
@@ -74,14 +77,19 @@ import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Check
 import me.rerere.hugeicons.stroke.Settings02
+import me.rerere.rikkahub.data.datastore.getCurrentAssistant
 import me.rerere.rikkahub.data.groupchat.ModelGroupMember
 import me.rerere.rikkahub.data.groupchat.ModelGroupSession
+import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.service.forceSplitText
-import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
+import me.rerere.rikkahub.ui.components.message.ChatMessage
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
 import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.context.LocalSettings
+import me.rerere.rikkahub.ui.pages.chat.AssistantBackground
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -100,61 +108,6 @@ private val ORDER_LABELS = listOf(
     "random" to "每轮随机",
     "mentioned" to "只被点名",
 )
-
-private val GROUP_BG_LABELS = listOf(
-    "" to "默认",
-    "primary" to "主题浅色",
-    "secondary" to "辅助浅色",
-    "tertiary" to "点缀浅色",
-    "surface" to "柔和灰",
-    "primaryStrong" to "主题渐变",
-)
-
-/** 不同模型气泡颜色(空 = 跟随主题);浅色配深字、深色配白字 */
-private val BUBBLE_COLOR_PALETTE = listOf(
-    "",
-    "#FFFFF3E0",
-    "#FFE3F2FD",
-    "#FFE8F5E9",
-    "#FFFCE4EC",
-    "#FFF3E5F5",
-    "#FFFFF9C4",
-    "#FFE0F2F1",
-    "#FFE8EAF6",
-    "#FFFFEBEE",
-    "#FF546E7A",
-    "#FF283593",
-    "#FF4E342E",
-)
-
-private fun parseHexColor(hex: String?): Color? {
-    val raw = hex?.trim().orEmpty()
-    if (raw.isEmpty()) return null
-    return runCatching {
-        val cleaned = raw.removePrefix("#")
-        val value = when (cleaned.length) {
-            6 -> 0xFF000000L or cleaned.toLong(16)
-            8 -> cleaned.toLong(16)
-            else -> return null
-        }
-        Color(value)
-    }.getOrNull()
-}
-
-@Composable
-private fun groupBackgroundBrush(key: String?): Brush {
-    val scheme = MaterialTheme.colorScheme
-    return when (key) {
-        "primary" -> Brush.verticalGradient(listOf(scheme.primaryContainer.copy(alpha = 0.55f), scheme.background))
-        "secondary" -> Brush.verticalGradient(listOf(scheme.secondaryContainer.copy(alpha = 0.55f), scheme.background))
-        "tertiary" -> Brush.verticalGradient(listOf(scheme.tertiaryContainer.copy(alpha = 0.55f), scheme.background))
-        "surface" -> Brush.verticalGradient(listOf(scheme.surfaceVariant.copy(alpha = 0.65f), scheme.background))
-        "primaryStrong" -> Brush.verticalGradient(
-            listOf(scheme.primaryContainer, scheme.secondaryContainer, scheme.background)
-        )
-        else -> Brush.verticalGradient(listOf(scheme.background, scheme.background))
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -192,13 +145,44 @@ fun ModelGroupChatPage(
         if (state.assistantName.isNotBlank()) add(state.assistantName)
         activeSession?.members?.forEach { add(it.displayName.ifBlank { it.providerName.ifBlank { "模型" } }) }
     }
-    val backgroundBrush = groupBackgroundBrush(activeSession?.background)
-    val hostBubbleColor = parseHexColor(activeSession?.hostBubbleColor)
+    // 群聊气泡(材质/宽度/配色/形状)与聊天背景全部跟随当前助手设置
+    val settings = LocalSettings.current
+    val effectiveAssistant = settings.assistants.firstOrNull { it.id.toString() == state.assistantId }
+        ?: state.assistant
+        ?: settings.getCurrentAssistant()
+    val bubbleAssistant = remember(effectiveAssistant) {
+        effectiveAssistant.copy(
+            showHeaderInfo = false,
+            avatarPosition = "top",
+            splitMessages = false,
+        )
+    }
+    val hazeState = rememberHazeState()
+    val backdrop = rememberLayerBackdrop()
+    val blurAllowed = state.messages.size <= 120 || !settings.displaySetting.lowPerfAutoDowngrade
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize().background(backgroundBrush),
-        containerColor = Color.Transparent,
-        topBar = {
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .layerBackdrop(backdrop)
+        ) {
+            AssistantBackground(
+                setting = settings,
+                assistant = effectiveAssistant,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(hazeState),
+            )
+        }
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            topBar = {
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
@@ -367,21 +351,25 @@ fun ModelGroupChatPage(
                         }
                     }
                     items(state.messages, key = { it.id }) { msg ->
-                        val memberColor = activeSession.members
-                            .firstOrNull { it.modelId == msg.modelId }
-                            ?.bubbleColor
-                            ?.let(::parseHexColor)
                         GroupMessageItem(
                             msg = msg,
                             assistantName = state.assistantName,
                             assistantAvatar = state.assistantAvatar,
-                            hostBubbleColor = hostBubbleColor,
-                            guestBubbleColor = memberColor,
+                            bubbleAssistant = bubbleAssistant,
+                            hazeState = hazeState,
+                            backdrop = backdrop,
+                            blurAllowed = blurAllowed,
                         )
                     }
                     state.streamingGuest?.let { guest ->
                         item(key = "streaming_${guest.modelId}") {
-                            StreamingGuestItem(guest)
+                            StreamingGuestItem(
+                                guest = guest,
+                                bubbleAssistant = bubbleAssistant,
+                                hazeState = hazeState,
+                                backdrop = backdrop,
+                                blurAllowed = blurAllowed,
+                            )
                         }
                     }
                     if (state.roundActive && state.status != null && state.streamingGuest == null) {
@@ -437,6 +425,7 @@ fun ModelGroupChatPage(
                 }
             }
         }
+    }
     }
 
     if (showResumeDialog && activeSession == null) {
@@ -496,9 +485,6 @@ fun ModelGroupChatPage(
             onSetHostInitiative = vm::setHostInitiative,
             onSetMemberInitiative = vm::setMemberInitiative,
             onSetAutoContinue = vm::setAutoContinue,
-            onSetBackground = vm::setBackground,
-            onSetHostBubbleColor = vm::setHostBubbleColor,
-            onSetMemberBubbleColor = vm::setMemberBubbleColor,
             onRemoveMember = vm::removeMember,
         )
     }
@@ -578,28 +564,45 @@ private fun MemberChip(
 @Composable
 private fun GroupBubbleText(
     text: String,
-    color: Color,
-    contentColor: Color,
+    role: MessageRole,
+    assistant: Assistant?,
+    hazeState: HazeState?,
+    backdrop: Backdrop?,
+    blurAllowed: Boolean,
+    loading: Boolean = false,
 ) {
     val segments = remember(text) {
         forceSplitText(text).map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf(text) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         segments.forEach { segment ->
-            Surface(
-                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp),
-                color = color,
-                contentColor = contentColor,
-                modifier = Modifier.widthIn(max = 312.dp),
-            ) {
-                CompositionLocalProvider(LocalContentColor provides contentColor) {
-                    MarkdownBlock(
-                        content = segment,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        style = MaterialTheme.typography.bodyMedium.copy(color = contentColor),
+            val node = remember(segment, role) {
+                MessageNode.of(
+                    UIMessage(
+                        role = role,
+                        parts = listOf(UIMessagePart.Text(segment)),
                     )
-                }
+                )
             }
+            // 直接复用聊天页 ChatMessage 的气泡渲染:材质(默认/磨砂/玻璃/水珠/液态玻璃)、
+            // 气泡最大宽度、形状、颜色/不透明度、字体、正则与边框美化全部跟随当前助手设置
+            ChatMessage(
+                node = node,
+                assistant = assistant,
+                showDateTime = false,
+                showActionsRow = false,
+                hazeState = hazeState,
+                backdrop = backdrop,
+                blurAllowed = blurAllowed,
+                loading = loading,
+                onQuoteMessage = {},
+                onFork = {},
+                onRegenerate = {},
+                onEdit = {},
+                onShare = {},
+                onDelete = {},
+                onUpdate = {},
+            )
         }
     }
 }
@@ -609,26 +612,23 @@ private fun GroupMessageItem(
     msg: GroupMessageUi,
     assistantName: String,
     assistantAvatar: me.rerere.rikkahub.data.model.Avatar,
-    hostBubbleColor: Color?,
-    guestBubbleColor: Color?,
+    bubbleAssistant: Assistant?,
+    hazeState: HazeState?,
+    backdrop: Backdrop?,
+    blurAllowed: Boolean,
 ) {
     if (msg.role == "user") {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (msg.content.isNotBlank()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 4.dp, bottomEnd = 16.dp, bottomStart = 16.dp),
-                        modifier = Modifier.widthIn(max = 312.dp),
-                    ) {
-                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onPrimary) {
-                            MarkdownBlock(
-                                content = msg.content,
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onPrimary),
-                            )
-                        }
-                    }
+                    GroupBubbleText(
+                        text = msg.content,
+                        role = MessageRole.USER,
+                        assistant = bubbleAssistant,
+                        hazeState = hazeState,
+                        backdrop = backdrop,
+                        blurAllowed = blurAllowed,
+                    )
                 }
                 msg.stickers.forEach { url ->
                     ZoomableAsyncImage(
@@ -642,13 +642,6 @@ private fun GroupMessageItem(
         return
     }
     val isHost = msg.role == "host"
-    val bubbleColor = (if (isHost) hostBubbleColor else guestBubbleColor)
-        ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isHost) 0.65f else 0.55f)
-    val contentColor = if (isHost && hostBubbleColor != null || !isHost && guestBubbleColor != null) {
-        if (bubbleColor.luminance() < 0.45f) Color(0xFFF2F5F8) else Color(0xFF1F2937)
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
         if (isHost) {
             UIAvatar(
@@ -671,21 +664,24 @@ private fun GroupMessageItem(
             )
             Spacer(Modifier.height(3.dp))
             if (msg.content.isBlank() && msg.stickers.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp),
-                    color = bubbleColor,
-                    modifier = Modifier.widthIn(max = 312.dp),
-                ) {
-                    Text(
-                        text = "…",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentColor,
-                    )
-                }
+                GroupBubbleText(
+                    text = "…",
+                    role = MessageRole.ASSISTANT,
+                    assistant = bubbleAssistant,
+                    hazeState = hazeState,
+                    backdrop = backdrop,
+                    blurAllowed = blurAllowed,
+                )
             } else {
                 if (msg.content.isNotBlank()) {
-                    GroupBubbleText(text = msg.content, color = bubbleColor, contentColor = contentColor)
+                    GroupBubbleText(
+                        text = msg.content,
+                        role = MessageRole.ASSISTANT,
+                        assistant = bubbleAssistant,
+                        hazeState = hazeState,
+                        backdrop = backdrop,
+                        blurAllowed = blurAllowed,
+                    )
                 }
                 msg.stickers.forEach { url ->
                     Spacer(Modifier.height(4.dp))
@@ -701,7 +697,13 @@ private fun GroupMessageItem(
 }
 
 @Composable
-private fun StreamingGuestItem(guest: StreamingGuestUi) {
+private fun StreamingGuestItem(
+    guest: StreamingGuestUi,
+    bubbleAssistant: Assistant?,
+    hazeState: HazeState?,
+    backdrop: Backdrop?,
+    blurAllowed: Boolean,
+) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
         AutoAIIcon(
             name = guest.name,
@@ -715,25 +717,15 @@ private fun StreamingGuestItem(guest: StreamingGuestUi) {
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(3.dp))
-            val text = guest.text.ifEmpty { "正在想…" }
-            val segments = remember(text) {
-                forceSplitText(text).map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf(text) }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                segments.forEach { segment ->
-                    Surface(
-                        shape = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        modifier = Modifier.widthIn(max = 312.dp),
-                    ) {
-                        MarkdownBlock(
-                            content = segment,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-            }
+            GroupBubbleText(
+                text = guest.text.ifEmpty { "正在想…" },
+                role = MessageRole.ASSISTANT,
+                assistant = bubbleAssistant,
+                hazeState = hazeState,
+                backdrop = backdrop,
+                blurAllowed = blurAllowed,
+                loading = true,
+            )
         }
     }
 }
@@ -938,9 +930,6 @@ private fun GroupSettingsSheet(
     onSetHostInitiative: (String) -> Unit,
     onSetMemberInitiative: (String, String) -> Unit,
     onSetAutoContinue: (Boolean) -> Unit,
-    onSetBackground: (String) -> Unit,
-    onSetHostBubbleColor: (String) -> Unit,
-    onSetMemberBubbleColor: (String, String) -> Unit,
     onRemoveMember: (String) -> Unit,
 ) {
     var expandedInitiativeFor by remember { mutableStateOf<String?>(null) }
@@ -957,37 +946,6 @@ private fun GroupSettingsSheet(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
-            Spacer(Modifier.height(14.dp))
-
-            // 聊天背景
-            Text(
-                text = "聊天背景",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                GROUP_BG_LABELS.forEach { (value, label) ->
-                    val selected = session.background == value
-                    Surface(
-                        onClick = { onSetBackground(value) },
-                        shape = RoundedCornerShape(50),
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
-                    ) {
-                        Text(
-                            text = label,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
             Spacer(Modifier.height(14.dp))
 
             // 自动接话
@@ -1057,7 +1015,7 @@ private fun GroupSettingsSheet(
             )
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "成员主动性 & 气泡颜色",
+                text = "成员主动性",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,
@@ -1071,19 +1029,17 @@ private fun GroupSettingsSheet(
             Spacer(Modifier.height(4.dp))
             InitiativeRow(
                 name = assistantName.ifBlank { "助手" },
-                subtitle = "助手的主动性和气泡颜色也可以调",
+                subtitle = "助手的主动性也可以调",
                 isHost = true,
                 modelId = null,
                 avatar = assistantAvatar,
                 initiative = session.hostInitiative,
-                bubbleColor = session.hostBubbleColor,
                 expanded = expandedInitiativeFor == "host",
                 onExpand = { expandedInitiativeFor = if (expandedInitiativeFor == "host") null else "host" },
                 onSelectInitiative = {
                     onSetHostInitiative(it)
                     expandedInitiativeFor = null
                 },
-                onSelectBubbleColor = onSetHostBubbleColor,
                 onRemove = null,
             )
             session.members.forEach { member ->
@@ -1095,7 +1051,6 @@ private fun GroupSettingsSheet(
                     modelId = member.modelId,
                     avatar = null,
                     initiative = member.initiative,
-                    bubbleColor = member.bubbleColor,
                     expanded = expandedInitiativeFor == member.modelId,
                     onExpand = {
                         expandedInitiativeFor = if (expandedInitiativeFor == member.modelId) null else member.modelId
@@ -1104,7 +1059,6 @@ private fun GroupSettingsSheet(
                         onSetMemberInitiative(member.modelId, it)
                         expandedInitiativeFor = null
                     },
-                    onSelectBubbleColor = { onSetMemberBubbleColor(member.modelId, it) },
                     onRemove = { onRemoveMember(member.modelId) },
                 )
             }
@@ -1127,11 +1081,9 @@ private fun InitiativeRow(
     modelId: String?,
     avatar: me.rerere.rikkahub.data.model.Avatar?,
     initiative: String,
-    bubbleColor: String,
     expanded: Boolean,
     onExpand: () -> Unit,
     onSelectInitiative: (String) -> Unit,
-    onSelectBubbleColor: (String) -> Unit,
     onRemove: (() -> Unit)?,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1218,55 +1170,6 @@ private fun InitiativeRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                     )
-                }
-            }
-        }
-        // 气泡颜色
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "气泡",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(34.dp),
-            )
-            Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BUBBLE_COLOR_PALETTE.forEach { hex ->
-                    val selected = bubbleColor == hex
-                    val color = parseHexColor(hex)
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(color ?: MaterialTheme.colorScheme.surfaceVariant)
-                            .then(
-                                if (selected) Modifier.clip(CircleShape) else Modifier
-                            )
-                            .clickable { onSelectBubbleColor(hex) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (hex.isEmpty()) {
-                            Text(
-                                text = "默",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (selected) {
-                            Icon(
-                                imageVector = HugeIcons.Check,
-                                contentDescription = "已选",
-                                modifier = Modifier.size(14.dp),
-                                tint = if (color != null && color.luminance() < 0.45f) Color.White else Color.Black,
-                            )
-                        }
-                    }
                 }
             }
         }
