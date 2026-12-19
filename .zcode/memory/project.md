@@ -25,6 +25,7 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 
 ## 进行中
 
+- [2026-12-19] **r486 加载图标改流光彗尾已交付、待实机验收**：`RabbitLoadingIndicator` 改方案 A（底环 alpha 0.2 + 五角星 2.4s 呼吸 1→1.06 + 120° 渐隐彗尾 sweepGradient 光点 1.6s/圈）；通知/灵动岛 8 帧 `ic_stat_sonder_0..7` 加 6 段 20° 渐隐弧彗尾（底环 0.3）。远端 `92920152`，CI run#486(50449235048) success，APK `app-arm64-v8a-dist-r486.apk`(67,877,065 B sha256 `49a0032e…`)，直连 ~856KB/s | facts.md
 - [2026-12-19] **r484 六项新需求已交付、待实机验收**：①群聊用户表情包（笑脸入口+StickerPanel+sticker-only 轮）②群聊模型/助手/用户引用回复（quote_* 元数据+`[[quote:作者|摘录]]`+气泡引用块）③星轨旋转加载指示器 + 生成/灵动岛通知小光点按帧旋转④群聊轮结束快模型自动标题（写 repo JSON，TopBar/记录卡/继续弹窗显示）⑤guest 在 host 输入转 USER 加【名字】前缀 + 主聊天按 guest 模型显示（头像名字+说话人分组）⑥游戏邀请收纳为单项入口+选择面板。远端 `edfe734d`+`506c182f`（head），CI run#485(50438093908) success，APK `app-arm64-v8a-dist-r485.apk`(67,874,237 B sha256 `3fd31510…`)，直连测速 ~1.47 MB/s | facts.md / handoffs/r484六项需求交付.memo.md
 - [2026-12-18] **r483 群聊外观跟随助手已出包、待验收**：移除群聊独立的聊天背景预设与逐成员气泡颜色；群聊气泡直接复用 `ChatMessage`，材质（默认/磨砂/玻璃/水珠/液态玻璃）/最大宽度/形状/配色/字体/美化与聊天背景（壁纸/渐变/透明度/遮罩）全部跟随当前助手设置。commit `e47409fa`，CI run#483(50323868128) success，APK `app-arm64-v8a-dist-r483.apk`(67,860,149 B sha256 `98f9b85d…`)已测速交付 | facts.md
 - [2026-12-18] **r482 群聊/游戏室续接与图标/闪退已出包、待验收**：群聊 archived 续接/新会话、自动@接话循环、停止按钮、踢人、背景/气泡色、Markdown/SVG/分条/共用表情包、`group_chat_start` 唤醒自发群聊、状态备注；游戏室邀请卡(我/助手发起,双方接受/拒绝)+`game_room_invite/accept/decline` 工具+当前对话接续/续玩+聊天记录气泡；通知/灵动岛图标换 Sonder 星轨；Compose animation-core 1.13.1 修 NaN 闪退。远端 `cc22731b`，CI run#482(50304945940) success，APK `app-arm64-v8a-dist-r482.apk`(67,863,709 B sha256 `bcbc5aa4…`)已测速交付 | facts.md
