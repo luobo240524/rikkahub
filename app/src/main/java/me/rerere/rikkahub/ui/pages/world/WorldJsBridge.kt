@@ -8,6 +8,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -82,8 +83,22 @@ class WorldJsBridge(
     /** 原生壳注入:回写 JS(主线程由壳切);游戏 AI 完成后调 window.__gameReply(reqId, json) */
     var evalJs: ((String) -> Unit)? = null
     private val gameScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /**
+     * 游戏落库串行队列:gameLog/gameEnd/开局备注从 JS 桥线程只入队立即返回,
+     * 由单个后台协程按顺序执行——避免 appendConversationMessage/appendSyntheticStatusNote
+     * join 生成任务或在长对话上读写数据库时把 WebView JS 线程卡住(聊天框/输入框冻结)。
+     */
+    private val gameOps = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     /** 通知深链目标信;池化复用桥时由页面每次进页更新(不能重建桥,缓存页绑着旧实例) */
     private var targetLetterId: Long = initialLetterId
+
+    init {
+        gameScope.launch {
+            for (op in gameOps) {
+                runCatching { op() }
+            }
+        }
+    }
 
     fun updateInitialLetterId(id: Long) {
         targetLetterId = id
@@ -622,7 +637,9 @@ class WorldJsBridge(
                 gameId = gameId.takeIf { it.isNotBlank() } ?: gameRepository.newGameId(),
                 resumeFrom = resumeFrom,
             )
-            chatService.recordGameStarted(cid, session, resume = resume)
+            // 开局备注进入串行落库队列(排在后续 gameLog 之前),不阻塞 JS 桥
+            val cidForNote = cid
+            gameOps.trySend { chatService.recordGameStarted(cidForNote, session, resume = resume) }
             buildJsonObject {
                 put("ok", true)
                 put("gameId", session.gameId)
@@ -694,19 +711,20 @@ class WorldJsBridge(
         val cid = conversationId?.let { runCatching { kotlin.uuid.Uuid.parse(it) }.getOrNull() } ?: return
         val gid = gameId.take(64)
         if (gid.isBlank() || text.isBlank()) return
-        // 桥线程同步落库:保证事件按发生顺序写进对话
-        runBlocking {
-            runCatching {
-                chatService.appendGameMessage(
-                    conversationId = cid,
-                    gameId = gid,
-                    gameKind = gameKind.take(20),
-                    event = event.take(20),
-                    author = author.take(10),
-                    text = text,
-                    round = round,
-                )
-            }
+        // 只入队不等待:聊天框事件不能被落库/生成任务卡住;单消费协程保证事件按顺序写进对话
+        val gk = gameKind.take(20)
+        val ev = event.take(20)
+        val au = author.take(10)
+        gameOps.trySend {
+            chatService.appendGameMessage(
+                conversationId = cid,
+                gameId = gid,
+                gameKind = gk,
+                event = ev,
+                author = au,
+                text = text,
+                round = round,
+            )
         }
     }
 
@@ -716,9 +734,7 @@ class WorldJsBridge(
         val cid = conversationId?.let { runCatching { kotlin.uuid.Uuid.parse(it) }.getOrNull() } ?: return
         val gid = gameId.take(64)
         if (gid.isBlank()) return
-        runBlocking {
-            runCatching { chatService.endGameRoom(cid, gid) }
-        }
+        gameOps.trySend { chatService.endGameRoom(cid, gid) }
     }
 
     // ================= 封面壁纸/花线持久化 =================

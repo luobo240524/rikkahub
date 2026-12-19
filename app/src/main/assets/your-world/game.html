@@ -52,29 +52,52 @@
   .gcard.mono .gtag { color: #456997; border-color: rgba(69,105,151,.35); }
   .foot { position: absolute; left: 0; right: 0; bottom: 26px; text-align: center; font-size: 10px; letter-spacing: 1.5px; color: #8194B4; z-index: 2; }
   .foot b { font-weight: 500; color: #5E6F8B; }
-  /* T&D */
-  .td-turn { text-align: center; font-size: 11.5px; letter-spacing: 1.5px; color: #7A8CAE; margin-top: 12px; position: relative; z-index: 2; }
-  .td-turn b { color: #4E6A9C; font-weight: 600; }
-  .cardwrap { position: relative; margin: 15px 26px 0; z-index: 2; }
-  .qcard { position: relative; background: linear-gradient(150deg, #FFFBF3, #FFF7EA); border-radius: 20px; padding: 22px 20px 18px;
-    box-shadow: 0 14px 32px rgba(40,60,100,.16); border: 1px solid rgba(170,140,95,.3); min-height: 236px; display: flex; flex-direction: column; }
-  .qcard::before { content: ''; position: absolute; inset: 8px; border: 1px dashed rgba(170,140,95,.4); border-radius: 14px; pointer-events: none; }
-  .qcard .corner { position: absolute; left: 18px; top: -11px; background: #F1D7AE; color: #7A5A2C; font-size: 11px; letter-spacing: 3px;
-    padding: 4px 12px; border-radius: 999px; box-shadow: 0 3px 8px rgba(122,90,44,.2); }
-  .qtag { font-family: "Segoe Script", "Brush Script MT", cursive; font-size: 11px; color: #B29366; text-align: center; margin-top: 4px; }
-  .qtext { font-size: 20px; line-height: 1.85; letter-spacing: 1.5px; color: #3B4B68; text-align: center; margin: 14px 4px 10px;
-    flex: 1; display: flex; align-items: center; justify-content: center; word-break: break-word; }
-  .qsrc { text-align: center; font-size: 10px; letter-spacing: 1px; color: #A78B60; }
-  .ta { margin: 14px 26px 0; background: rgba(255,255,255,.68); border: 1px solid rgba(110,140,190,.24); border-radius: 16px;
-    padding: 10px 13px; display: flex; gap: 10px; align-items: flex-start; box-shadow: 0 6px 16px rgba(40,60,100,.08); position: relative; z-index: 2; }
-  .avatar { width: 30px; height: 30px; border-radius: 50%; flex: none; background: linear-gradient(145deg,#D9828F,#8E4955);
-    display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 600; }
-  .ta .txt { font-size: 12.5px; line-height: 1.7; color: #465570; flex: 1; min-width: 0; word-break: break-word; }
+  /* T&D 骰子舞台(问题框拿掉,放骰子;轮流掷骰子比大小) */
+  .td-stage { position: relative; margin: 14px 20px 0; z-index: 2; }
+  .stage-card { position: relative; background: linear-gradient(152deg, #FFFCF5, #F2F7FF); border-radius: 22px; padding: 13px 16px 12px;
+    box-shadow: 0 12px 28px rgba(40,60,100,.14); border: 1px solid rgba(150,150,190,.28); }
+  .stage-card::before { content: ''; position: absolute; inset: 7px; border: 1px dashed rgba(160,145,120,.36); border-radius: 15px; pointer-events: none; }
+  .dice-row { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 2px; }
+  .dice-side { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+  .dice-who { display: flex; align-items: center; gap: 5px; font-size: 11px; letter-spacing: 1px; color: #657A9D; max-width: 100%; }
+  .dice-who b { font-weight: 600; color: #42537A; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 96px; }
+  .mini-av { width: 22px; height: 22px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+    font-size: 9.5px; color: #fff; font-weight: 600; background: linear-gradient(145deg,#D9828F,#8E4955); background-size: cover; background-position: center; }
+  .mini-av.user { background: #6E8FBF; }
+  .die-big { width: 62px; height: 62px; border-radius: 15px; background: #fff; border: 1px solid rgba(110,140,190,.38);
+    box-shadow: 0 6px 14px rgba(50,70,110,.16), inset 0 -2px 0 rgba(110,140,190,.1); display: grid;
+    grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 9px; gap: 3px; }
+  .die-big i { width: 9px; height: 9px; border-radius: 50%; background: #4A5E85; display: block; }
+  .die-big i.d { visibility: hidden; }
+  .die-big.user { border-color: rgba(110,150,200,.5); }
+  .die-big.host { border-color: rgba(210,150,160,.55); }
+  .die-big.empty { display: flex; align-items: center; justify-content: center; font-size: 22px; color: #B6C2D5; }
+  .die-big.rolling { animation: dieRoll .26s linear infinite; }
+  @keyframes dieRoll { 0% { transform: rotate(-7deg) translateY(-2px); } 50% { transform: rotate(8deg) translateY(2px); } 100% { transform: rotate(-7deg) translateY(-2px); } }
+  .vs-sign { font-family: "Segoe Script", "Brush Script MT", cursive; font-size: 13px; color: #A9B5C8; margin-top: 18px; flex: none; }
+  .dice-status { position: relative; text-align: center; margin-top: 8px; font-size: 11.5px; line-height: 1.65; color: #5C6E8B; letter-spacing: .4px; min-height: 38px; }
+  .dice-status b { color: #3F5177; font-weight: 600; }
+  .dice-status .em { color: #A45D6B; font-weight: 600; }
+  .dice-actions { position: relative; display: flex; justify-content: center; align-items: center; gap: 9px; margin-top: 6px; min-height: 40px; }
+  .dbtn { height: 38px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(110,140,190,.4); background: rgba(255,255,255,.8);
+    color: #4E6A9C; font-size: 12.5px; letter-spacing: 1.2px; cursor: pointer; box-shadow: 0 4px 10px rgba(50,70,110,.1); }
+  .dbtn.primary { background: #6E8FBF; color: #fff; border: none; box-shadow: 0 5px 12px rgba(91,127,184,.32); }
+  .dbtn.truth { background: linear-gradient(150deg,#FFF3EC,#FDE7EA); color: #9A5260; border-color: rgba(200,130,140,.45); }
+  .dbtn.dare { background: linear-gradient(150deg,#E6F4EC,#E4EEF8); color: #3F6F5E; border-color: rgba(110,170,150,.45); }
+  .dbtn[disabled] { opacity: .5; cursor: default; box-shadow: none; }
+  .pick-label { font-size: 11px; color: #7A8CAE; letter-spacing: .8px; }
+  .pick-pill { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 11px; letter-spacing: 1px;
+    background: rgba(255,255,255,.75); border: 1px solid rgba(110,140,190,.3); color: #5B6E90; }
+  .pick-pill.truth { color: #9A5260; border-color: rgba(200,130,140,.45); background: rgba(255,238,235,.88); }
+  .pick-pill.dare { color: #3F6F5E; border-color: rgba(110,170,150,.45); background: rgba(232,247,239,.88); }
+  /* 启动壳:桥调用之前先画出来,避免进页空白 */
+  .boot-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; z-index: 2; }
+  .boot-dice { width: 62px; height: 62px; border-radius: 16px; background: #fff; border: 1px solid rgba(110,140,190,.35);
+    display: flex; align-items: center; justify-content: center; font-size: 30px; box-shadow: 0 8px 18px rgba(50,70,110,.14); }
+  .boot-title { font-size: 17px; letter-spacing: 6px; text-indent: 6px; color: #42537A; }
+  .boot-sub { font-size: 10.5px; letter-spacing: 1.2px; color: #8194B4; }
+  /* 底部输入区 */
   .td-bottom { position: absolute; left: 18px; right: 18px; bottom: 22px; z-index: 3; }
-  .faillink { display: flex; justify-content: center; margin-bottom: 11px; }
-  .faillink button { font-size: 11px; letter-spacing: 1px; color: #7A8CAE; border: 1px dashed rgba(110,140,190,.5);
-    border-radius: 999px; padding: 5px 14px; background: rgba(255,255,255,.55); cursor: pointer; }
-  .faillink b { color: #8A6D3B; font-weight: 500; margin-left: 3px; }
   .inputrow { display: flex; align-items: center; gap: 8px; }
   .field { flex: 1; height: 46px; border-radius: 23px; background: rgba(255,255,255,.82); border: 1px solid rgba(110,140,190,.38);
     display: flex; align-items: center; padding: 0 17px; box-shadow: 0 4px 12px rgba(40,60,100,.08); }
@@ -84,27 +107,6 @@
     justify-content: center; color: #fff; flex: none; box-shadow: 0 6px 14px rgba(91,127,184,.35); cursor: pointer; }
   .send[disabled] { opacity: .5; }
   .hint { text-align: center; font-size: 10px; color: #93A2B9; letter-spacing: .5px; margin-top: 8px; }
-  .choice-scrim { position: absolute; inset: 0; background: rgba(20,30,50,.46); z-index: 30; display: none; }
-  .choice-scrim.show { display: block; }
-  .choice-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #F7FAFF; border-radius: 26px 26px 0 0;
-    padding: 10px 20px 26px; z-index: 31; box-shadow: 0 -16px 40px rgba(10,20,40,.35); display: none; }
-  .choice-sheet.show { display: block; }
-  .handle { width: 36px; height: 4px; border-radius: 999px; background: rgba(110,140,190,.35); margin: 0 auto 14px; }
-  .stitle { font-size: 18px; letter-spacing: 2px; color: #35455F; text-align: center; font-weight: 600; }
-  .ssub { font-size: 11px; line-height: 1.65; color: #7A8CAE; text-align: center; margin-top: 5px; }
-  .opts { display: flex; gap: 12px; margin-top: 16px; }
-  .opt { flex: 1; border-radius: 18px; padding: 16px 12px 14px; text-align: center; position: relative;
-    border: 1px solid rgba(110,140,190,.25); box-shadow: 0 8px 18px rgba(40,60,100,.1); cursor: pointer; }
-  .opt.truth { background: linear-gradient(160deg, #FFF3EC, #FDE7EA); }
-  .opt.dare { background: linear-gradient(160deg, #E6F4EC, #E4EEF8); }
-  .oico { width: 46px; height: 46px; margin: 0 auto 8px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
-    font-size: 22px; background: rgba(255,255,255,.72); border: 1px solid rgba(110,140,190,.25); }
-  .oname { font-size: 16px; letter-spacing: 4px; text-indent: 4px; font-weight: 600; }
-  .opt.truth .oname { color: #A05864; }
-  .opt.dare .oname { color: #3F6F5E; }
-  .oen { font-family: "Segoe Script", "Brush Script MT", cursive; font-size: 10px; color: #8194B4; margin-top: 1px; }
-  .odesc { font-size: 10.5px; line-height: 1.65; color: #5F708C; margin-top: 7px; text-align: left; }
-  .cancel { text-align: center; font-size: 11px; letter-spacing: 1px; color: #8194B4; margin-top: 14px; cursor: pointer; }
   /* Monopoly */
   .board { position: absolute; left: 16px; right: 16px; top: 138px; height: 332px; display: grid;
     grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 4px; z-index: 2; }
@@ -151,7 +153,7 @@
   .chatlog { position: absolute; left: 14px; right: 14px; overflow-y: auto; z-index: 3;
     display: flex; flex-direction: column; gap: 7px; padding: 4px 2px 6px;
     -webkit-overflow-scrolling: touch; }
-  .chatlog.td { top: 398px; bottom: 142px; }
+  .chatlog.td { top: 388px; bottom: 138px; }
   .chatlog.mono { top: 606px; bottom: 44px; }
   .log-row { display: flex; align-items: flex-start; gap: 7px; }
   .log-row.user { justify-content: flex-end; }
@@ -190,8 +192,17 @@
   <div class="paper"></div>
   <div class="frame"></div>
 
+  <!-- 启动壳(桥调用前先画这个,避免进页空白) -->
+  <div class="view show" id="viewBoot">
+    <div class="boot-wrap">
+      <div class="boot-dice">🎲</div>
+      <div class="boot-title">游戏室</div>
+      <div class="boot-sub dots" id="bootSub">正在摆好骰子和纸牌</div>
+    </div>
+  </div>
+
   <!-- 大厅 -->
-  <div class="view show" id="viewLobby">
+  <div class="view" id="viewLobby">
     <div class="back" id="lobbyBack">‹</div>
     <div class="header">
       <div class="httl">游 戏 室</div>
@@ -210,7 +221,7 @@
         <span class="gtag">和 <span class="taNameText">TA</span> 一起</span>
         <div class="gico">🎭</div>
         <div class="gname">真心话大冒险 <span class="en">truth or dare</span></div>
-        <div class="gdesc"><span class="taNameText">TA</span> 先出一张问题卡，你在输入框里认真回答。<br>答不上来，才要选择真心话或大冒险——惩罚也由 <span class="taNameText">TA</span> 现场出题。</div>
+        <div class="gdesc">轮流掷骰子比大小，点数小的人选择真心话或大冒险。<br>题目和挑战都由 <span class="taNameText">TA</span> 现场出。</div>
       </div>
       <div class="gcard mono" id="openMono">
         <span class="gtag">和 <span class="taNameText">TA</span> 一起</span>
@@ -226,55 +237,40 @@
     <div class="foot">✦ 题目和选择都是 <span class="taNameText">TA</span> 现场想的 ✦</div>
   </div>
 
-  <!-- 真心话大冒险 -->
+  <!-- 真心话大冒险(轮流掷骰子) -->
   <div class="view" id="viewTD">
     <div class="back" id="tdBack">‹</div>
     <div class="header">
       <div class="httl sm">真心话 · 大冒险</div>
       <div class="hsub">truth or dare, just the two of us</div>
-      <div class="round-pill" id="tdRound">第 1 轮 · <span class="taNameText">TA</span> 出题</div>
+      <div class="round-pill" id="tdRound">第 1 轮 · 轮流掷骰子</div>
     </div>
-    <div class="td-turn">问题卡 · <b id="tdTurnName">TA</b> 正在等你回答</div>
-    <div class="cardwrap">
-      <div class="qcard">
-        <span class="corner" id="tdCorner">问题卡</span>
-        <div class="qtag" id="tdQtag">question card</div>
-        <div class="qtext" id="tdQuestion">正在想题…</div>
-        <div class="qsrc" id="tdQsrc">✦ <span id="tdSrcName">TA</span> 当场想的题 ✦</div>
+    <div class="td-stage">
+      <div class="stage-card">
+        <div class="dice-row">
+          <div class="dice-side">
+            <div class="dice-who"><span class="mini-av user">你</span><b>你的骰子</b></div>
+            <div class="die-big user empty" id="tdDieUser">?</div>
+          </div>
+          <div class="vs-sign">vs</div>
+          <div class="dice-side">
+            <div class="dice-who"><span class="mini-av" id="tdMiniAvatar">TA</span><b class="taNameText">TA</b></div>
+            <div class="die-big host empty" id="tdDieHost">?</div>
+          </div>
+        </div>
+        <div class="dice-status" id="tdStatus">轮流掷骰子 · 点数小的人选择真心话或大冒险</div>
+        <div class="dice-actions" id="tdActions"><button class="dbtn primary" id="tdRoll">掷骰子 🎲</button></div>
       </div>
     </div>
     <div class="chatlog td" id="tdChatLog"></div>
     <div class="td-bottom">
-      <div class="faillink"><button id="tdFail">答不上来？<b>选真心话或大冒险</b></button></div>
       <div class="inputrow">
-        <div class="field"><input id="tdInput" maxlength="500" placeholder="在这里写下你的回答…" autocomplete="off"></div>
+        <div class="field"><input id="tdInput" maxlength="500" placeholder="想对 TA 说点什么…（也可先掷骰子）" autocomplete="off"></div>
         <button class="send" id="tdSend" aria-label="发送">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
         </button>
       </div>
-      <div class="hint">发送后 <span class="taNameText">TA</span> 会点评你的回答，再出下一题</div>
-    </div>
-
-    <div class="choice-scrim" id="choiceScrim"></div>
-    <div class="choice-sheet" id="choiceSheet">
-      <div class="handle"></div>
-      <div class="stitle">答不上来啦？先选一个</div>
-      <div class="ssub">选好之后 <span class="taNameText">TA</span> 会换一张对应的卡，回答还是写在输入框里</div>
-      <div class="opts">
-        <div class="opt truth" id="pickTruth">
-          <div class="oico">💗</div>
-          <div class="oname">真心话</div>
-          <div class="oen">truth</div>
-          <div class="odesc"><span class="taNameText">TA</span> 问你一个关于自己的小问题，认认真真回答就好。</div>
-        </div>
-        <div class="opt dare" id="pickDare">
-          <div class="oico">🎯</div>
-          <div class="oname">大冒险</div>
-          <div class="oen">dare</div>
-          <div class="odesc"><span class="taNameText">TA</span> 给你一件轻轻松松的小挑战，做完回来告诉 TA 结果。</div>
-        </div>
-      </div>
-      <div class="cancel" id="pickCancel">还没想好 · 回去再想想</div>
+      <div class="hint" id="tdHint">轮流掷骰子 · 点数小的人选择真心话或大冒险</div>
     </div>
   </div>
 
@@ -341,11 +337,8 @@ function applyMeta() {
   }
   document.querySelectorAll('.taNameText').forEach(function (el) { el.textContent = TA_NAME; });
   document.getElementById('lobbyTaName').textContent = TA_NAME;
-  document.getElementById('tdTurnName').textContent = TA_NAME;
-  document.getElementById('tdSrcName').textContent = TA_NAME;
-  applyTaAvatar(document.getElementById('tdAvatar'));
+  applyTaAvatar(document.getElementById('tdMiniAvatar'));
   applyTaAvatar(document.getElementById('monoAvatar'));
-  document.getElementById('tdRound').innerHTML = '第 1 轮 · ' + TA_NAME + ' 出题';
   return meta;
 }
 
@@ -392,7 +385,7 @@ function askAI(scene, ctx) {
     catch (e) { delete pendingReplies[id]; resolve({ ok: false, error: String(e) }); }
     setTimeout(function () {
       if (pendingReplies[id]) { delete pendingReplies[id]; resolve({ ok: false, error: 'timeout' }); }
-    }, 90000);
+    }, 25000);
   });
 }
 /* 浏览器/无桥时的兜底答案,便于离线预览 */
@@ -411,6 +404,13 @@ function mockAsk(scene, ctx) {
   if (scene === 'truth_react') return { ok: true, text: '这个回答很真诚，我会好好记住的。' };
   if (scene === 'dare_card') return { ok: true, text: '给 ' + TA_NAME + ' 发一句今天最想说的夸奖，然后回来告诉我。' };
   if (scene === 'dare_react') return { ok: true, text: '完成得很好，奖励你一颗小星星 ✦' };
+  if (scene === 'td_host_penalty') {
+    const pick = Math.random() < 0.5 ? 'truth' : 'dare';
+    return { ok: true, text: JSON.stringify({ pick: pick, text: pick === 'truth'
+      ? '我选真心话——最近最开心的事，就是现在能和你这样慢慢玩一局。'
+      : '我选大冒险——我对着窗外的树认真说了一句「今天也要开心」，说到做到。' }) };
+  }
+  if (scene === 'td_chat') return { ok: true, text: '嗯嗯，我在听，准备好就掷骰子吧。' };
   if (scene === 'monopoly_decide') {
     const buy = !!(ctx && ctx.price <= ctx.money);
     return { ok: true, text: JSON.stringify({ buy: buy, say: buy ? '买下吧，以后下雨可以来这里坐一会儿。' : '钱不太够，先在门口看看也好。' }) };
@@ -429,7 +429,7 @@ function saveGameState() {
   try {
     localStorage.setItem(stateKey(), JSON.stringify({
       kind: GAME_KIND, gameId: GAME_ID,
-      td: { round: td.round, mode: td.mode, question: td.question, reaction: td.reaction, recent: td.recent },
+      td: { round: td.round, phase: td.phase, userDice: td.userDice, taDice: td.taDice, loser: td.loser, choice: td.choice, question: td.question, statusNote: td.statusNote, recent: td.recent },
       mono: {
         pos: mono.pos, money: mono.money, owner: mono.owner, turn: mono.turn, round: mono.round,
         dice: mono.dice, phase: mono.phase, currentIdx: mono.currentIdx,
@@ -441,25 +441,25 @@ function saveGameState() {
 function loadSavedState() {
   try { return JSON.parse(localStorage.getItem(stateKey()) || 'null'); } catch (e) { return null; }
 }
-function beginGameOnBridge(kind, explicitGameId, resume) {
-  const aw = window.AndroidWorld;
-  if (aw && typeof aw.gameBegin === 'function') {
-    try {
-      const r = JSON.parse(aw.gameBegin(kind, explicitGameId || '', !!resume) || '{}');
-      if (r && r.ok && r.gameId) { GAME_ID = r.gameId; GAME_KIND = r.kind || kind; return r; }
-    } catch (e) {}
-  }
-  GAME_ID = explicitGameId || newGameId();
-  GAME_KIND = kind;
-  return { ok: true, gameId: GAME_ID, kind: kind, resume: !!resume };
-}
 function startGameLog(kind, gameId, resume) {
-  beginGameOnBridge(kind, gameId, resume);
+  // 立即在本地分配游戏 id,不等待桥;原生会话建立挪到下一轮事件循环,不阻塞界面渲染
+  GAME_ID = gameId || newGameId();
+  GAME_KIND = kind;
   saveGameState();
+  setTimeout(function () {
+    const aw = window.AndroidWorld;
+    if (aw && typeof aw.gameBegin === 'function') {
+      try {
+        const r = JSON.parse(aw.gameBegin(kind, GAME_ID, !!resume) || '{}');
+        if (r && r.ok && r.gameId) { GAME_ID = r.gameId; GAME_KIND = r.kind || kind; }
+      } catch (e) {}
+    }
+  }, 0);
 }
 function gameLog(event, author, text, round) {
   if (!GAME_ID || !text) return;
-  appendChatBubble(author, String(text));
+  appendChatBubble(author, String(text), author === 'user' ? null : TA_NAME);
+  appendHistoryCache(author, text);
   saveGameState();
   const aw = window.AndroidWorld;
   if (aw && typeof aw.gameLog === 'function') {
@@ -517,28 +517,35 @@ function appendChatBubbleTo(el, author, text, name) {
 function appendChatBubble(author, text, name) {
   appendChatBubbleTo(activeLogEl(), author, text, name);
 }
-function loadHistoryInto(el) {
-  if (!el) return;
-  el.innerHTML = '';
+let HISTORY_CACHE = null;
+function fetchHistory() {
   const aw = window.AndroidWorld;
   let list = [];
   if (aw && typeof aw.getGameHistory === 'function') {
     try { list = JSON.parse(aw.getGameHistory() || '[]') || []; } catch (e) { list = []; }
   }
+  HISTORY_CACHE = list;
+  return list;
+}
+function appendHistoryCache(author, text) {
+  if (!HISTORY_CACHE) return;
+  HISTORY_CACHE.push({ a: author === 'user' ? 'user' : 'host', t: String(text) });
+  if (HISTORY_CACHE.length > 80) HISTORY_CACHE = HISTORY_CACHE.slice(-80);
+}
+function loadHistoryInto(el) {
+  if (!el) return;
+  el.innerHTML = '';
+  const list = HISTORY_CACHE || fetchHistory();
   list.forEach(function (item) {
     if (item && item.t) appendChatBubbleTo(el, item.a || 'host', item.t, item.a === 'user' ? null : item.n);
   });
   if (!el.children.length) {
     const empty = document.createElement('div');
     empty.className = 'log-empty';
-    empty.textContent = '还没有聊天记录，说点什么吧。';
+    empty.textContent = '还没有聊天记录，掷个骰子开始吧。';
     el.appendChild(empty);
   }
   el.scrollTop = el.scrollHeight;
-}
-function resetLogs() {
-  loadHistoryInto(document.getElementById('tdChatLog'));
-  loadHistoryInto(document.getElementById('monoChatLog'));
 }
 
 /* ── 视图切换 ── */
@@ -555,19 +562,26 @@ function goBackOrLobby(currentView) {
   showView('viewLobby');
 }
 document.getElementById('lobbyBack').onclick = function () { goBackOrLobby('viewLobby'); };
-document.getElementById('tdBack').onclick = function () { hideChoice(); endGameLog(); refreshResumeCard(); goBackOrLobby('viewTD'); };
+document.getElementById('tdBack').onclick = function () { td.seq += 1; td.busy = false; endGameLog(); refreshResumeCard(); goBackOrLobby('viewTD'); };
 document.getElementById('monoBack').onclick = function () { endGameLog(); refreshResumeCard(); goBackOrLobby('viewMono'); };
 document.getElementById('openTruth').onclick = function () { openTruthDare(); };
 document.getElementById('openMono').onclick = function () { openMonopoly(); };
 
-/* ── 真心话大冒险 ── */
+/* ── 真心话大冒险 · 轮流掷骰子 ── */
 const td = {
   round: 1,
-  mode: 'question', // question | truth | dare
+  phase: 'roll', // roll | rolling | tie | userPick | userAsk | userAnswer | reacting | taPenalty | chatting
+  userDice: 0,
+  taDice: 0,
+  userRolling: false,
+  taRolling: false,
+  loser: '', // user | host
+  choice: '', // truth | dare
   question: '',
-  reaction: '',
+  statusNote: '',
   busy: false,
-  recent: [] // [{q,a}]
+  seq: 0,
+  recent: []
 };
 const fallbackQuestions = [
   '如果明天就要搬去另一座城市，你最想带走哪一段记忆？',
@@ -575,131 +589,331 @@ const fallbackQuestions = [
   '有什么小事，是你最近特别想和我分享的？'
 ];
 function fallbackDareText() { return '给 ' + TA_NAME + ' 发一句今天最想说的夸奖，然后回来告诉我。'; }
-const fallbackPersonal = '最近一次因为想起我而笑，是什么时候？';
+function fallbackHostPenaltyText(pick) {
+  return pick === 'truth'
+    ? '那我选真心话——最近最开心的事，就是现在能和你这样慢慢玩一局。'
+    : '我选大冒险——我对着窗外的树认真说了一句「今天也要开心」，说到做到。';
+}
+const TD_PHASES = ['roll', 'userPick', 'userAnswer'];
 
-function tdSetBusy(busy) {
-  td.busy = busy;
-  document.getElementById('tdSend').disabled = busy;
-  document.getElementById('tdInput').disabled = busy;
-  document.getElementById('tdFail').disabled = busy;
+function tdIsBusyPhase() {
+  return td.busy || ['rolling', 'userAsk', 'reacting', 'taPenalty', 'tie', 'chatting'].indexOf(td.phase) >= 0;
+}
+function tdResetDice() {
+  td.userDice = 0; td.taDice = 0;
+  td.loser = ''; td.choice = ''; td.question = '';
+  td.userRolling = false; td.taRolling = false;
+}
+function tdRenderDiceOnly() {
+  const u = document.getElementById('tdDieUser');
+  const h = document.getElementById('tdDieHost');
+  function paint(el, v, rolling, isUser) {
+    const base = 'die-big ' + (isUser ? 'user' : 'host');
+    if (rolling) { el.className = base + ' rolling'; el.innerHTML = monoDiceHtml(v || 1); return; }
+    if (!v) { el.className = base + ' empty'; el.textContent = '?'; return; }
+    el.className = base;
+    el.innerHTML = monoDiceHtml(v);
+  }
+  paint(u, td.userDice, td.userRolling, true);
+  paint(h, td.taDice, td.taRolling, false);
 }
 function tdRender() {
-  const corner = document.getElementById('tdCorner');
-  const qtag = document.getElementById('tdQtag');
-  const question = document.getElementById('tdQuestion');
-  const qsrc = document.getElementById('tdQsrc');
-  const labels = {
-    question: ['问题卡', 'question card', '✦ ' + TA_NAME + ' 当场想的题 ✦'],
-    truth: ['真心话', 'truth', '✦ ' + TA_NAME + ' 问你的真心话 ✦'],
-    dare: ['大冒险', 'dare', '✦ ' + TA_NAME + ' 给你出的挑战 ✦']
-  };
-  const lb = labels[td.mode] || labels.question;
-  corner.textContent = lb[0];
-  qtag.textContent = lb[1];
-  qsrc.textContent = lb[2];
-  question.textContent = td.question || (td.busy ? '正在想题…' : '准备好了就点下面的输入框作答');
-  document.getElementById('tdTurnName').textContent = TA_NAME;
-  document.getElementById('tdRound').innerHTML = '第 ' + td.round + ' 轮 · ' + TA_NAME + ' 出题';
+  const busy = tdIsBusyPhase();
+  document.getElementById('tdRound').textContent = '第 ' + td.round + ' 轮 · 轮流掷骰子';
+  tdRenderDiceOnly();
+  const status = document.getElementById('tdStatus');
+  const actions = document.getElementById('tdActions');
+  const input = document.getElementById('tdInput');
+  const send = document.getElementById('tdSend');
+  const hint = document.getElementById('tdHint');
+  const u = td.userDice, t = td.taDice;
+  const choiceName = td.choice === 'dare' ? '大冒险' : '真心话';
+  let statusHtml = '';
+  let actionsHtml = '';
+  switch (td.phase) {
+    case 'roll': {
+      if (td.statusNote) {
+        const pillCls = (td.choice === 'truth' || td.choice === 'dare') ? (' ' + td.choice) : '';
+        const pillIcon = td.choice === 'truth' ? '💗 ' : (td.choice === 'dare' ? '🎯 ' : '');
+        statusHtml = '<span class="pick-pill' + pillCls + '">' + pillIcon + td.statusNote + '</span>' +
+          '<br><span>点骰子开始第 ' + td.round + ' 轮</span>';
+      } else {
+        statusHtml = td.round === 1 && !td.loser
+          ? '轮流掷骰子 · 点数小的人选择<span class="em"> 真心话 </span>或<span class="em"> 大冒险</span>'
+          : '轮到你了 · 掷骰子比大小，点数小的人选真心话或大冒险';
+      }
+      actionsHtml = '<button class="dbtn primary" id="tdRoll">掷骰子 🎲</button>';
+      break;
+    }
+    case 'rolling':
+      statusHtml = td.taRolling
+        ? '你掷出了 <b>' + u + ' 点</b> · ' + TA_NAME + ' 正在掷骰子<span class="dots"></span>'
+        : '你正在掷骰子<span class="dots"></span>';
+      actionsHtml = '<button class="dbtn" disabled>骰子转动中…</button>';
+      break;
+    case 'tie':
+      statusHtml = '平局！你 <b>' + u + ' 点</b> · ' + TA_NAME + ' <b>' + t + ' 点</b> · 重新掷一次';
+      actionsHtml = '<button class="dbtn" disabled>平局重掷</button>';
+      break;
+    case 'userPick':
+      statusHtml = '你 <b>' + u + ' 点</b> · ' + TA_NAME + ' <b>' + t + ' 点</b>' +
+        '<br><span class="em">你点数小</span>，选择要接受的惩罚：';
+      actionsHtml = '<span class="pick-label">选一个</span>' +
+        '<button class="dbtn truth" id="tdPickTruth">💗 真心话</button>' +
+        '<button class="dbtn dare" id="tdPickDare">🎯 大冒险</button>';
+      break;
+    case 'userAsk':
+      statusHtml = '你选了 <span class="em">' + choiceName + '</span> · ' + TA_NAME + ' 正在想题<span class="dots"></span>';
+      actionsHtml = '<button class="dbtn" disabled>' + TA_NAME + ' 正在想…</button>';
+      break;
+    case 'userAnswer':
+      statusHtml = '<span class="em">' + TA_NAME + ' 出了题</span> · ' +
+        (td.choice === 'dare' ? '完成大冒险后写在下面' : '把回答写在下面');
+      actionsHtml = '<span class="pick-pill ' + td.choice + '">' + (td.choice === 'dare' ? '🎯 大冒险' : '💗 真心话') + '</span>';
+      break;
+    case 'reacting':
+      statusHtml = TA_NAME + ' 正在听你的回答<span class="dots"></span>';
+      actionsHtml = '<button class="dbtn" disabled>' + TA_NAME + ' 正在回应…</button>';
+      break;
+    case 'taPenalty':
+      statusHtml = '你 <b>' + u + ' 点</b> · ' + TA_NAME + ' <b>' + t + ' 点</b>' +
+        '<br><span class="em">' + TA_NAME + ' 点数小</span>，正在选择真心话或大冒险<span class="dots"></span>';
+      actionsHtml = '<button class="dbtn" disabled>' + TA_NAME + ' 正在选…</button>';
+      break;
+    case 'chatting':
+      statusHtml = TA_NAME + ' 正在回你<span class="dots"></span>';
+      actionsHtml = '<button class="dbtn" disabled>' + TA_NAME + ' 正在回…</button>';
+      break;
+    default:
+      statusHtml = '准备下一轮…';
+      actionsHtml = '';
+  }
+  status.innerHTML = statusHtml;
+  actions.innerHTML = actionsHtml;
+  input.disabled = busy;
+  send.disabled = busy;
+  if (td.phase === 'userAnswer') {
+    input.placeholder = td.choice === 'dare' ? '大冒险完成了吗？告诉 ' + TA_NAME + ' 结果…' : '在这里写下你的回答…';
+    hint.textContent = td.choice === 'dare'
+      ? '完成挑战后告诉 ' + TA_NAME + '，TA 会点评，然后开始下一轮'
+      : '发送后 ' + TA_NAME + ' 会点评你的回答，然后开始下一轮';
+  } else if (td.phase === 'roll' || td.phase === 'userPick') {
+    input.placeholder = '想对 ' + TA_NAME + ' 说点什么…（也可先掷骰子）';
+    hint.textContent = '轮流掷骰子 · 点数小的人选择真心话或大冒险';
+  } else {
+    input.placeholder = td.choice === 'dare' ? '大冒险完成了吗？告诉 ' + TA_NAME + ' 结果…' : '在这里写下你的回答…';
+    hint.textContent = TA_NAME + ' 正在想，稍等一下…';
+  }
+  if (td.phase === 'userPick') {
+    const tp = document.getElementById('tdPickTruth');
+    const dp = document.getElementById('tdPickDare');
+    if (tp) tp.onclick = function () { tdUserPick('truth'); };
+    if (dp) dp.onclick = function () { tdUserPick('dare'); };
+  }
+  const rollBtn = document.getElementById('tdRoll');
+  if (rollBtn) rollBtn.onclick = tdRoll;
   saveGameState();
 }
-function tdAskQuestion(personal) {
-  tdSetBusy(true);
-  td.mode = personal ? 'truth' : 'question';
-  td.question = '';
-  td.reaction = '';
+function tdRoll() {
+  if (tdIsBusyPhase() || td.phase !== 'roll') return;
+  td.busy = true;
+  td.seq += 1;
+  const seq = td.seq;
+  tdResetDice();
+  td.statusNote = '';
+  td.phase = 'rolling';
+  td.userRolling = true;
   tdRender();
-  const scene = personal ? 'truth_personal' : 'truth_question';
-  askAI(scene, { round: td.round, recent: td.recent.slice(-6) }).then(function (r) {
-    td.question = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : (personal ? fallbackPersonal : fallbackQuestions[td.round % fallbackQuestions.length]);
-    gameLog('question', 'host', td.question, td.round);
-    tdSetBusy(false);
+  const uTick = setInterval(function () {
+    td.userDice = 1 + Math.floor(Math.random() * 6);
+    tdRenderDiceOnly();
+  }, 70);
+  setTimeout(function () {
+    clearInterval(uTick);
+    if (seq !== td.seq) return;
+    td.userRolling = false;
+    td.userDice = 1 + Math.floor(Math.random() * 6);
+    td.taRolling = true;
+    tdRender();
+    const tTick = setInterval(function () {
+      td.taDice = 1 + Math.floor(Math.random() * 6);
+      tdRenderDiceOnly();
+    }, 70);
+    setTimeout(function () {
+      clearInterval(tTick);
+      if (seq !== td.seq) return;
+      td.taRolling = false;
+      td.taDice = 1 + Math.floor(Math.random() * 6);
+      tdSettleRoll(seq);
+    }, 620);
+  }, 520);
+}
+function tdSettleRoll(seq) {
+  if (seq !== td.seq) return;
+  if (td.userDice === td.taDice) {
+    td.phase = 'tie';
+    td.busy = true;
+    tdRender();
+    setTimeout(function () {
+      if (seq !== td.seq) return;
+      td.userDice = 0; td.taDice = 0;
+      td.busy = false;
+      td.phase = 'roll';
+      td.statusNote = '平局！重新掷骰子';
+      tdRender();
+    }, 950);
+    return;
+  }
+  if (td.userDice < td.taDice) {
+    td.loser = 'user';
+    td.phase = 'userPick';
+    td.busy = false;
+    tdRender();
+    return;
+  }
+  td.loser = 'host';
+  td.phase = 'taPenalty';
+  td.busy = true;
+  tdRender();
+  askAI('td_host_penalty', { round: td.round, userDice: td.userDice, taDice: td.taDice, recent: td.recent.slice(-6) }).then(function (r) {
+    if (seq !== td.seq) return;
+    let pick = Math.random() < 0.5 ? 'truth' : 'dare';
+    let text = '';
+    if (r && r.ok && r.text) {
+      const raw = r.text.trim();
+      const a = raw.indexOf('{'); const b = raw.lastIndexOf('}');
+      let parsed = null;
+      if (a >= 0 && b > a) { try { parsed = JSON.parse(raw.substring(a, b + 1)); } catch (e) {} }
+      if (parsed && typeof parsed === 'object') {
+        if (parsed.pick === 'truth' || parsed.pick === 'dare') pick = parsed.pick;
+        text = String(parsed.text || parsed.say || parsed.content || '').trim();
+      } else {
+        text = raw;
+      }
+    }
+    if (!text) text = fallbackHostPenaltyText(pick);
+    td.choice = pick;
+    td.statusNote = TA_NAME + ' 选了「' + (pick === 'truth' ? '真心话' : '大冒险') + '」';
+    td.recent.push({ event: 'host_penalty', pick: pick, text: text, userDice: td.userDice, taDice: td.taDice });
+    if (td.recent.length > 12) td.recent = td.recent.slice(-12);
+    gameLog('comment', 'host', text, td.round);
+    td.round += 1;
+    td.loser = '';
+    td.question = '';
+    td.phase = 'roll';
+    td.busy = false;
+    td.seq += 1;
+    tdRender();
+  });
+}
+function tdUserPick(choice) {
+  if (tdIsBusyPhase() || td.phase !== 'userPick') return;
+  td.choice = choice;
+  td.phase = 'userAsk';
+  td.busy = true;
+  td.seq += 1;
+  const seq = td.seq;
+  tdRender();
+  askAI(choice === 'truth' ? 'truth_question' : 'dare_card', { round: td.round, userDice: td.userDice, taDice: td.taDice, recent: td.recent.slice(-6) }).then(function (r) {
+    if (seq !== td.seq) return;
+    const text = (r && r.ok && r.text && r.text.trim())
+      ? r.text.trim()
+      : (choice === 'truth' ? fallbackQuestions[(td.round - 1) % fallbackQuestions.length] : fallbackDareText());
+    td.question = text;
+    td.phase = 'userAnswer';
+    td.busy = false;
+    gameLog('question', 'host', text, td.round);
     tdRender();
   });
 }
 function tdAnswer() {
   const input = document.getElementById('tdInput');
-  const answer = (input.value || '').trim();
-  if (!answer || td.busy) return;
+  const text = (input.value || '').trim();
+  if (!text || tdIsBusyPhase()) return;
   input.value = '';
-  tdSetBusy(true);
-  td.reaction = '你说：' + answer;
-  tdRender();
-  gameLog('answer', 'user', answer, td.round);
-  const asked = td.question;
-  const curMode = td.mode;
-  const scene = curMode === 'dare' ? 'dare_react' : 'truth_react';
-  askAI(scene, { question: asked, answer: answer, round: td.round, kind: curMode }).then(function (r) {
-    td.reaction = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : '我听到了，谢谢你认真回答。';
-    gameLog('comment', 'host', td.reaction, td.round);
-    td.recent.push({ q: asked, a: answer });
-    if (td.recent.length > 12) td.recent = td.recent.slice(-12);
-    td.round += 1;
-    td.mode = 'question';
-    td.question = '';
-    tdSetBusy(false);
+  if (td.phase === 'userAnswer') {
+    td.busy = true;
+    td.seq += 1;
+    const seq = td.seq;
+    const asked = td.question;
+    const cur = td.choice;
+    td.phase = 'reacting';
+    gameLog('answer', 'user', text, td.round);
     tdRender();
-    // 点评后自动换下一题
-    setTimeout(function () {
-      if (document.getElementById('viewTD').classList.contains('show')) tdAskQuestion(false);
-    }, 900);
-  });
+    askAI(cur === 'dare' ? 'dare_react' : 'truth_react', { question: asked, answer: text, round: td.round, kind: cur }).then(function (r) {
+      if (seq !== td.seq) return;
+      const reaction = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : '我听到啦，谢谢你认真回答。';
+      td.recent.push({ q: asked, a: text, kind: cur, userDice: td.userDice, taDice: td.taDice });
+      if (td.recent.length > 12) td.recent = td.recent.slice(-12);
+      gameLog('comment', 'host', reaction, td.round);
+      td.round += 1;
+      td.question = '';
+      td.statusNote = '';
+      tdResetDice();
+      td.phase = 'roll';
+      td.busy = false;
+      td.seq += 1;
+      tdRender();
+    });
+    return;
+  }
+  if (td.phase === 'roll' || td.phase === 'userPick') {
+    td.busy = true;
+    td.seq += 1;
+    const seq = td.seq;
+    const prevPhase = td.phase;
+    td.phase = 'chatting';
+    gameLog('chat', 'user', text, td.round);
+    tdRender();
+    askAI('td_chat', { message: text, round: td.round, userDice: td.userDice, taDice: td.taDice, recent: td.recent.slice(-6) }).then(function (r) {
+      if (seq !== td.seq) return;
+      const reply = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : '嗯嗯，我在听。';
+      gameLog('chat', 'host', reply, td.round);
+      td.phase = prevPhase;
+      td.busy = false;
+      td.seq += 1;
+      tdRender();
+    });
+  }
 }
 document.getElementById('tdSend').onclick = tdAnswer;
 document.getElementById('tdInput').addEventListener('keydown', function (e) {
   if (e.key === 'Enter') { e.preventDefault(); tdAnswer(); }
 });
-document.getElementById('tdFail').onclick = function () { if (!td.busy) showChoice(); };
-function showChoice() {
-  document.getElementById('choiceScrim').classList.add('show');
-  document.getElementById('choiceSheet').classList.add('show');
-}
-function hideChoice() {
-  document.getElementById('choiceScrim').classList.remove('show');
-  document.getElementById('choiceSheet').classList.remove('show');
-}
-document.getElementById('choiceScrim').onclick = hideChoice;
-document.getElementById('pickCancel').onclick = hideChoice;
-document.getElementById('pickTruth').onclick = function () { hideChoice(); tdAskQuestion(true); };
-document.getElementById('pickDare').onclick = function () {
-  hideChoice();
-  tdSetBusy(true);
-  td.mode = 'dare';
-  td.question = '';
-  td.reaction = '';
-  tdRender();
-  askAI('dare_card', { round: td.round, recent: td.recent.slice(-6) }).then(function (r) {
-    td.question = (r && r.ok && r.text && r.text.trim()) ? r.text.trim() : fallbackDareText();
-    gameLog('question', 'host', td.question, td.round);
-    tdSetBusy(false);
-    tdRender();
-  });
-};
 function openTruthDare(gameId, resume) {
   const saved = resume ? loadSavedState() : null;
+  td.seq += 1;
+  td.busy = false;
+  td.userRolling = false;
+  td.taRolling = false;
   if (resume && saved && saved.td) {
-    td.round = saved.td.round || 1;
-    td.mode = saved.td.mode || 'question';
-    td.question = saved.td.question || '';
-    td.reaction = saved.td.reaction || '';
-    td.recent = Array.isArray(saved.td.recent) ? saved.td.recent : [];
-    td.busy = false;
+    const s = saved.td;
+    td.round = s.round || 1;
+    td.userDice = s.userDice || 0;
+    td.taDice = s.taDice || 0;
+    td.loser = s.loser || '';
+    td.choice = s.choice || '';
+    td.question = s.question || '';
+    td.statusNote = s.statusNote || '';
+    td.recent = Array.isArray(s.recent) ? s.recent : [];
+    td.phase = TD_PHASES.indexOf(s.phase) >= 0 ? s.phase : 'roll';
+    if (td.phase === 'userPick' && (!td.userDice || !td.taDice)) td.phase = 'roll';
+    if (td.phase === 'userAnswer' && !td.question) td.phase = 'roll';
   } else {
     td.round = 1;
-    td.mode = 'question';
-    td.question = '';
-    td.reaction = '';
-    td.busy = false;
+    td.phase = 'roll';
+    td.statusNote = '';
     td.recent = [];
+    tdResetDice();
   }
+  // 先画出游戏界面,再异步做桥调用(开始会话/聊天记录),进页不再空白
   startGameLog('truth', gameId || '', !!resume);
-  loadHistoryInto(document.getElementById('tdChatLog'));
-  showView('viewTD');
   tdRender();
-  if (resume && td.question) {
-    // 接着上次：保留当前这张问题卡；直接继续答即可
-    return;
-  }
-  if (!td.question && !td.busy) tdAskQuestion(false);
+  showView('viewTD');
+  setTimeout(function () {
+    if (!document.getElementById('viewTD').classList.contains('show')) return;
+    loadHistoryInto(document.getElementById('tdChatLog'));
+  }, 0);
 }
 
 /* ── 大富翁 · 小镇漫步 ── */
@@ -994,9 +1208,12 @@ function openMonopoly(gameId, resume) {
     monoBusy = false;
   }
   startGameLog('monopoly', gameId || '', !!resume);
-  loadHistoryInto(document.getElementById('monoChatLog'));
-  showView('viewMono');
   renderMonopoly();
+  showView('viewMono');
+  setTimeout(function () {
+    if (!document.getElementById('viewMono').classList.contains('show')) return;
+    loadHistoryInto(document.getElementById('monoChatLog'));
+  }, 0);
 }
 
 function refreshResumeCard() {
@@ -1016,17 +1233,23 @@ function refreshResumeCard() {
   }
 }
 
-/* ── 启动 ── */
-(function init() {
-  const meta = applyMeta();
-  applyWall();
-  resetLogs();
-  refreshResumeCard();
-  document.getElementById('viewLobby').classList.add('show');
-  if (PENDING_GAME && PENDING_GAME.kind) {
-    if (PENDING_GAME.kind === 'monopoly') openMonopoly(PENDING_GAME.gameId || null, false);
-    else openTruthDare(PENDING_GAME.gameId || null, false);
-  }
+/* ── 启动:启动壳先画出来,下一帧再调桥(避免进页 5-10 秒空白) ── */
+(function boot() {
+  const el = document.getElementById('viewBoot');
+  if (!el) { setTimeout(boot, 0); return; }
+  requestAnimationFrame(function () {
+    setTimeout(function () {
+      applyMeta();
+      applyWall();
+      if (PENDING_GAME && PENDING_GAME.kind) {
+        if (PENDING_GAME.kind === 'monopoly') openMonopoly(PENDING_GAME.gameId || null, false);
+        else openTruthDare(PENDING_GAME.gameId || null, false);
+      } else {
+        refreshResumeCard();
+        showView('viewLobby');
+      }
+    }, 0);
+  });
 })();
 </script>
 </body>
