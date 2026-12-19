@@ -146,6 +146,16 @@ private const val TAG = "ChatList"
 private const val LoadingIndicatorKey = "LoadingIndicator"
 private const val ScrollBottomKey = "ScrollBottomKey"
 
+/** 连续消息分组的说话人身份:群聊 host/各 guest 都是 ASSISTANT 角色,按群聊作者+模型区分 */
+private fun speakerRunKey(message: UIMessage): String {
+    val gid = message.groupId() ?: return "role:${message.role}"
+    return when (message.groupAuthor()) {
+        "user" -> "g:$gid:user"
+        "host" -> "g:$gid:host:${message.groupAuthorName().orEmpty()}"
+        else -> "g:$gid:model:${message.groupModelId().orEmpty()}:${message.groupAuthorName().orEmpty()}"
+    }
+}
+
 @Composable
 fun ChatList(
     innerPadding: PaddingValues,
@@ -467,11 +477,14 @@ private fun ChatListNormal(
                         // 隐藏合成消息（如唤醒拒绝备注）：只给模型看，不在界面显示
                         if (node.currentMessage.isSynthetic) return@items
                         Column {
-                            // 连续同角色消息(如分条气泡)只在最后一条显示时间戳和操作按钮
+                            // 连续同角色消息(如分条气泡)只在最后一条显示时间戳和操作按钮;
+                            // 群聊里 host/各 guest 落库都是 ASSISTANT 角色,必须按说话人身份分组,
+                            // 否则不同模型的 guest 消息会被当作同一轮助手回复(不显示名字/头像)。
+                            val nodeRunKey = speakerRunKey(node.currentMessage)
                             val isLastOfRun = index == conversation.messageNodes.lastIndex ||
-                                conversation.messageNodes[index + 1].role != node.role
+                                speakerRunKey(conversation.messageNodes[index + 1].currentMessage) != nodeRunKey
                             val isFirstOfRun = index == 0 ||
-                                conversation.messageNodes[index - 1].role != node.role
+                                speakerRunKey(conversation.messageNodes[index - 1].currentMessage) != nodeRunKey
                             val showDateTime = isLastOfRun
                             ListSelectableItem(
                                 key = node.id,
