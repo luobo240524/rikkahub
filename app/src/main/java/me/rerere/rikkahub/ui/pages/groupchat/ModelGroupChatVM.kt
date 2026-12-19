@@ -16,6 +16,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
+import me.rerere.rikkahub.data.groupchat.GroupQuote
 import me.rerere.rikkahub.data.groupchat.ModelGroupMember
 import me.rerere.rikkahub.data.groupchat.ModelGroupRepository
 import me.rerere.rikkahub.data.groupchat.ModelGroupSession
@@ -29,6 +30,10 @@ import me.rerere.rikkahub.data.model.META_GROUP_MODEL_ID
 import me.rerere.rikkahub.data.model.groupId
 import me.rerere.rikkahub.data.model.groupMetaText
 import me.rerere.rikkahub.data.model.metaString
+import me.rerere.rikkahub.data.model.quoteAuthor
+import me.rerere.rikkahub.data.model.quoteId
+import me.rerere.rikkahub.data.model.quoteText
+import me.rerere.rikkahub.data.stickers.Sticker
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.service.ChatService
 import me.rerere.rikkahub.service.ModelConsultService
@@ -52,6 +57,7 @@ data class GroupMessageUi(
     val modelId: String? = null,
     val content: String = "",
     val stickers: List<String> = emptyList(),
+    val quote: GroupQuote? = null,
     val timeText: String = "",
 )
 
@@ -145,6 +151,18 @@ class ModelGroupChatVM(
                         messages = if (session != null) extractMessages(conv, session, st.assistantName) else emptyList()
                     )
                 }
+            }
+        }
+        viewModelScope.launch {
+            repository.revision.collect {
+                val cid = _state.value.conversationId
+                if (cid.isBlank()) return@collect
+                val loaded = repository.load(cid)
+                val active = loaded.session?.takeIf { it.active }
+                _state.update {
+                    it.copy(session = active, archived = loaded.archived)
+                }
+                refreshMessages(active)
             }
         }
         viewModelScope.launch {
@@ -247,6 +265,13 @@ class ModelGroupChatVM(
                 modelId = meta.metaString(META_GROUP_MODEL_ID),
                 content = text,
                 stickers = stickers,
+                quote = msg.quoteText()?.takeIf { it.isNotBlank() }?.let { quoteText ->
+                    GroupQuote(
+                        author = msg.quoteAuthor()?.takeIf { it.isNotBlank() } ?: "消息",
+                        text = quoteText,
+                        id = msg.quoteId().orEmpty(),
+                    )
+                },
                 timeText = "%02d:%02d".format(msg.createdAt.hour, msg.createdAt.minute),
             )
         }
@@ -393,14 +418,14 @@ class ModelGroupChatVM(
         chatService.endGroupChat(cid, session.groupId)
     }
 
-    fun send(text: String) {
+    fun send(text: String, stickers: List<Sticker> = emptyList(), quote: GroupQuote? = null) {
         val content = text.trim()
         val s = _state.value
         val session = s.session?.takeIf { it.active } ?: return
-        if (content.isEmpty() || s.roundActive) return
+        if ((content.isEmpty() && stickers.isEmpty()) || s.roundActive) return
         val cid = conversationId ?: return
         _state.update { it.copy(error = null, roundActive = true, status = "群聊进行中…") }
-        chatService.sendGroupRound(cid, session.groupId, content)
+        chatService.sendGroupRound(cid, session.groupId, content, stickers, quote)
     }
 
     /** 打断当前群聊生成 */

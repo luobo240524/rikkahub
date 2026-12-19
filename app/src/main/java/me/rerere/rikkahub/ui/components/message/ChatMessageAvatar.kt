@@ -19,6 +19,8 @@ import me.rerere.ai.ui.isEmptyUIMessage
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Avatar
+import me.rerere.rikkahub.data.model.groupAuthor
+import me.rerere.rikkahub.data.model.groupAuthorName
 import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.context.LocalSettings
@@ -63,13 +65,36 @@ fun ChatMessageAssistantAvatar(
     val settings = LocalSettings.current
     val showIcon = settings.displaySetting.showModelIcon
     val useAssistantAvatar = assistant?.useAssistantAvatar == true
-    if (message.role == MessageRole.ASSISTANT && (model != null || useAssistantAvatar)) {
+    val guestName = message.guestAuthorName()
+    if (message.role == MessageRole.ASSISTANT && (model != null || useAssistantAvatar || guestName != null)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = modifier
         ) {
-            if (useAssistantAvatar) {
+            if (guestName != null) {
+                if (showIcon) {
+                    AutoAIIcon(
+                        name = guestName,
+                        modifier = Modifier.size(28.dp),
+                        loading = loading,
+                    )
+                }
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (settings.displaySetting.showModelName) {
+                        Text(
+                            text = guestName,
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else if (useAssistantAvatar) {
                 if (showIcon) {
                     UIAvatar(
                         name = assistant.name,
@@ -118,6 +143,10 @@ fun ChatMessageAssistantAvatar(
     }
 }
 
+/** 群聊 guest(group_author=model)消息的作者名;普通消息/助手本人消息返回 null */
+private fun UIMessage.guestAuthorName(): String? =
+    if (groupAuthor() == "model") groupAuthorName()?.takeIf { it.isNotBlank() } ?: "其他模型" else null
+
 /**
  * r384 头像置侧(微信/QQ 风格)用的**纯头像**组件:只画 32dp 圆形头像,不画昵称/模型名。
  * 昵称仍由上方 header 行承载(side 模式下 header 行保留文字、头像移下来),避免气泡旁堆文字。
@@ -146,9 +175,21 @@ fun ChatMessageSideAssistantAvatar(
     model: Model?,
     assistant: Assistant?,
     loading: Boolean,
+    message: UIMessage? = null,
 ) {
     val settings = LocalSettings.current
     if (!settings.displaySetting.showModelIcon) return
+    val guestName = message?.guestAuthorName()
+    if (guestName != null) {
+        AutoAIIcon(
+            name = guestName,
+            modifier = Modifier
+                .size(32.dp)
+                .padding(end = 2.dp),
+            loading = loading,
+        )
+        return
+    }
     val useAssistantAvatar = assistant?.useAssistantAvatar == true
     if (useAssistantAvatar) {
         UIAvatar(

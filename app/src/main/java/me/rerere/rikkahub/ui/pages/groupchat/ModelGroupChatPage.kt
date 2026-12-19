@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -51,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +69,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.launch
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
@@ -77,12 +80,17 @@ import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Check
 import me.rerere.hugeicons.stroke.Settings02
+import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.datastore.getCurrentAssistant
+import me.rerere.rikkahub.data.groupchat.GroupQuote
 import me.rerere.rikkahub.data.groupchat.ModelGroupMember
 import me.rerere.rikkahub.data.groupchat.ModelGroupSession
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MessageNode
+import me.rerere.rikkahub.data.stickers.StickerStore
 import me.rerere.rikkahub.service.forceSplitText
+import me.rerere.rikkahub.ui.components.ai.SimpleFaceIcon
+import me.rerere.rikkahub.ui.components.ai.StickerPanel
 import me.rerere.rikkahub.ui.components.message.ChatMessage
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
 import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
@@ -91,6 +99,7 @@ import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.pages.chat.AssistantBackground
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 
 private val INITIATIVE_LABELS = listOf(
@@ -117,7 +126,12 @@ fun ModelGroupChatPage(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
+    val scope = rememberCoroutineScope()
+    val stickerStore: StickerStore = koinInject()
+    val stickers = stickerStore.stickers.collectAsStateWithLifecycle().value.sortedByDescending { it.pinned }
     var input by rememberSaveable { mutableStateOf("") }
+    var showStickerPanel by remember { mutableStateOf(false) }
+    var quoted by remember { mutableStateOf<GroupQuote?>(null) }
     var showPicker by remember { mutableStateOf(false) }
     var showResumeDialog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -157,6 +171,7 @@ fun ModelGroupChatPage(
             splitMessages = false,
         )
     }
+    val canSendSticker = effectiveAssistant.localTools.contains(LocalToolOption.SendSticker)
     val hazeState = rememberHazeState()
     val backdrop = rememberLayerBackdrop()
     val blurAllowed = state.messages.size <= 120 || !settings.displaySetting.lowPerfAutoDowngrade
@@ -192,9 +207,11 @@ fun ModelGroupChatPage(
                 title = {
                     Column {
                         Text(
-                            text = "群聊",
+                            text = activeSession?.title?.takeIf { it.isNotBlank() } ?: "群聊",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = if (activeSession == null) "拉几个模型一起聊"
@@ -359,6 +376,15 @@ fun ModelGroupChatPage(
                             hazeState = hazeState,
                             backdrop = backdrop,
                             blurAllowed = blurAllowed,
+                            onQuote = if (!state.roundActive) {
+                                {
+                                    quoted = GroupQuote(
+                                        author = msg.authorName,
+                                        text = quoteSnippet(msg),
+                                        id = msg.id,
+                                    )
+                                }
+                            } else null,
                         )
                     }
                     state.streamingGuest?.let { guest ->
@@ -385,41 +411,101 @@ fun ModelGroupChatPage(
                 }
             }
 
+            if (showStickerPanel && activeSession != null && !state.roundActive && canSendSticker) {
+                StickerPanel(
+                    stickers = stickers,
+                    stickerUrl = { sticker -> stickerStore.fileUrl(sticker) },
+                    store = stickerStore,
+                    onPick = { sticker ->
+                        showStickerPanel = false
+                        val text = input
+                        input = ""
+                        val q = quoted
+                        quoted = null
+                        vm.send(text, stickers = listOf(sticker), quote = q)
+                    },
+                    onImportUrls = { entries ->
+                        scope.launch {
+                            entries.forEach { (url, desc) -> stickerStore.addFromUrl(url, desc) }
+                        }
+                    },
+                    onImportUri = { uri, desc ->
+                        scope.launch { stickerStore.addFromUri(uri, desc) }
+                    },
+                    onRemove = { sticker -> stickerStore.remove(sticker.id) },
+                )
+            }
             Surface(
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                 tonalElevation = 2.dp,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).imePadding(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("对群里说点什么…") },
-                        shape = RoundedCornerShape(24.dp),
-                        maxLines = 4,
-                        enabled = activeSession != null && !state.roundActive,
-                    )
-                    if (state.roundActive) {
-                        FilledIconButton(
-                            onClick = vm::stopRound,
-                            enabled = activeSession != null,
+                    quoted?.let { q ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
-                            Icon(HugeIcons.Cancel01, "停止生成")
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "『引用』${q.author.ifBlank { "消息" }}：${q.text}".take(80),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { quoted = null }) {
+                                    Text("✕")
+                                }
+                            }
                         }
-                    } else {
-                        FilledIconButton(
-                            onClick = {
-                                val text = input
-                                input = ""
-                                vm.send(text)
-                            },
-                            enabled = input.isNotBlank() && activeSession != null,
-                        ) {
-                            Icon(HugeIcons.ArrowUp01, "发送")
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = { input = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text("对群里说点什么…") },
+                            shape = RoundedCornerShape(24.dp),
+                            maxLines = 4,
+                            enabled = activeSession != null && !state.roundActive,
+                        )
+                        if (activeSession != null && !state.roundActive && canSendSticker) {
+                            IconButton(onClick = { showStickerPanel = !showStickerPanel }) {
+                                SimpleFaceIcon()
+                            }
+                        }
+                        if (state.roundActive) {
+                            FilledIconButton(
+                                onClick = vm::stopRound,
+                                enabled = activeSession != null,
+                            ) {
+                                Icon(HugeIcons.Cancel01, "停止生成")
+                            }
+                        } else {
+                            FilledIconButton(
+                                onClick = {
+                                    val text = input
+                                    input = ""
+                                    val q = quoted
+                                    quoted = null
+                                    showStickerPanel = false
+                                    vm.send(text, quote = q)
+                                },
+                                enabled = input.isNotBlank() && activeSession != null,
+                            ) {
+                                Icon(HugeIcons.ArrowUp01, "发送")
+                            }
                         }
                     }
                 }
@@ -496,6 +582,9 @@ private fun appendMention(input: String, name: String): String {
     return if (input.isBlank()) "@$n " else input.trimEnd() + " @" + n + " "
 }
 
+private fun quoteSnippet(msg: GroupMessageUi): String =
+    msg.content.trim().take(120).ifBlank { if (msg.stickers.isNotEmpty()) "[表情包]" else "[消息]" }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MemberChip(
@@ -570,6 +659,7 @@ private fun GroupBubbleText(
     backdrop: Backdrop?,
     blurAllowed: Boolean,
     loading: Boolean = false,
+    onQuote: (() -> Unit)? = null,
 ) {
     val segments = remember(text) {
         forceSplitText(text).map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf(text) }
@@ -595,15 +685,33 @@ private fun GroupBubbleText(
                 backdrop = backdrop,
                 blurAllowed = blurAllowed,
                 loading = loading,
-                onQuoteMessage = {},
+                onQuoteMessage = { onQuote?.invoke() },
                 onFork = {},
                 onRegenerate = {},
-                onEdit = {},
+                onEdit = { onQuote?.invoke() },
                 onShare = {},
                 onDelete = {},
                 onUpdate = {},
             )
         }
+    }
+}
+
+@Composable
+private fun GroupQuoteBanner(quote: GroupQuote, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+    ) {
+        Text(
+            text = "引用 ${quote.author.ifBlank { "消息" }}：${quote.text}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
     }
 }
 
@@ -616,10 +724,14 @@ private fun GroupMessageItem(
     hazeState: HazeState?,
     backdrop: Backdrop?,
     blurAllowed: Boolean,
+    onQuote: (() -> Unit)? = null,
 ) {
     if (msg.role == "user") {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                msg.quote?.let { quote ->
+                    GroupQuoteBanner(quote = quote, modifier = Modifier.widthIn(max = 280.dp))
+                }
                 if (msg.content.isNotBlank()) {
                     GroupBubbleText(
                         text = msg.content,
@@ -628,6 +740,7 @@ private fun GroupMessageItem(
                         hazeState = hazeState,
                         backdrop = backdrop,
                         blurAllowed = blurAllowed,
+                        onQuote = onQuote,
                     )
                 }
                 msg.stickers.forEach { url ->
@@ -663,6 +776,12 @@ private fun GroupMessageItem(
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(3.dp))
+            msg.quote?.let { quote ->
+                GroupQuoteBanner(
+                    quote = quote,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                )
+            }
             if (msg.content.isBlank() && msg.stickers.isEmpty()) {
                 GroupBubbleText(
                     text = "…",
@@ -671,6 +790,7 @@ private fun GroupMessageItem(
                     hazeState = hazeState,
                     backdrop = backdrop,
                     blurAllowed = blurAllowed,
+                    onQuote = onQuote,
                 )
             } else {
                 if (msg.content.isNotBlank()) {
@@ -681,6 +801,7 @@ private fun GroupMessageItem(
                         hazeState = hazeState,
                         backdrop = backdrop,
                         blurAllowed = blurAllowed,
+                        onQuote = onQuote,
                     )
                 }
                 msg.stickers.forEach { url ->
@@ -755,6 +876,7 @@ private fun ResumeGroupDialog(
                         val names = session.members.joinToString("、") {
                             it.displayName.ifBlank { it.providerName.ifBlank { "模型" } }
                         }
+                        val displayTitle = session.title.ifBlank { names.ifBlank { "群聊" } }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -775,7 +897,7 @@ private fun ResumeGroupDialog(
                             Spacer(Modifier.width(9.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = names.ifBlank { "群聊" },
+                                    text = displayTitle,
                                     style = MaterialTheme.typography.bodyMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

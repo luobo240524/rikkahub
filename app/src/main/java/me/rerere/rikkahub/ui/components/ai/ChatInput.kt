@@ -760,7 +760,7 @@ private fun ActionIconButton(
 
 /** 微信风简笔画笑脸(表情包入口图标):圆脸+两点眼+微笑弧,描边随内容色 */
 @Composable
-private fun SimpleFaceIcon(modifier: Modifier = Modifier) {
+internal fun SimpleFaceIcon(modifier: Modifier = Modifier) {
     val tint = androidx.compose.material3.LocalContentColor.current
     Canvas(modifier.size(22.dp)) {
         val stroke = 1.6.dp.toPx()

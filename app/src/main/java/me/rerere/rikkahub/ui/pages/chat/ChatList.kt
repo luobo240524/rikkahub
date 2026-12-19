@@ -94,6 +94,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -108,6 +109,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
+import me.rerere.rikkahub.data.groupchat.ModelGroupRepository
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.Avatar
 import me.rerere.rikkahub.data.model.MessageNode
@@ -122,6 +124,8 @@ import me.rerere.rikkahub.data.model.groupId
 import me.rerere.rikkahub.data.model.groupModelId
 import me.rerere.rikkahub.data.model.isGameEnded
 import me.rerere.rikkahub.data.model.isGroupEnded
+import me.rerere.rikkahub.data.model.quoteAuthor
+import me.rerere.rikkahub.data.model.quoteText
 import me.rerere.rikkahub.service.ChatError
 import me.rerere.rikkahub.ui.components.message.ChatMessage
 import me.rerere.rikkahub.ui.components.message.VoiceMessageBubble
@@ -136,6 +140,7 @@ import me.rerere.rikkahub.ui.theme.ChatFontProvider
 import me.rerere.rikkahub.utils.plus
 import kotlin.math.roundToInt
 import kotlin.uuid.Uuid
+import org.koin.compose.koinInject
 
 private const val TAG = "ChatList"
 private const val LoadingIndicatorKey = "LoadingIndicator"
@@ -307,6 +312,18 @@ private fun ChatListNormal(
             .flatMap { provider -> provider.models.map { it.id to (it to provider.name) } }
             .toMap()
     }
+    // 群聊自动生成的标题(按 groupId):repo revision 变化时刷新
+    val groupRepository: ModelGroupRepository = koinInject()
+    val groupRevision by groupRepository.revision.collectAsStateWithLifecycle()
+    val groupTitles = remember(conversation.id, groupRevision) {
+        runCatching {
+            val groupState = groupRepository.load(conversation.id.toString())
+            buildMap {
+                groupState.archived.forEach { put(it.groupId, it.title) }
+                groupState.session?.let { put(it.groupId, it.title) }
+            }
+        }.getOrDefault(emptyMap())
+    }
     val lastMessageIndex = conversation.messageNodes.lastIndex
 
     // 语音通话收纳卡分组:同一通电话的连续消息归为一段,整段渲染成一张便签式收纳卡
@@ -408,6 +425,7 @@ private fun ChatListNormal(
                             GroupChatRecordCard(
                                 messages = display.messageIndices
                                     .map { conversation.messageNodes[it].currentMessage },
+                                title = groupTitles[display.groupId],
                                 assistantName = assistant?.name?.ifBlank { null } ?: "助手",
                                 assistantAvatar = assistant?.avatar ?: Avatar.Dummy,
                                 userName = assistant?.userNickname?.takeIf { it.isNotBlank() }
@@ -1303,6 +1321,7 @@ private fun formatCallCardDuration(sec: Long): String = when {
 @Composable
 private fun GroupChatRecordCard(
     messages: List<UIMessage>,
+    title: String? = null,
     assistantName: String,
     assistantAvatar: Avatar,
     userName: String,
@@ -1312,7 +1331,8 @@ private fun GroupChatRecordCard(
     val names = messages.filter { it.groupAuthor() != "user" }
         .mapNotNull { m -> m.groupAuthorName()?.takeIf { it.isNotBlank() } }
         .distinct()
-    val titleText = if (names.isEmpty()) "群聊" else "群聊 · ${names.joinToString("、")}"
+    val titleText = title?.takeIf { it.isNotBlank() }
+        ?: if (names.isEmpty()) "群聊" else "群聊 · ${names.joinToString("、")}"
     val rounds = messages.count { it.role == MessageRole.USER }
     val timeText = "%02d:%02d".format(first.createdAt.hour, first.createdAt.minute)
     Surface(
@@ -1448,6 +1468,17 @@ private fun GroupRecordEntry(
                 text = "%02d:%02d".format(message.createdAt.hour, message.createdAt.minute),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val quoteSnippet = message.quoteText()?.takeIf { it.isNotBlank() }
+        if (quoteSnippet != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "引用 ${message.quoteAuthor()?.takeIf { it.isNotBlank() } ?: "消息"}：$quoteSnippet",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         val text = me.rerere.rikkahub.service.stripChatControlMarkers(

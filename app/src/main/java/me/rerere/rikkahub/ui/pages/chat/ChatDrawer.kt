@@ -198,6 +198,8 @@ fun ChatDrawerContent(
     var showMenuPopup by remember { mutableStateOf(false) }
     // 语音通话拨打面板(✨ 菜单 → 语音通话):跨助手拨打
     var showCallPicker by remember { mutableStateOf(false) }
+    // 游戏邀请选择面板(✨ 菜单 → 游戏邀请):先选游戏类型再发邀请卡
+    var showGamePicker by remember { mutableStateOf(false) }
 
     val updateCheckDisabledUntil = settings.displaySetting.updateCheckDisabledUntilEpochMillis
     var updateChecksEnabled by remember(updateCheckDisabledUntil) {
@@ -487,21 +489,11 @@ fun ChatDrawerContent(
                             ?: settings.getCurrentAssistant()
                         if (!menuAssistant.isLongFormMode && menuAssistant.gameRoomEnabled) {
                             DropdownMenuItem(
-                                text = { Text("游戏邀请 · 真心话大冒险") },
+                                text = { Text("游戏邀请") },
                                 leadingIcon = { Icon(HugeIcons.BubbleChatQuestion, null) },
                                 onClick = {
                                     showMenuPopup = false
-                                    scope.launch { drawerState?.close() }
-                                    vm.sendGameInvite("truth")
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("游戏邀请 · 大富翁") },
-                                leadingIcon = { Icon(HugeIcons.BubbleChatQuestion, null) },
-                                onClick = {
-                                    showMenuPopup = false
-                                    scope.launch { drawerState?.close() }
-                                    vm.sendGameInvite("monopoly")
+                                    showGamePicker = true
                                 }
                             )
                         }
@@ -679,6 +671,70 @@ fun ChatDrawerContent(
                                 )
                             }
                             Icon(HugeIcons.Voice, contentDescription = null)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 游戏邀请选择面板:收纳为单个入口,选好游戏类型再发邀请卡
+    if (showGamePicker) {
+        ModalBottomSheet(onDismissRequest = { showGamePicker = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("游戏邀请", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "选一个想一起玩的游戏，给 TA 发一张邀请卡",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                listOf("truth" to "真心话大冒险", "monopoly" to "大富翁 · 小镇漫步").forEach { (kind, label) ->
+                    Surface(
+                        onClick = {
+                            showGamePicker = false
+                            scope.launch { drawerState?.close() }
+                            vm.sendGameInvite(kind)
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (kind == "monopoly") "🎲" else "🎭",
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "发出一张邀请卡",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

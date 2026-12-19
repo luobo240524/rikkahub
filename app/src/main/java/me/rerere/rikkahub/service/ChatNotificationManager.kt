@@ -10,7 +10,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
@@ -31,18 +34,28 @@ import kotlin.uuid.Uuid
 // notify() 是 binder IPC 且系统本身会对高频更新限流，必须在应用侧节流
 private const val LIVE_UPDATE_NOTIFICATION_THROTTLE_MS = 1000L
 
+private data class LiveUpdateSnapshot(
+    val conversationId: Uuid,
+    val senderName: String,
+    val chipText: String,
+    val statusText: String,
+    val contentText: String,
+)
+
 /**
  * 订阅 [AppEventBus] 上的聊天生成事件，负责后台生成相关的系统通知
  * （Live Update 进度通知和生成完成通知）。
  */
 class ChatNotificationManager(
     private val context: Application,
-    appScope: AppScope,
+    private val appScope: AppScope,
     eventBus: AppEventBus,
     private val settingsStore: SettingsStore,
 ) {
     private val isForeground = MutableStateFlow(false)
     private val liveUpdateLastSentAt = ConcurrentHashMap<Uuid, Long>()
+    @Volatile private var liveUpdateSnapshot: LiveUpdateSnapshot? = null
+    private var liveUpdateTicker: Job? = null
 
     init {
         // ProcessLifecycleOwner 要求在主线程注册观察者
@@ -116,22 +129,52 @@ class ChatNotificationManager(
     ) {
         // 确定当前状态
         val (chipText, statusText, contentText) = determineNotificationContent(lastMessage.parts)
+        val snapshot = LiveUpdateSnapshot(
+            conversationId = conversationId,
+            senderName = senderName,
+            chipText = chipText,
+            statusText = statusText,
+            contentText = contentText,
+        )
+        liveUpdateSnapshot = snapshot
+        postLiveUpdate(snapshot, SonderSpin.frameRes())
+        ensureLiveUpdateTicker()
+    }
 
+    private fun postLiveUpdate(snapshot: LiveUpdateSnapshot, iconRes: Int) {
         context.sendNotification(
             channelId = CHAT_LIVE_UPDATE_NOTIFICATION_CHANNEL_ID,
             // 更新前台服务正在使用的同一条通知，避免重复显示生成进度。
             notificationId = ChatGenerationForegroundService.NOTIFICATION_ID
         ) {
-            title = senderName
-            content = contentText
-            subText = statusText
+            title = snapshot.senderName
+            content = snapshot.contentText
+            subText = snapshot.statusText
             ongoing = true
             onlyAlertOnce = true
             category = NotificationCompat.CATEGORY_PROGRESS
             useBigTextStyle = true
-            contentIntent = getPendingIntent(context, conversationId)
+            contentIntent = getPendingIntent(context, snapshot.conversationId)
             requestPromotedOngoing = true
-            shortCriticalText = chipText
+            shortCriticalText = snapshot.chipText
+            smallIcon = iconRes
+        }
+    }
+
+    /** 生成/思考中按帧轮换通知小图标(星轨小光点转动);生成结束或 App 回前台后停帧 */
+    private fun ensureLiveUpdateTicker() {
+        if (liveUpdateTicker?.isActive == true) return
+        liveUpdateTicker = appScope.launch(Dispatchers.Default) {
+            while (isActive) {
+                delay(SonderSpin.FRAME_MS)
+                val snapshot = liveUpdateSnapshot ?: break
+                if (isForeground.value) continue
+                val displaySetting = settingsStore.settingsFlow.value.displaySetting
+                if (!displaySetting.enableNotificationOnMessageGeneration ||
+                    !displaySetting.enableLiveUpdateNotification
+                ) continue
+                postLiveUpdate(snapshot, SonderSpin.frameRes())
+            }
         }
     }
 
@@ -180,6 +223,11 @@ class ChatNotificationManager(
 
     private fun cancelLiveUpdateNotification(conversationId: Uuid) {
         liveUpdateLastSentAt.remove(conversationId)
+        if (liveUpdateSnapshot?.conversationId == conversationId) {
+            liveUpdateSnapshot = null
+            liveUpdateTicker?.cancel()
+            liveUpdateTicker = null
+        }
         // 前台服务持有通知时系统会保留它；启动失败时则清理普通 ongoing 通知。
         context.cancelNotification(ChatGenerationForegroundService.NOTIFICATION_ID)
     }

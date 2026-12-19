@@ -110,6 +110,9 @@ import me.rerere.rikkahub.data.model.META_GROUP_CHAT
 import me.rerere.rikkahub.data.model.META_GROUP_END
 import me.rerere.rikkahub.data.model.META_GROUP_ID
 import me.rerere.rikkahub.data.model.META_GROUP_MODEL_ID
+import me.rerere.rikkahub.data.model.META_QUOTE_AUTHOR
+import me.rerere.rikkahub.data.model.META_QUOTE_ID
+import me.rerere.rikkahub.data.model.META_QUOTE_TEXT
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.gameId
 import me.rerere.rikkahub.data.model.groupId
@@ -120,8 +123,11 @@ import me.rerere.rikkahub.data.model.isGroupChatMeta
 import me.rerere.rikkahub.data.model.isGroupEnded
 import me.rerere.rikkahub.data.model.localFileUrls
 import me.rerere.rikkahub.data.model.metaString
+import me.rerere.rikkahub.data.model.quoteAuthor
+import me.rerere.rikkahub.data.model.quoteText
 import me.rerere.rikkahub.data.model.replaceRegexes
 import me.rerere.rikkahub.data.model.toMessageNode
+import me.rerere.rikkahub.data.groupchat.GroupQuote
 import me.rerere.rikkahub.data.groupchat.ModelGroupMember
 import me.rerere.rikkahub.data.groupchat.ModelGroupRepository
 import me.rerere.rikkahub.data.groupchat.ModelGroupSession
@@ -589,9 +595,15 @@ class ChatService(
      * 用户消息 → 按「发言顺序 + 成员主动性」在 App 层决定叫谁 → host/guest 依次发言；
      * 每条回复后解析 @名字，可自动接着叫下一位，循环到没人被 @ 或达到上限。
      */
-    fun sendGroupRound(conversationId: Uuid, groupId: String, text: String) {
+    fun sendGroupRound(
+        conversationId: Uuid,
+        groupId: String,
+        text: String,
+        stickers: List<Sticker> = emptyList(),
+        quote: GroupQuote? = null,
+    ) {
         val content = text.trim()
-        if (content.isEmpty()) return
+        if (content.isEmpty() && stickers.isEmpty()) return
         if (groupRoundJob?.isActive == true) return
         val session = sessionManager.getOrCreate(conversationId)
         if (session.getJob()?.isActive == true) {
@@ -610,7 +622,14 @@ class ChatService(
                 status = "群聊进行中…",
             )
             try {
-                runGroupRound(conversationId, groupId, userText = content, opening = false)
+                runGroupRound(
+                    conversationId,
+                    groupId,
+                    userText = content,
+                    opening = false,
+                    userStickers = stickers,
+                    userQuote = quote,
+                )
                 _groupRoundState.update { st ->
                     if (st.conversationId != conversationId.toString()) st else st.copy(
                         active = false,
@@ -669,6 +688,8 @@ class ChatService(
         groupId: String,
         userText: String?,
         opening: Boolean,
+        userStickers: List<Sticker> = emptyList(),
+        userQuote: GroupQuote? = null,
     ) {
         val settings = settingsStore.settingsFlow.first()
         val conversation = getConversationFlow(conversationId).value
@@ -679,15 +700,17 @@ class ChatService(
             ?.takeIf { it.groupId == groupId && it.active }
             ?: error("群聊已结束")
         ensureGroupStartNote(conversationId, session, userDisplayName)
-        // 用户消息写进当前对话
-        if (userText != null) {
+        // 用户消息写进当前对话(可带表情包与引用)
+        if (userText != null || userStickers.isNotEmpty()) {
             appendGroupMessage(
                 conversationId = conversationId,
                 groupId = groupId,
                 role = MessageRole.USER,
                 author = "user",
                 authorName = userDisplayName,
-                text = userText,
+                text = userText.orEmpty(),
+                stickers = userStickers,
+                quote = userQuote,
             )
         }
         val hostSpeaker = GroupSpeaker(
@@ -769,19 +792,21 @@ class ChatService(
                     ""
                 }
                 val parsed = extractStickerMarkers(guestRaw, stickerLimit)
-                if (parsed.first.isNotBlank() || parsed.second.isNotEmpty()) {
+                val (guestText, guestQuote) = extractQuoteMarker(parsed.first)
+                if (guestText.isNotBlank() || parsed.second.isNotEmpty()) {
                     appendGroupMessage(
                         conversationId = conversationId,
                         groupId = groupId,
                         role = MessageRole.ASSISTANT,
                         author = "model",
                         authorName = displayName,
-                        text = parsed.first,
+                        text = guestText,
                         modelId = member.modelId,
                         stickers = parsed.second,
+                        quote = guestQuote,
                     )
                 }
-                replyText = parsed.first
+                replyText = guestText
                 _groupRoundState.update {
                     it.copy(streamingModelId = null, streamingName = null, streamingText = "", status = null)
                 }
@@ -798,6 +823,8 @@ class ChatService(
         _groupRoundState.update {
             it.copy(streamingModelId = null, streamingName = null, streamingText = "", status = null)
         }
+        // 群聊轮结束:还没有标题就后台用快速模型自动生成一个(失败静默)
+        scheduleGroupTitleGeneration(conversationId, groupId)
     }
 
     /** 点名解析:用户消息里出现成员名(或 @成员名)即视为点名 */
@@ -884,8 +911,12 @@ class ChatService(
             val hasSticker = m.parts.any { p ->
                 p is UIMessagePart.Image && (p.metadata?.get("sticker") as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull == "true"
             }
+            val quoteSnippet = m.quoteText()?.takeIf { it.isNotBlank() }
+            val quotePrefix = if (quoteSnippet != null) {
+                "[引用 ${m.quoteAuthor()?.takeIf { it.isNotBlank() } ?: "某条消息"}: ${quoteSnippet.take(60)}] "
+            } else ""
             if (text.isBlank() && !hasSticker) null
-            else "[$name] ${text.take(1200)}${if (hasSticker) " [表情包]" else ""}"
+            else "[$name] $quotePrefix${text.take(1200)}${if (hasSticker) " [表情包]" else ""}"
         }.takeLast(36).joinToString("\n")
     }
 
@@ -913,6 +944,7 @@ class ChatService(
                 appendLine("- 想发表情包时，在正文里另起一行写 [[sticker:短ID]]；可用表情：")
                 appendLine(catalog)
             }
+            appendLine("- 想引用某条消息回复时，在正文里另起一行写 [[quote:说话人名字|摘录原文]]（摘录≤30字）；会显示成引用块。")
         }.trim()
     }
 
@@ -948,6 +980,23 @@ class ChatService(
         return cleaned to stickers
     }
 
+    private val QUOTE_MARKER_REGEX = Regex("""\[\[\s*quote\s*:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\s*\]\]""", RegexOption.IGNORE_CASE)
+
+    /** 从文本里取出 [[quote:作者|摘录]] 标记 → (清洗后的文本, 引用信息) */
+    private fun extractQuoteMarker(raw: String): Pair<String, GroupQuote?> {
+        if (raw.isBlank() || !raw.contains("[[", ignoreCase = true)) return raw to null
+        var quote: GroupQuote? = null
+        val cleaned = QUOTE_MARKER_REGEX.replace(raw) { match ->
+            if (quote == null) {
+                val author = match.groupValues[1].trim().ifBlank { "某条消息" }
+                val text = match.groupValues[2].trim().trim('「', '」', '“', '”', '"')
+                if (text.isNotBlank()) quote = GroupQuote(author = author, text = text.take(200))
+            }
+            ""
+        }.trim()
+        return cleaned to quote
+    }
+
     private fun stickerImagePart(sticker: Sticker): UIMessagePart.Image =
         UIMessagePart.Image(
             url = stickerStore.fileUrl(sticker),
@@ -967,6 +1016,7 @@ class ChatService(
         text: String,
         modelId: String? = null,
         stickers: List<Sticker> = emptyList(),
+        quote: GroupQuote? = null,
     ) {
         val metadata = buildJsonObject {
             put(META_GROUP_CHAT, true)
@@ -974,6 +1024,11 @@ class ChatService(
             put(META_GROUP_AUTHOR, author)
             put(META_GROUP_AUTHOR_NAME, authorName)
             if (modelId != null) put(META_GROUP_MODEL_ID, modelId)
+            if (quote != null) {
+                if (quote.author.isNotBlank()) put(META_QUOTE_AUTHOR, quote.author)
+                if (quote.text.isNotBlank()) put(META_QUOTE_TEXT, quote.text)
+                if (quote.id.isNotBlank()) put(META_QUOTE_ID, quote.id)
+            }
         }
         val parts = buildList {
             add(UIMessagePart.Text(text = text, metadata = metadata))
@@ -1022,8 +1077,9 @@ class ChatService(
             } else {
                 val raw = msg.parts.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
                 val parsed = extractStickerMarkers(raw, stickerLimit)
-                replyText = (replyText + "\n" + parsed.first).trim()
-                if (parsed.second.isEmpty() && parsed.first == raw) {
+                val (cleanedText, quote) = extractQuoteMarker(parsed.first)
+                replyText = (replyText + "\n" + cleanedText).trim()
+                if (parsed.second.isEmpty() && cleanedText == raw && quote == null) {
                     node
                 } else {
                     changed = true
@@ -1032,7 +1088,18 @@ class ChatService(
                     msg.parts.forEach { p ->
                         if (p is UIMessagePart.Text && !replacedHead) {
                             replacedHead = true
-                            newParts.add(p.copy(text = parsed.first))
+                            var meta = p.metadata
+                            if (quote != null) {
+                                meta = mergeMeta(
+                                    meta,
+                                    buildMap<String, String> {
+                                        if (quote.author.isNotBlank()) put(META_QUOTE_AUTHOR, quote.author)
+                                        if (quote.text.isNotBlank()) put(META_QUOTE_TEXT, quote.text)
+                                        if (quote.id.isNotBlank()) put(META_QUOTE_ID, quote.id)
+                                    }
+                                )
+                            }
+                            newParts.add(p.copy(text = cleanedText, metadata = meta))
                         } else if (p is UIMessagePart.Text && p.isGroupChatMeta()) {
                             // 多余的同角色文本块:保留非群聊元数据部分
                         } else {
@@ -1090,6 +1157,45 @@ class ChatService(
         }
     }
 
+    /** 群聊轮结束:还没有标题就后台用快速模型按标题提示词生成一个,失败静默 */
+    private fun scheduleGroupTitleGeneration(conversationId: Uuid, groupId: String) {
+        appScope.launch {
+            runCatching { generateGroupTitle(conversationId, groupId) }
+                .onFailure { Logging.log(TAG, "generateGroupTitle failed: $it") }
+        }
+    }
+
+    private suspend fun generateGroupTitle(conversationId: Uuid, groupId: String) {
+        val cid = conversationId.toString()
+        val state = modelGroupRepository.load(cid)
+        val session = (listOfNotNull(state.session) + state.archived).firstOrNull { it.groupId == groupId } ?: return
+        if (session.title.isNotBlank()) return
+        val transcript = buildGroupTranscript(conversationId, session)
+        if (transcript.isBlank()) return
+        val settings = settingsStore.settingsFlow.first()
+        val model = settings.findModelById(settings.fastModelId) ?: return
+        val provider = model.findProvider(settings.providers) ?: return
+        val handler = providerManager.getProviderByType(provider)
+        val result = handler.generateText(
+            providerSetting = provider,
+            messages = listOf(
+                UIMessage.user(
+                    settings.titlePrompt.applyPlaceholders(
+                        "locale" to Locale.getDefault().displayName,
+                        "content" to transcript,
+                    )
+                )
+            ),
+            params = backgroundTextGenerationParams(model, conversationId, settings.fastModelReasoningLevel),
+        )
+        val title = result.message.toText().trim()
+            .lines().firstOrNull().orEmpty()
+            .trim().trim('"', '“', '”', '「', '」', '《', '》')
+            .take(24)
+        if (title.isBlank()) return
+        modelGroupRepository.updateTitle(cid, groupId, title)
+    }
+
     // ---- 群聊状态备注 & 助手自主开群聊 ----
 
     private suspend fun ensureGroupStartNote(
@@ -1139,6 +1245,7 @@ class ChatService(
                 appendLine("- 想发表情包时，在正文里另起一行写 [[sticker:短ID]]；可用表情：")
                 appendLine(catalog)
             }
+            appendLine("- 想引用某条消息回复时，在正文里另起一行写 [[quote:说话人名字|摘录原文]]（摘录≤30字）；会显示成引用块。")
             if (!hasHostSpoken && !hasUserSpoken) {
                 appendLine("- 这是你发起的群聊开场：请你先开口，并@至少一位成员，让他们接话。")
             }

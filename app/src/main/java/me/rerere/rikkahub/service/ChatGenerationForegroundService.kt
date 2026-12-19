@@ -9,8 +9,18 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.CHAT_LIVE_UPDATE_NOTIFICATION_CHANNEL_ID
@@ -65,6 +75,8 @@ class ChatGenerationForegroundService : Service() {
 
     private val activeGenerations = linkedMapOf<String, String>()
     private var isForeground = false
+    private val spinnerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var spinnerJob: Job? = null
     private val appScope: AppScope by inject()
     private val chatService: ChatService by inject()
 
@@ -81,6 +93,9 @@ class ChatGenerationForegroundService : Service() {
 
     override fun onDestroy() {
         activeGenerations.clear()
+        spinnerJob?.cancel()
+        spinnerJob = null
+        spinnerScope.cancel()
         if (isForeground) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             isForeground = false
@@ -132,6 +147,7 @@ class ChatGenerationForegroundService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
             isForeground = true
+            startSpinner()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to enter foreground", e)
             activeGenerations.clear()
@@ -140,6 +156,8 @@ class ChatGenerationForegroundService : Service() {
     }
 
     private fun stopService() {
+        spinnerJob?.cancel()
+        spinnerJob = null
         if (isForeground) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             isForeground = false
@@ -147,9 +165,32 @@ class ChatGenerationForegroundService : Service() {
         stopSelf()
     }
 
+    /**
+     * 生成中:通知小图标的小光点随思考转动。
+     * App 在前台时由这里按帧更新前台服务通知;后台时 Live Update 通知(同 ID)由 ChatNotificationManager 喂帧,
+     * 避免两边同时改同一条通知互相覆盖。
+     */
+    private fun startSpinner() {
+        if (spinnerJob?.isActive == true) return
+        spinnerJob = spinnerScope.launch {
+            while (isActive) {
+                delay(SonderSpin.FRAME_MS)
+                if (!isForeground || activeGenerations.isEmpty()) continue
+                val appVisible = ProcessLifecycleOwner.get().lifecycle.currentState
+                    .isAtLeast(Lifecycle.State.STARTED)
+                if (!appVisible) continue
+                val conversationId = activeGenerations.values.lastOrNull() ?: continue
+                runCatching {
+                    NotificationManagerCompat.from(this@ChatGenerationForegroundService)
+                        .notify(NOTIFICATION_ID, buildNotification(conversationId))
+                }
+            }
+        }
+    }
+
     private fun buildNotification(conversationId: String) =
         NotificationCompat.Builder(this, CHAT_LIVE_UPDATE_NOTIFICATION_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_sonder)
+            .setSmallIcon(SonderSpin.frameRes())
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notification_live_update_title))
             .setContentIntent(getConversationPendingIntent(conversationId))

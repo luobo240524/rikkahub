@@ -279,7 +279,7 @@ fun ChatMessage(
                 verticalAlignment = Alignment.Top,
             ) {
                 if (!isUserMessage) {
-                    ChatMessageSideAssistantAvatar(model = model, assistant = assistant, loading = loading)
+                    ChatMessageSideAssistantAvatar(model = model, assistant = assistant, loading = loading, message = message)
                 }
                 Column(
                     modifier = Modifier.weight(1f),

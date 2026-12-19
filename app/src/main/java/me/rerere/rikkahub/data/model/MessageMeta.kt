@@ -12,6 +12,10 @@ const val META_GROUP_AUTHOR = "group_author" // user | host | model
 const val META_GROUP_AUTHOR_NAME = "group_author_name"
 const val META_GROUP_MODEL_ID = "group_model_id"
 const val META_GROUP_END = "group_end"
+/** 群聊引用回复元数据(引用块显示与模型上下文用,写在群聊消息 Text 部件 metadata 里) */
+const val META_QUOTE_AUTHOR = "quote_author"
+const val META_QUOTE_TEXT = "quote_text"
+const val META_QUOTE_ID = "quote_id"
 
 /** 游戏室消息元数据键(写在 Text 部件 metadata 里) */
 const val META_GAME_ROOM = "game_room"
@@ -48,6 +52,13 @@ fun UIMessage.groupAuthor(): String? = groupMetaText()?.metaString(META_GROUP_AU
 fun UIMessage.groupAuthorName(): String? = groupMetaText()?.metaString(META_GROUP_AUTHOR_NAME)
 
 fun UIMessage.groupModelId(): String? = groupMetaText()?.metaString(META_GROUP_MODEL_ID)
+
+/** 群聊引用回复元数据(写在群聊消息的 group meta Text 部件里) */
+fun UIMessage.quoteAuthor(): String? = groupMetaText()?.metaString(META_QUOTE_AUTHOR)
+
+fun UIMessage.quoteText(): String? = groupMetaText()?.metaString(META_QUOTE_TEXT)
+
+fun UIMessage.quoteId(): String? = groupMetaText()?.metaString(META_QUOTE_ID)
 
 fun UIMessage.isGroupEnded(): Boolean = groupMetaText()?.metaString(META_GROUP_END) == "true"
 

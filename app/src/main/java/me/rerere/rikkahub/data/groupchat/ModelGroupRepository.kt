@@ -2,6 +2,10 @@ package me.rerere.rikkahub.data.groupchat
 
 import android.content.Context
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -53,6 +57,10 @@ data class ModelGroupState(
 class ModelGroupRepository(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+    // 每次落盘递增,页面/记录卡据此刷新(如群聊自动生成的标题)
+    private val _revision = MutableStateFlow(0)
+    val revision: StateFlow<Int> = _revision.asStateFlow()
+
     private fun file(conversationId: String): File =
         File(File(context.filesDir, "model_group").apply { mkdirs() }, "$conversationId.json")
 
@@ -77,5 +85,27 @@ class ModelGroupRepository(private val context: Context) {
 
     fun save(conversationId: String, state: ModelGroupState) {
         runCatching { file(conversationId).writeText(json.encodeToString(state)) }
+        _revision.update { it + 1 }
+    }
+
+    /** 自动生成标题后回写:进行中会话与已归档历史里同 groupId 的都更新 */
+    fun updateTitle(conversationId: String, groupId: String, title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        val state = load(conversationId)
+        var changed = false
+        val session = state.session?.let { s ->
+            if (s.groupId == groupId && s.title != clean) {
+                changed = true
+                s.copy(title = clean)
+            } else s
+        }
+        val archived = state.archived.map { s ->
+            if (s.groupId == groupId && s.title != clean) {
+                changed = true
+                s.copy(title = clean)
+            } else s
+        }
+        if (changed) save(conversationId, state.copy(session = session, archived = archived))
     }
 }
