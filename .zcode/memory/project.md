@@ -25,6 +25,7 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 
 ## 进行中
 
+- [2026-12-19] **六项新需求待开工（新窗口接续）**：①群聊用户端发表情包；②模型/助手/用户都能引用消息回复；③灵动岛生成图标小光点随思考转动 + app 图标风格加载指示器换星轨旋转图标；④群聊聊天室自动生成标题；⑤修复偶发不同模型串到助手；⑥游戏邀请收纳为单个入口再选游戏。代码入口/现状见 `handoffs/r483交付与六项需求待开工.memo.md` 与 facts.md；规则 `AGENTS.md` 527d3993 + token 方案已同步 | handoffs/r483交付与六项需求待开工.memo.md
 - [2026-12-18] **r483 群聊外观跟随助手已出包、待验收**：移除群聊独立的聊天背景预设与逐成员气泡颜色；群聊气泡直接复用 `ChatMessage`，材质（默认/磨砂/玻璃/水珠/液态玻璃）/最大宽度/形状/配色/字体/美化与聊天背景（壁纸/渐变/透明度/遮罩）全部跟随当前助手设置。commit `e47409fa`，CI run#483(50323868128) success，APK `app-arm64-v8a-dist-r483.apk`(67,860,149 B sha256 `98f9b85d…`)已测速交付 | facts.md
 - [2026-12-18] **r482 群聊/游戏室续接与图标/闪退已出包、待验收**：群聊 archived 续接/新会话、自动@接话循环、停止按钮、踢人、背景/气泡色、Markdown/SVG/分条/共用表情包、`group_chat_start` 唤醒自发群聊、状态备注；游戏室邀请卡(我/助手发起,双方接受/拒绝)+`game_room_invite/accept/decline` 工具+当前对话接续/续玩+聊天记录气泡；通知/灵动岛图标换 Sonder 星轨；Compose animation-core 1.13.1 修 NaN 闪退。远端 `cc22731b`，CI run#482(50304945940) success，APK `app-arm64-v8a-dist-r482.apk`(67,863,709 B sha256 `bcbc5aa4…`)已测速交付 | facts.md
 - [2026-12-18] **r475 改稿**：群聊改当前对话内绑定（消息带 group_chat/group_id 元数据、结束折叠群聊卡进上下文、host=助手本人、guest 零 system prompt 只传带名字记录、TA 邀请卡+用户选成员、顺序三模式+成员主动性四档+点名）；撤模型身份守卫（删 ModelRouteGuard 并回退 10 文件）；游戏室每助手开关 gameRoomEnabled（默认关/小手机内）+聊天 ✨ 菜单入口+游戏记录写进对话成 GameRecordCard+页面用助手名/头像；发现页/顶栏下拉共用 discoverEntries、侧栏 6 项。远端 head 由另一窗口推进并合入品牌修复（`54ff7e05`，CI run#481 success），本窗口 r482 在其之上 | handoffs/r475群聊改稿与游戏室交付.memo.md
