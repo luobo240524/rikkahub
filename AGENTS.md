@@ -149,6 +149,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/gradlew-ascii.ps1 :app
   不要假设自己有出图能力。原作契约见 `docs/HANDOVER-pet-stage-art.md`(待补)与
   https://github.com/moonlin1213/cove-pet-nest 的 `docs/images.md`。
 
+## 工具调用播报纪律(2026-12-19 用户明令,硬约束)
+
+- **调用工具前必须先播报**：每次调用工具前，必须在普通回复正文里用一句话说明当前步骤和目标，不能只放在思考中。
+- **禁止静默批处理**：禁止连续静默批处理多个命令；每步工具调用后先输出简短进度汇报，再继续下一步。
+
 ## Internationalization
 
 - String resources are usually located in `app/src/main/res/values*/strings.xml`; feature modules such as `search`
