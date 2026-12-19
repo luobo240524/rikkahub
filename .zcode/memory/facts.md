@@ -165,3 +165,9 @@ status: active
 - [2026-12-19] **通知/灵动岛 sonder 帧同步**:`res/drawable/ic_stat_sonder_0..7.xml` 每帧 9 个 path:底环 `strokeAlpha=0.3`、五角星不变、6 段 20° 渐隐弧(`strokeWidth=2.3`、`strokeAlpha` 0.08/0.24/0.40/0.56/0.72/0.88)跟在光点后 120°、光点仍 r=2;8 帧角度 -45°+i×45° 顺时针;`SonderSpin.FRAME_MS=250` 未改。
 - [2026-12-19] **预览稿**:`.zcode/v2/visualizations/loading-icon-v2/`(`build.mjs` 生成 6 卡候选 0 现状 + A–E、`build-notif-preview.mjs` 生成 `notif-frames.html`);宿主根 `D:/zcode项目存储文件/.zcode/v2/visualizations/loading-icon-v2.html`;用户选 A。
 
+## r487 群聊 host 消息归属修复(2026-12-19)
+
+- [2026-12-19] **根因**:`GenerationLoop.generateInternal` 的 `responseBaseMessages` 在 `messages.lastOrNull()?.role == ASSISTANT` 时复用末尾消息（本意工具续写/重试）；群聊 guest 消息落库也是 ASSISTANT，host 发言因此被 `StreamChunkHandler` 追加成上一条 guest 消息的新 Text part——显示在 guest 头像昵称和 quote 下，且 id 命中 `preGenMessageIds` 导致 host 元数据 / `[[quote]]` / `[[sticker]]` 后处理全跳过；另 host 纯 `send_sticker` 工具回复无 Text part，群元数据只挂 Text part 会丢归属。
+- [2026-12-19] **修复**:`GenerationLoop.generateText/generateInternal` 新增 `startNewAssistantMessage`（仅第一步强制新建助手消息，非流式 `handleTextGenerationResult` 同步加参）；`ChatService.handleMessageComplete` 传 `groupTag != null`；chunk 打标后若 `groupTag != null` 且无 Text part 则补一个空 `Text("", group_meta)` 载体。改动文件：GenerationLoop.kt、StreamChunkHandler.kt、ChatService.kt。
+- [2026-12-19] **交付状态/台账 r487**:本地 commit `5bdf9307`（tree `f2ef0e9b`），API 推送远端 commit `6e7ef66b`（同 tree；SHA 元数据差异）；CI run#487（id `50481374033`，11:32:35Z）`success`；APK `app-arm64-v8a-dist-r487.apk` 67,877,433 B sha256 `734635075e01ba21f832551d2b6ed46ab8c5abc15570a6ebb7962d8f46f93b8d`；测速：直连 ~75KB/s（200；复测 000 时通时不通）、ghproxy.cn ~5.2KB/s、gh-proxy.com 342B/s、ghfast.top 000。本地 `:app:compileDistKotlin -x :web:buildWebUi` BUILD SUCCESSFUL(3m34s)。
+
