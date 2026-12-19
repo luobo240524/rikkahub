@@ -2363,6 +2363,8 @@ class ChatService(
                     if (cacheFriendly) null else gameRoomStatusPrompt,
                 ).joinToString("\n\n").ifBlank { null },
                 silentRound = hiddenInput != null,
+                // 群聊 host 轮:群聊里上一条 guest 消息也是 ASSISTANT 角色,必须新建 host 自己的助手消息
+                startNewAssistantMessage = groupTag != null,
             ).onCompletion {
                     // 可能被取消了，或者意外结束，兜底更新
                     val updatedConversation = session.finishGeneration { conversation ->
@@ -2397,7 +2399,7 @@ class ChatService(
                                 // 语音通话轮:新增的助手回复打上 voice_call/call_id 标记,聊天页折叠成通话记录卡
                                 // 群聊轮:新增的助手回复打上 group_chat/group_id 标记,聊天页折叠成群聊卡并进入上下文
                                 if ((voiceCallTag != null || groupTag != null) && m.id !in preGenMessageIds) {
-                                    cleaned.copy(parts = cleaned.parts.map { p ->
+                                    val taggedParts = cleaned.parts.map { p ->
                                         if (p is UIMessagePart.Text) {
                                             p.copy(metadata = (p.metadata ?: kotlinx.serialization.json.buildJsonObject { })
                                                 .let { base ->
@@ -2419,7 +2421,29 @@ class ChatService(
                                                     }
                                                 })
                                         } else p
-                                    })
+                                    }
+                                    // 纯工具/图片回复(如只调用 send_sticker、没有文字)没有 Text 部件可挂群聊元数据:
+                                    // 补一个空元数据文本块当载体,否则这条回复归不了 host 说话人/会从群聊页消失
+                                    if (groupTag != null && taggedParts.none { it is UIMessagePart.Text }) {
+                                        cleaned.copy(
+                                            parts = listOf(
+                                                UIMessagePart.Text(
+                                                    text = "",
+                                                    metadata = kotlinx.serialization.json.buildJsonObject {
+                                                        put(META_GROUP_CHAT, true)
+                                                        put(META_GROUP_ID, groupTag)
+                                                        put(META_GROUP_AUTHOR, "host")
+                                                        put(
+                                                            META_GROUP_AUTHOR_NAME,
+                                                            groupAuthorName ?: senderName
+                                                        )
+                                                    },
+                                                )
+                                            ) + taggedParts
+                                        )
+                                    } else {
+                                        cleaned.copy(parts = taggedParts)
+                                    }
                                 } else cleaned
                             } else {
                                 m

@@ -345,6 +345,7 @@ private fun mergeMetadata(old: JsonObject?, new: JsonObject?): JsonObject? = whe
 fun List<UIMessage>.handleTextGenerationResult(
     result: TextGenerationResult,
     model: Model? = null,
+    startNewAssistantMessage: Boolean = false,
 ): List<UIMessage> {
     require(isNotEmpty()) { "messages must not be empty" }
     val incoming = result.message.copy(
@@ -352,7 +353,7 @@ fun List<UIMessage>.handleTextGenerationResult(
         usage = result.usage,
         finishedAt = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()),
     ).finishReasoning()
-    return if (last().role != incoming.role) {
+    return if (startNewAssistantMessage || last().role != incoming.role) {
         this + incoming
     } else {
         dropLast(1) + last().appendMessage(incoming).copy(

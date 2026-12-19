@@ -104,11 +104,15 @@ class GenerationLoop(
         extraSystemPrompt: String? = null,
         // 自主活动轮等静默后台轮:输出不入聊天,后台分析器不再打点
         silentRound: Boolean = false,
+        // 群聊 host 轮:上一条 guest 消息同为 ASSISTANT 角色,不能让 host 回复续写/合并进 guest 消息
+        startNewAssistantMessage: Boolean = false,
     ): Flow<GenerationChunk> = flow {
         val provider = model.findProvider(settings.providers) ?: error("Provider not found")
         val providerImpl = providerManager.getProviderByType(provider)
 
         var messages: List<UIMessage> = messages
+        // 只在第一步强制新建助手消息;工具续写等后续步骤仍合并进本轮新助手消息
+        var forceNewAssistantMessage = startNewAssistantMessage
 
         for (stepIndex in 0 until maxSteps) {
             Log.i(TAG, "streamText: start step #$stepIndex (${model.id})")
@@ -160,7 +164,9 @@ class GenerationLoop(
                     conversationLorebookIds = conversationLorebookIds,
                     workspaceCwd = workspaceCwd,
                     extraSystemPrompt = extraSystemPrompt,
+                    startNewAssistantMessage = forceNewAssistantMessage,
                 )
+                forceNewAssistantMessage = false
                 // 把本次请求的上下文构成记到本轮助手消息上(旧值覆盖;工具多步时以最后一步为准)
                 messages.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }?.let { last ->
                     messages = messages.dropLast(1) + last.copy(
@@ -406,6 +412,7 @@ class GenerationLoop(
         conversationLorebookIds: Set<Uuid> = emptySet(),
         workspaceCwd: String? = null,
         extraSystemPrompt: String? = null,
+        startNewAssistantMessage: Boolean = false,
     ): UIMessageAnnotation.ContextUsage {
         // 用户称呼:只用助手下「用户昵称」,空了才用代词;所有合成提示词统一替换占位符
         val userAlias = assistant.userNickname?.takeIf { it.isNotBlank() } ?: "TA"
@@ -579,7 +586,7 @@ class GenerationLoop(
                 // 追加到已经展示的半截回复后面。预先创建助手消息可让所有尝试复用同一 ID，
                 // ChatService 因而会覆盖当前分支，而不是创建新的候选消息。
                 val responseBaseMessages =
-                    if (messages.lastOrNull()?.role == MessageRole.ASSISTANT) {
+                    if (!startNewAssistantMessage && messages.lastOrNull()?.role == MessageRole.ASSISTANT) {
                         messages
                     } else {
                         messages + UIMessage(
@@ -637,7 +644,11 @@ class GenerationLoop(
                         params = params,
                     )
                 }
-                messages = messages.handleTextGenerationResult(result = result, model = model)
+                messages = messages.handleTextGenerationResult(
+                    result = result,
+                    model = model,
+                    startNewAssistantMessage = startNewAssistantMessage,
+                )
                 onUpdateMessages(messages)
             }
         } finally {
