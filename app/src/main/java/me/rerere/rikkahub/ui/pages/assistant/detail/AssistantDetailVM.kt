@@ -24,6 +24,7 @@ import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.model.Avatar
 import me.rerere.rikkahub.data.model.Tag
 import me.rerere.rikkahub.data.repository.MemoryRepository
+import me.rerere.rikkahub.data.repository.MemoryWriteResult
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.repository.memoryId
 import kotlin.uuid.Uuid
@@ -193,11 +194,38 @@ class AssistantDetailVM(
     /** 当前助手读写的记忆库 */
     val memoryId: String get() = memoryIdOf(assistant.value)
 
-    fun deleteMemory(memory: MemoryFile) {
+    fun deleteMemory(memory: MemoryFile, onDeleted: () -> Unit = {}) {
         viewModelScope.launch {
             memoryRepository.deleteFile(memoryIdOf(assistant.value), memory.path)
             // 记忆变更提醒:下一轮对话告知助手(仅用户手动删;助手自己用工具写不经这里)
             runCatching { settingsStore.addMemoryChangeNotice(memoryIdOf(assistant.value), "删除了记忆文件 ${memory.path}") }
+            onDeleted()
+        }
+    }
+
+    /** 新建记忆文件(日记本里「写一页」)；返回写入结果供界面提示冲突 */
+    fun createMemory(path: String, content: String, onResult: (MemoryWriteResult) -> Unit) {
+        viewModelScope.launch {
+            val memoryId = memoryIdOf(assistant.value)
+            val result = memoryRepository.writeFile(memoryId, path, content, MemoryRepository.NEW_FILE_VERSION)
+            if (result is MemoryWriteResult.Success) {
+                // 记忆变更提醒:用户手动新建了记忆文件,下一轮对话告知助手
+                runCatching { settingsStore.addMemoryChangeNotice(memoryId, "新增了记忆文件 $path") }
+            }
+            onResult(result)
+        }
+    }
+
+    /** 保存已有记忆文件(日记本里「编辑这一页」)；返回写入结果供界面提示冲突 */
+    fun saveMemory(path: String, content: String, onResult: (MemoryWriteResult) -> Unit) {
+        viewModelScope.launch {
+            val memoryId = memoryIdOf(assistant.value)
+            val result = memoryRepository.writeFile(memoryId, path, content)
+            if (result is MemoryWriteResult.Success) {
+                // 记忆变更提醒:用户手动改了记忆文件,下一轮对话告知助手
+                runCatching { settingsStore.addMemoryChangeNotice(memoryId, "更新了记忆文件 $path") }
+            }
+            onResult(result)
         }
     }
 

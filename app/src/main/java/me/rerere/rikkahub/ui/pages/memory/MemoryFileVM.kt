@@ -8,41 +8,31 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.data.repository.MemoryWriteResult
 
-sealed interface MemoryFileState {
-    data object Loading : MemoryFileState
-
-    /** 文件不存在：路径不合法，或者已经被删掉 */
-    data object Missing : MemoryFileState
-
-    data class Loaded(val file: MemoryFile) : MemoryFileState
-}
-
 /**
- * 单个记忆文件的查看与编辑。
+ * 单个记忆文件的查看与编辑（工具入口直接打开文件时使用）。
  *
  * [memoryId] 是记忆库的 id（助手 id 或全局记忆库），[path] 为 null 表示新建。
+ * [files] 给出整个记忆库的文件，供文件页按同目录文件左右翻篇。
  */
 class MemoryFileVM(
     private val memoryId: String,
     path: String?,
     private val memoryRepository: MemoryRepository,
-    private val settingsStore: me.rerere.rikkahub.data.datastore.SettingsStore,
+    private val settingsStore: SettingsStore,
 ) : ViewModel() {
-    // 工具调用里的路径是模型给的，可能没带开头的斜杠
-    private val normalizedPath = path?.let(MemoryFile::normalizePath)
-
-    val state: StateFlow<MemoryFileState> =
-        if (normalizedPath == null) {
-            flowOf(MemoryFileState.Missing)
-        } else {
-            memoryRepository.getFilesFlow(memoryId).map { files ->
-                files.find { it.path == normalizedPath }?.let(MemoryFileState::Loaded) ?: MemoryFileState.Missing
-            }
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, MemoryFileState.Loading)
+    val files: StateFlow<List<MemoryFile>?> = if (path == null) {
+        flowOf<List<MemoryFile>?>(null)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    } else {
+        memoryRepository.getFilesFlow(memoryId)
+            .map<List<MemoryFile>, List<MemoryFile>?> { files -> files }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }
 
     /** 新建文件，路径已被占用时返回 [MemoryWriteResult.Conflict] */
     fun create(path: String, content: String, onResult: (MemoryWriteResult) -> Unit) {
@@ -56,8 +46,7 @@ class MemoryFileVM(
         }
     }
 
-    fun save(content: String, onResult: (MemoryWriteResult) -> Unit) {
-        val path = normalizedPath ?: return
+    fun save(path: String, content: String, onResult: (MemoryWriteResult) -> Unit) {
         viewModelScope.launch {
             val result = memoryRepository.writeFile(memoryId, path, content)
             if (result is MemoryWriteResult.Success) {
@@ -68,8 +57,7 @@ class MemoryFileVM(
         }
     }
 
-    fun delete(onDeleted: () -> Unit) {
-        val path = normalizedPath ?: return
+    fun delete(path: String, onDeleted: () -> Unit) {
         viewModelScope.launch {
             memoryRepository.deleteFile(memoryId, path)
             // 记忆变更提醒:用户手动删了记忆文件,下一轮对话告知助手

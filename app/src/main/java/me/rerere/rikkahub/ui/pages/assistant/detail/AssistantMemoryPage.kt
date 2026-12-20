@@ -1,281 +1,650 @@
 package me.rerere.rikkahub.ui.pages.assistant.detail
 
-import android.text.format.DateUtils
 import android.widget.Toast
-import androidx.annotation.StringRes
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Add01
-import me.rerere.hugeicons.stroke.ArrowDown01
-import me.rerere.hugeicons.stroke.ArrowRight01
-import me.rerere.hugeicons.stroke.Brain02
-import me.rerere.hugeicons.stroke.Delete01
-import me.rerere.hugeicons.stroke.Folder01
-import me.rerere.hugeicons.stroke.FolderAdd
-import me.rerere.hugeicons.stroke.Settings03
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dokar.sonner.ToastType
+import kotlinx.coroutines.launch
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.Folder01
+import me.rerere.hugeicons.stroke.FolderAdd
+import me.rerere.hugeicons.stroke.MoreVertical
+import me.rerere.hugeicons.stroke.PencilEdit01
+import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.rikkahub.R
-import me.rerere.rikkahub.Screen
-import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.model.MemoryFolder
-import me.rerere.rikkahub.data.model.memoryTitleOf
 import me.rerere.rikkahub.data.repository.MemoryWriteResult
-import kotlinx.coroutines.launch
-import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
-import me.rerere.rikkahub.ui.components.nav.BackButton
-import me.rerere.rikkahub.ui.components.ui.CardGroup
-import me.rerere.rikkahub.ui.components.ui.FastScrollbar
-import me.rerere.rikkahub.ui.components.ui.ItemAction
-import me.rerere.rikkahub.ui.components.ui.ItemActionMenu
-import me.rerere.rikkahub.ui.components.ui.PagerTab
-import me.rerere.rikkahub.ui.components.ui.PagerTabs
-import me.rerere.rikkahub.ui.components.ui.switchItem
-import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.components.ui.RikkaConfirmDialog
-import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.context.LocalToaster
+import me.rerere.rikkahub.ui.pages.memory.MemoryCircleButton
+import me.rerere.rikkahub.ui.pages.memory.MemoryDiaryDayGroup
+import me.rerere.rikkahub.ui.pages.memory.MemoryDiaryFileEditor
+import me.rerere.rikkahub.ui.pages.memory.MemoryDiaryFrame
+import me.rerere.rikkahub.ui.pages.memory.MemoryDiaryMessageScreen
+import me.rerere.rikkahub.ui.pages.memory.MemoryDiaryReaderHost
+import me.rerere.rikkahub.ui.pages.memory.MemoryDiarySection
+import me.rerere.rikkahub.ui.pages.memory.MemoryDiarySettingsPage
+import me.rerere.rikkahub.ui.pages.memory.MemoryDiaryTopicFolder
+import me.rerere.rikkahub.ui.pages.memory.MemoryDiaryTopBar
+import me.rerere.rikkahub.ui.pages.memory.MemoryFangSong
+import me.rerere.rikkahub.ui.pages.memory.MemoryGold
+import me.rerere.rikkahub.ui.pages.memory.MemoryIndexTabs
+import me.rerere.rikkahub.ui.pages.memory.MemoryInk
+import me.rerere.rikkahub.ui.pages.memory.MemoryInk2
+import me.rerere.rikkahub.ui.pages.memory.MemoryInk3
+import me.rerere.rikkahub.ui.pages.memory.MemoryInk4
+import me.rerere.rikkahub.ui.pages.memory.MemoryLineHeight
+import me.rerere.rikkahub.ui.pages.memory.MemoryMarginLine
+import me.rerere.rikkahub.ui.pages.memory.MemoryOrnamentLine
+import me.rerere.rikkahub.ui.pages.memory.MemoryPaper
+import me.rerere.rikkahub.ui.pages.memory.MemoryPaperHi
+import me.rerere.rikkahub.ui.pages.memory.MemoryRule
+import me.rerere.rikkahub.ui.pages.memory.MemoryScript
+import me.rerere.rikkahub.ui.pages.memory.MemoryWenKai
+import me.rerere.rikkahub.ui.pages.memory.MemoryDot
+import me.rerere.rikkahub.ui.pages.memory.MemoryError
+import me.rerere.rikkahub.ui.pages.memory.buildMemoryDiarySections
+import me.rerere.rikkahub.ui.pages.memory.buildMemoryDiaryTimeline
+import me.rerere.rikkahub.ui.pages.memory.drawMemoryRuleLines
+import me.rerere.rikkahub.ui.pages.memory.memoryDashedBorder
+import me.rerere.rikkahub.ui.pages.memory.memoryDottedLine
+import me.rerere.rikkahub.ui.pages.memory.memoryEntriesForSection
+import me.rerere.rikkahub.ui.pages.memory.memorySectionKeyOfDirectory
+import me.rerere.rikkahub.ui.pages.memory.memoryShortScriptDate
+import me.rerere.rikkahub.ui.pages.memory.memoryTimeLabel
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-// 记忆文件放第一页
-private enum class MemoryTab(
-    override val icon: ImageVector,
-    @param:StringRes private val labelRes: Int,
-) : PagerTab {
-    FILES(HugeIcons.Brain02, R.string.assistant_page_manage_memory_title),
-    SETTINGS(HugeIcons.Settings03, R.string.settings);
-
-    override val label: String
-        @Composable get() = stringResource(labelRes)
-}
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AssistantMemoryPage(id: String) {
     val vm: AssistantDetailVM = koinViewModel(
-        parameters = {
-            parametersOf(id)
-        }
+        parameters = { parametersOf(id) }
     )
     val assistant by vm.assistant.collectAsStateWithLifecycle()
     val memories by vm.memories.collectAsStateWithLifecycle()
     val folders by vm.memoryFolders.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val pagerState = rememberPagerState { MemoryTab.entries.size }
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var showAddMenu by remember { mutableStateOf(false) }
+    val toaster = LocalToaster.current
+    val scope = rememberCoroutineScope()
+    val conflictMessage = stringResource(R.string.memory_file_page_path_conflict)
+
+    val titleYou = stringResource(R.string.assistant_page_memory_section_you)
+    val titleTopics = stringResource(R.string.assistant_page_memory_section_topics)
+    val titleAreas = stringResource(R.string.assistant_page_memory_section_areas)
+    val titlePeople = stringResource(R.string.assistant_page_memory_section_people)
+    val sections = remember(memories, folders, titleYou, titleTopics, titleAreas, titlePeople) {
+        buildMemoryDiarySections(memories, folders, titleYou, titleTopics, titleAreas, titlePeople)
+    }
+    val topicsSection = sections.firstOrNull { it.isTopics }
+    val topicFolders = topicsSection?.folders.orEmpty()
+    val topicsPageIndex = 1 + sections.indexOfFirst { it.isTopics }.coerceAtLeast(0)
+    val sectionIndexByKey = remember(sections) {
+        sections.mapIndexed { index, section -> section.key to index + 1 }.toMap()
+    }
+    val pageCount = 1 + sections.size
+    val pagerState = rememberPagerState { pageCount }
+
+    var mode by rememberSaveable { mutableStateOf("pages") }
+    var selectedTopicFolder by rememberSaveable { mutableStateOf("all") }
+    var readerSectionKey by rememberSaveable { mutableStateOf("topics") }
+    var readerFolder by rememberSaveable { mutableStateOf("all") }
+    var readerPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var editorPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var editorIsNew by rememberSaveable { mutableStateOf(false) }
+    var pendingPage by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    var pendingDeleteMemory by remember { mutableStateOf<MemoryFile?>(null) }
+    var pendingMoveMemory by remember { mutableStateOf<MemoryFile?>(null) }
+    var pendingDeleteFolder by remember { mutableStateOf<MemoryFolder?>(null) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
+    var newFolderForMove by remember { mutableStateOf(false) }
+    val moveSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    Scaffold(
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = {
-                    Text(stringResource(R.string.assistant_page_tab_memory))
-                },
-                navigationIcon = {
-                    BackButton()
-                },
-                actions = {
-                    if (MemoryTab.entries[pagerState.currentPage] == MemoryTab.FILES) {
-                        Box {
-                            IconButton(onClick = { showAddMenu = true }) {
-                                Icon(HugeIcons.Add01, contentDescription = stringResource(R.string.add))
-                            }
-                            DropdownMenu(
-                                expanded = showAddMenu,
-                                onDismissRequest = { showAddMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.memory_file_page_new)) },
-                                    leadingIcon = {
-                                        Icon(HugeIcons.Add01, contentDescription = null, modifier = Modifier.size(20.dp))
-                                    },
-                                    onClick = {
-                                        showAddMenu = false
-                                        navController.navigate(Screen.MemoryFile(vm.memoryId, null))
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.memory_folder_new)) },
-                                    leadingIcon = {
-                                        Icon(HugeIcons.FolderAdd, contentDescription = null, modifier = Modifier.size(20.dp))
-                                    },
-                                    onClick = {
-                                        showAddMenu = false
-                                        newFolderName = ""
-                                        showNewFolderDialog = true
-                                    },
-                                )
-                            }
-                        }
+    LaunchedEffect(topicFolders, selectedTopicFolder) {
+        if (selectedTopicFolder != "all" && topicFolders.none { it.path == selectedTopicFolder }) {
+            selectedTopicFolder = "all"
+        }
+    }
+    LaunchedEffect(pageCount) {
+        if (pagerState.currentPage > pageCount - 1) {
+            pagerState.scrollToPage(pageCount - 1)
+        }
+    }
+    LaunchedEffect(mode, pendingPage, pageCount) {
+        if (mode == "pages") {
+            val target = pendingPage
+            if (target != null) {
+                if (target in 0 until pageCount && pagerState.currentPage != target) {
+                    pagerState.animateScrollToPage(target)
+                }
+                pendingPage = null
+            }
+        }
+    }
+
+    fun handleSaveResult(result: MemoryWriteResult, creating: Boolean, savedPath: String) {
+        when (result) {
+            is MemoryWriteResult.Success -> {
+                if (creating) {
+                    val normalized = MemoryFile.normalizePath(savedPath) ?: savedPath
+                    val directory = normalized.substringBeforeLast('/').ifEmpty { "/" }
+                    val target = sections.firstOrNull { section ->
+                        section.directory == directory ||
+                            (section.isTopics && (directory == "/topics" || directory.startsWith("/topics/")))
                     }
-                },
-                scrollBehavior = scrollBehavior,
-                colors = CustomColors.topBarColors,
+                    if (target != null) {
+                        if (target.isTopics) {
+                            selectedTopicFolder = if (directory.startsWith("/topics/")) directory else "all"
+                        }
+                        val index = 1 + sections.indexOf(target)
+                        if (index in 0 until pageCount) pendingPage = index
+                    }
+                    mode = "pages"
+                } else {
+                    editorPath = savedPath
+                    readerPath = savedPath
+                    mode = "reader"
+                }
+            }
+
+            is MemoryWriteResult.Conflict -> toaster.show(
+                message = conflictMessage,
+                type = ToastType.Error,
             )
-        },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            PagerTabs(
-                pagerState = pagerState,
-                tabs = MemoryTab.entries,
-                modifier = Modifier.padding(bottom = 4.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
+
+            is MemoryWriteResult.Rejected -> toaster.show(
+                message = result.reason,
+                type = ToastType.Error,
             )
+        }
+    }
 
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            ) { page ->
-                when (MemoryTab.entries[page]) {
-                    MemoryTab.FILES -> MemoryFilesTab(
-                        memories = memories,
-                        folders = folders,
-                        memoryEnabled = assistant.enableMemory,
-                        onOpenMemory = { path -> navController.navigate(Screen.MemoryFile(vm.memoryId, path)) },
-                        onDeleteMemory = { vm.deleteMemory(it) },
-                        onMoveMemory = { memory, folder ->
-                            scope.launch {
-                                when (val result = vm.moveMemoryIntoFolder(memory, folder.path)) {
-                                    is MemoryWriteResult.Success ->
-                                        Toast.makeText(context, R.string.memory_move_success, Toast.LENGTH_SHORT).show()
-
-                                    is MemoryWriteResult.Conflict ->
-                                        Toast.makeText(context, R.string.memory_move_conflict, Toast.LENGTH_SHORT).show()
-
-                                    is MemoryWriteResult.Rejected ->
-                                        Toast.makeText(context, result.reason, Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                        onDeleteFolder = { folder ->
-                            vm.deleteMemoryFolder(folder) { ok ->
-                                Toast.makeText(
-                                    context,
-                                    if (ok) R.string.memory_folder_deleted else R.string.memory_folder_not_empty,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        },
-                        onNewFolderRequest = {
-                            newFolderName = ""
-                            showNewFolderDialog = true
-                        },
-                        onOpenSettings = {
-                            scope.launch { pagerState.animateScrollToPage(MemoryTab.SETTINGS.ordinal) }
-                        },
-                    )
-
-                    MemoryTab.SETTINGS -> MemorySettingsTab(
-                        assistant = assistant,
-                        onUpdateAssistant = { vm.update(it) },
-                    )
+    BackHandler(enabled = mode != "pages" || pagerState.currentPage > 0) {
+        when (mode) {
+            "reader" -> mode = "pages"
+            "editor" -> {
+                if (editorIsNew) {
+                    mode = "pages"
+                } else {
+                    readerPath = editorPath
+                    mode = "reader"
+                }
+            }
+            "settings" -> mode = "pages"
+            else -> {
+                if (pagerState.currentPage > 0) {
+                    scope.launch { pagerState.animateScrollToPage(0) }
                 }
             }
         }
     }
 
-    if (showNewFolderDialog) {
-        val slug = memoryFolderSlug(newFolderName)
-        AlertDialog(
-            onDismissRequest = { showNewFolderDialog = false },
-            title = { Text(stringResource(R.string.memory_folder_new)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextField(
-                        value = newFolderName,
-                        onValueChange = { newFolderName = it },
-                        label = { Text(stringResource(R.string.memory_folder_name)) },
-                        placeholder = { Text(stringResource(R.string.memory_folder_name_hint)) },
-                        singleLine = true,
-                    )
-                    if (slug.isNotBlank()) {
-                        Text(
-                            text = stringResource(R.string.memory_folder_path_hint, slug),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
+    val currentSectionKey = if (pagerState.currentPage in 1 until pageCount) {
+        sections.getOrNull(pagerState.currentPage - 1)?.key
+    } else null
+
+    MemoryDiaryFrame {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.systemBars)
+        ) {
+            when (mode) {
+                "reader" -> {
+                    val section = sections.find { it.key == readerSectionKey }
+                    val path = readerPath
+                    val readerFiles = remember(section, readerFolder, memories) {
+                        section?.let { memoryEntriesForSection(it, readerFolder) }
+                            ?.sortedByDescending { it.updatedAt }
+                            .orEmpty()
+                    }
+                    if (section != null && path != null && readerFiles.any { it.path == path }) {
+                        MemoryDiaryReaderHost(
+                            files = readerFiles,
+                            initialPath = path,
+                            activeTabKey = memorySectionKeyOfDirectory(section.directory),
+                            showIndexTabs = true,
+                            onIndexTab = { key ->
+                                val index = sectionIndexByKey[key]
+                                if (index != null) pendingPage = index
+                                mode = "pages"
+                            },
+                            onBack = { mode = "pages" },
+                            onEdit = { file ->
+                                editorPath = file.path
+                                editorIsNew = false
+                                mode = "editor"
+                            },
+                            onDeleteConfirmed = { file ->
+                                vm.deleteMemory(file) {
+                                    if (readerPath == file.path) mode = "pages"
+                                }
+                            },
+                            onCurrentFileChanged = { file -> readerPath = file.path },
+                        )
+                    } else {
+                        MemoryDiaryMessageScreen(
+                            message = "此记忆已不存在",
+                            onBack = { mode = "pages" },
                         )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = slug.isNotBlank(),
-                    onClick = {
-                        showNewFolderDialog = false
-                        vm.createMemoryFolder("/topics/$slug", newFolderName.trim()) { ok ->
-                            if (!ok) {
-                                Toast.makeText(context, R.string.memory_folder_name_hint, Toast.LENGTH_SHORT).show()
+
+                "editor" -> {
+                    val editingFile = if (editorIsNew) null else memories.find { it.path == editorPath }
+                    if (!editorIsNew && editingFile == null) {
+                        MemoryDiaryMessageScreen(
+                            message = "此记忆已不存在",
+                            onBack = { mode = "pages" },
+                        )
+                    } else {
+                        key(editorIsNew, editingFile?.path) {
+                            MemoryDiaryFileEditor(
+                                initialFile = editingFile,
+                                isNew = editorIsNew,
+                                onCancel = {
+                                    if (editorIsNew) {
+                                        mode = "pages"
+                                    } else {
+                                        readerPath = editingFile?.path
+                                        mode = "reader"
+                                    }
+                                },
+                                onSave = { path, content, creating ->
+                                    if (creating) {
+                                        vm.createMemory(path, content) { result ->
+                                            handleSaveResult(result, true, path)
+                                        }
+                                    } else {
+                                        vm.saveMemory(path, content) { result ->
+                                            handleSaveResult(result, false, path)
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+
+                "settings" -> MemoryDiarySettingsPage(
+                    assistant = assistant,
+                    onUpdateAssistant = { vm.update(it) },
+                    onBack = { mode = "pages" },
+                )
+
+                else -> {
+                    MemoryDiaryTopBar(
+                        onBack = {
+                            if (pagerState.currentPage > 0) {
+                                scope.launch { pagerState.animateScrollToPage(0) }
+                            } else {
+                                navController.popBackStack()
+                            }
+                        },
+                        backDescription = stringResource(R.string.back),
+                        rightActions = {
+                            MemoryCircleButton(
+                                icon = HugeIcons.Settings03,
+                                contentDescription = "本子设置",
+                                onClick = { mode = "settings" },
+                            )
+                        },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { page ->
+                            if (page == 0) {
+                                MemoryDiaryTocPage(
+                                    sections = sections,
+                                    assistantName = assistant.name,
+                                    memoryEnabled = assistant.enableMemory,
+                                    totalCount = memories.size,
+                                    latestUpdatedAt = memories.maxOfOrNull { it.updatedAt },
+                                    onOpenSection = { key ->
+                                        val index = sectionIndexByKey[key]
+                                        if (index != null) {
+                                            scope.launch { pagerState.animateScrollToPage(index) }
+                                        }
+                                    },
+                                    onOpenFolder = { folder ->
+                                        selectedTopicFolder = folder
+                                        scope.launch { pagerState.animateScrollToPage(topicsPageIndex) }
+                                    },
+                                    onNewFile = {
+                                        editorIsNew = true
+                                        editorPath = null
+                                        mode = "editor"
+                                    },
+                                    onOpenSettings = { mode = "settings" },
+                                )
+                            } else {
+                                val section = sections.getOrNull(page - 1)
+                                if (section != null) {
+                                    MemoryDiarySectionPage(
+                                        section = section,
+                                        selectedFolder = if (section.isTopics) selectedTopicFolder else "all",
+                                        pageNumber = page + 1,
+                                        onSelectFolder = { selectedTopicFolder = it },
+                                        onCreateFolder = {
+                                            newFolderForMove = false
+                                            newFolderName = ""
+                                            showNewFolderDialog = true
+                                        },
+                                        onDeleteFolder = { folder ->
+                                            pendingDeleteFolder = MemoryFolder(
+                                                path = folder.path,
+                                                title = folder.title,
+                                            )
+                                        },
+                                        onOpenFile = { file ->
+                                            readerSectionKey = section.key
+                                            readerFolder = if (section.isTopics) selectedTopicFolder else "all"
+                                            readerPath = file.path
+                                            mode = "reader"
+                                        },
+                                        onNewFile = {
+                                            editorIsNew = true
+                                            editorPath = null
+                                            mode = "editor"
+                                        },
+                                        onMoveRequest = { pendingMoveMemory = it },
+                                        onDeleteRequest = { pendingDeleteMemory = it },
+                                    )
+                                }
                             }
                         }
-                    },
-                ) {
-                    Text(stringResource(R.string.confirm))
+                        MemoryIndexTabs(
+                            activeKey = currentSectionKey,
+                            onSelect = { key ->
+                                val index = sectionIndexByKey[key]
+                                if (index != null) {
+                                    scope.launch { pagerState.animateScrollToPage(index) }
+                                }
+                            },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 110.dp),
+                        )
+                    }
                 }
+            }
+        }
+
+        // ================= 确认删除记忆 =================
+        RikkaConfirmDialog(
+            show = pendingDeleteMemory != null,
+            title = stringResource(R.string.confirm_delete),
+            confirmText = stringResource(R.string.confirm),
+            dismissText = stringResource(R.string.cancel),
+            onConfirm = {
+                val memory = pendingDeleteMemory
+                pendingDeleteMemory = null
+                memory?.let { vm.deleteMemory(it) }
             },
-            dismissButton = {
-                TextButton(onClick = { showNewFolderDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
+            onDismiss = { pendingDeleteMemory = null },
+            text = {
+                Text(
+                    text = pendingDeleteMemory?.path.orEmpty(),
+                    maxLines = 8,
+                    overflow = TextOverflow.Ellipsis,
+                )
             },
         )
+
+        // ================= 确认删除分册文件夹 =================
+        pendingDeleteFolder?.let { folder ->
+            RikkaConfirmDialog(
+                show = true,
+                title = stringResource(R.string.memory_folder_delete_confirm, folder.displayTitle),
+                confirmText = stringResource(R.string.confirm),
+                dismissText = stringResource(R.string.cancel),
+                onConfirm = {
+                    pendingDeleteFolder = null
+                    vm.deleteMemoryFolder(folder) { ok ->
+                        Toast.makeText(
+                            context,
+                            if (ok) R.string.memory_folder_deleted else R.string.memory_folder_not_empty,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+                onDismiss = { pendingDeleteFolder = null },
+                text = { Text(folder.path) },
+            )
+        }
+
+        // ================= 移动到话题分册 =================
+        pendingMoveMemory?.let { memory ->
+            ModalBottomSheet(
+                onDismissRequest = { pendingMoveMemory = null },
+                sheetState = moveSheetState,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(bottom = 16.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.memory_move_sheet_title, memory.title),
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                        fontFamily = MemoryWenKai,
+                        fontSize = 19.sp,
+                        color = MemoryInk,
+                    )
+                    Text(
+                        text = "选择要放进的话题分册",
+                        modifier = Modifier.padding(horizontal = 22.dp).padding(bottom = 8.dp),
+                        fontFamily = MemoryFangSong,
+                        fontSize = 11.sp,
+                        color = MemoryInk3,
+                    )
+                    topicFolders.forEach { folder ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    pendingMoveMemory = null
+                                    scope.launch {
+                                        when (val result = vm.moveMemoryIntoFolder(memory, folder.path)) {
+                                            is MemoryWriteResult.Success ->
+                                                Toast.makeText(context, R.string.memory_move_success, Toast.LENGTH_SHORT).show()
+
+                                            is MemoryWriteResult.Conflict ->
+                                                Toast.makeText(context, R.string.memory_move_conflict, Toast.LENGTH_SHORT).show()
+
+                                            is MemoryWriteResult.Rejected ->
+                                                Toast.makeText(context, result.reason, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 22.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = HugeIcons.Folder01,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MemoryInk2,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = folder.title,
+                                modifier = Modifier.weight(1f),
+                                fontFamily = MemoryWenKai,
+                                fontSize = 16.sp,
+                                color = MemoryInk,
+                            )
+                            Text(
+                                text = "${folder.count} 篇",
+                                fontFamily = MemoryFangSong,
+                                fontSize = 11.sp,
+                                color = MemoryInk3,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                pendingMoveMemory = null
+                                newFolderForMove = true
+                                newFolderName = ""
+                                showNewFolderDialog = true
+                            }
+                            .padding(horizontal = 22.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = HugeIcons.FolderAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = Color(0xFF8F4F3E),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.memory_folder_new),
+                            fontFamily = MemoryWenKai,
+                            fontSize = 16.sp,
+                            color = Color(0xFF8F4F3E),
+                        )
+                    }
+                }
+            }
+        }
+
+        // ================= 新建文件夹 =================
+        if (showNewFolderDialog) {
+            val slug = memoryFolderSlug(newFolderName)
+            AlertDialog(
+                onDismissRequest = { showNewFolderDialog = false },
+                title = {
+                    Text(
+                        text = stringResource(R.string.memory_folder_new),
+                        fontFamily = MemoryWenKai,
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = newFolderName,
+                            onValueChange = { newFolderName = it },
+                            label = { Text(stringResource(R.string.memory_folder_name)) },
+                            placeholder = { Text(stringResource(R.string.memory_folder_name_hint)) },
+                            singleLine = true,
+                        )
+                        if (slug.isNotBlank()) {
+                            Text(
+                                text = stringResource(R.string.memory_folder_path_hint, slug),
+                                fontSize = 11.sp,
+                                color = MemoryInk3,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = slug.isNotBlank(),
+                        onClick = {
+                            showNewFolderDialog = false
+                            vm.createMemoryFolder("/topics/$slug", newFolderName.trim()) { ok ->
+                                if (!ok) {
+                                    Toast.makeText(context, R.string.memory_folder_name_hint, Toast.LENGTH_SHORT).show()
+                                } else if (!newFolderForMove) {
+                                    selectedTopicFolder = "/topics/$slug"
+                                    scope.launch { pagerState.scrollToPage(topicsPageIndex) }
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showNewFolderDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -285,464 +654,818 @@ private fun memoryFolderSlug(raw: String): String =
         .replace(Regex("[/\\\\:*?\"<>|\\s]+"), "-")
         .trim('-')
 
+// ================= 目录页 =================
+
 @Composable
-private fun MemorySettingsTab(
-    assistant: Assistant,
-    onUpdateAssistant: (Assistant) -> Unit,
+private fun MemoryDiaryTocPage(
+    sections: List<MemoryDiarySection>,
+    assistantName: String,
+    memoryEnabled: Boolean,
+    totalCount: Int,
+    latestUpdatedAt: Long?,
+    onOpenSection: (String) -> Unit,
+    onOpenFolder: (String) -> Unit,
+    onNewFile: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
-    var showTimeReminderIntervalDialog by remember(assistant.id) { mutableStateOf(false) }
-    var timeReminderIntervalInput by remember(assistant.id) { mutableStateOf("") }
-
-    if (showTimeReminderIntervalDialog) {
-        val interval = timeReminderIntervalInput.toIntOrNull()?.takeIf { it > 0 }
-        AlertDialog(
-            onDismissRequest = { showTimeReminderIntervalDialog = false },
-            title = { Text(stringResource(R.string.assistant_page_time_reminder_interval)) },
-            text = {
-                TextField(
-                    value = timeReminderIntervalInput,
-                    onValueChange = { timeReminderIntervalInput = it },
-                    label = { Text(stringResource(R.string.assistant_page_time_reminder_interval_label)) },
-                    supportingText = { Text(stringResource(R.string.assistant_page_time_reminder_interval_hint)) },
-                    isError = interval == null,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = interval != null,
-                    onClick = {
-                        interval?.let {
-                            onUpdateAssistant(assistant.copy(timeReminderIntervalMinutes = it))
-                        }
-                        showTimeReminderIntervalDialog = false
-                    },
-                ) {
-                    Text(stringResource(R.string.assistant_page_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTimeReminderIntervalDialog = false }) {
-                    Text(stringResource(R.string.assistant_page_cancel))
-                }
-            },
-        )
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        CardGroup {
-            switchItem(
-                checked = assistant.enableMemory,
-                onCheckedChange = {
-                    onUpdateAssistant(
-                        assistant.copy(
-                            enableMemory = it
-                        )
-                    )
-                },
-                supportingContent = { Text(stringResource(R.string.assistant_page_memory_desc)) },
-                headlineContent = { Text(stringResource(R.string.assistant_page_memory)) },
-            )
-            switchItem(
-                checked = assistant.useGlobalMemory,
-                onCheckedChange = {
-                    onUpdateAssistant(
-                        assistant.copy(
-                            useGlobalMemory = it
-                        )
-                    )
-                },
-                enabled = assistant.enableMemory,
-                supportingContent = { Text(stringResource(R.string.assistant_page_global_memory_desc)) },
-                headlineContent = { Text(stringResource(R.string.assistant_page_global_memory)) },
-            )
-            switchItem(
-                checked = assistant.enableRecentChatsReference,
-                onCheckedChange = {
-                    onUpdateAssistant(
-                        assistant.copy(
-                            enableRecentChatsReference = it
-                        )
-                    )
-                },
-                supportingContent = { Text(stringResource(R.string.assistant_page_recent_chats_desc)) },
-                headlineContent = { Text(stringResource(R.string.assistant_page_recent_chats)) },
-            )
-        }
-
-        CardGroup {
-            switchItem(
-                checked = assistant.enableTimeReminder,
-                onCheckedChange = {
-                    onUpdateAssistant(
-                        assistant.copy(
-                            enableTimeReminder = it
-                        )
-                    )
-                },
-                supportingContent = { Text(stringResource(R.string.assistant_page_time_reminder_desc)) },
-                headlineContent = { Text(stringResource(R.string.assistant_page_time_reminder)) },
-            )
-            if (assistant.enableTimeReminder) {
-                item(
-                    headlineContent = { Text(stringResource(R.string.assistant_page_time_reminder_interval)) },
-                    supportingContent = { Text(stringResource(R.string.assistant_page_time_reminder_interval_desc)) },
-                    trailingContent = {
-                        Text(
-                            text = stringResource(
-                                R.string.assistant_page_time_reminder_interval_value,
-                                assistant.timeReminderIntervalMinutes
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    onClick = {
-                        timeReminderIntervalInput = assistant.timeReminderIntervalMinutes.toString()
-                        showTimeReminderIntervalDialog = true
-                    },
-                )
+    val hasAnything = totalCount > 0 || sections.any { it.folders.isNotEmpty() }
+    val metaText = buildAnnotatedString {
+        append("${assistantName.ifBlank { "记忆" }}的记忆 · 共 $totalCount 篇")
+        if (latestUpdatedAt != null) {
+            append(" · Updated ")
+            withStyle(SpanStyle(fontFamily = MemoryScript, fontSize = 21.sp, color = Color(0xFF7A4A30))) {
+                append(memoryShortScriptDate(latestUpdatedAt))
             }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 38.dp, top = 10.dp, bottom = 54.dp)
+        ) {
+            Text(
+                text = "CONTENTS",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.8.sp,
+                color = MemoryGold,
+            )
+            Text(
+                text = "目 录",
+                modifier = Modifier.padding(top = 5.dp),
+                fontFamily = MemoryWenKai,
+                fontSize = 35.sp,
+                lineHeight = 44.sp,
+                letterSpacing = 9.sp,
+                color = MemoryInk,
+            )
+            Text(
+                text = metaText,
+                modifier = Modifier.padding(top = 5.dp),
+                fontFamily = MemoryFangSong,
+                fontSize = 12.sp,
+                lineHeight = 24.sp,
+                letterSpacing = 0.6.sp,
+                color = MemoryInk3,
+            )
+            MemoryOrnamentLine(Modifier.padding(top = 12.dp))
+            if (hasAnything) {
+                Spacer(Modifier.height(12.dp))
+                sections.forEach { section ->
+                    MemoryTocChapterRow(
+                        section = section,
+                        onClick = { onOpenSection(section.key) },
+                    )
+                    if (section.isTopics && section.folders.isNotEmpty()) {
+                        MemoryTocTopicFolders(
+                            folders = section.folders,
+                            onOpenFolder = onOpenFolder,
+                        )
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(56.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "这一本还没写下什么",
+                        fontFamily = MemoryWenKai,
+                        fontSize = 21.sp,
+                        letterSpacing = 2.sp,
+                        color = MemoryInk2,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = if (memoryEnabled) {
+                            "聊天时，助手会慢慢记下关于你的事。\n也可以先写下第一页。"
+                        } else {
+                            "此助手的记忆功能已关闭。\n打开后，它就能记住你告诉它的内容。"
+                        },
+                        fontFamily = MemoryFangSong,
+                        fontSize = 12.5.sp,
+                        lineHeight = 22.sp,
+                        color = MemoryInk3,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    val shape = RoundedCornerShape(50)
+                    Box(
+                        modifier = Modifier
+                            .clip(shape)
+                            .background(Brush.verticalGradient(listOf(Color(0xFF5C4432), Color(0xFF432F22))))
+                            .clickable {
+                                if (memoryEnabled) onNewFile() else onOpenSettings()
+                            }
+                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = if (memoryEnabled) "写一页" else "本子设置",
+                            fontFamily = MemoryWenKai,
+                            fontSize = 13.5.sp,
+                            letterSpacing = 2.sp,
+                            color = MemoryPaperHi,
+                        )
+                    }
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(start = 22.dp, end = 22.dp, bottom = 16.dp)
+                .height(18.dp)
+        ) {
+            Text(
+                text = "轻点章节翻开 · 左右滑动翻页",
+                modifier = Modifier.align(Alignment.CenterStart),
+                fontFamily = MemoryFangSong,
+                fontSize = 10.5.sp,
+                color = MemoryInk3,
+                letterSpacing = 0.8.sp,
+            )
+            Text(
+                text = "— 1 —",
+                modifier = Modifier.align(Alignment.Center),
+                fontFamily = MemoryFangSong,
+                fontSize = 10.5.sp,
+                color = MemoryInk3,
+                letterSpacing = 1.5.sp,
+            )
         }
     }
 }
 
-private data class MemoryGroup(
-    val directory: String,
-    val folder: MemoryFolder?,
-    val files: List<MemoryFile>,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MemoryFilesTab(
-    memories: List<MemoryFile>,
-    folders: List<MemoryFolder>,
-    memoryEnabled: Boolean,
-    onOpenMemory: (path: String) -> Unit,
-    onDeleteMemory: (MemoryFile) -> Unit,
-    onMoveMemory: (MemoryFile, MemoryFolder) -> Unit,
-    onDeleteFolder: (MemoryFolder) -> Unit,
-    onNewFolderRequest: () -> Unit,
-    onOpenSettings: () -> Unit,
+private fun MemoryTocChapterRow(
+    section: MemoryDiarySection,
+    onClick: () -> Unit,
 ) {
-    var pendingDeleteMemory by remember { mutableStateOf<MemoryFile?>(null) }
-    var pendingDeleteFolder by remember { mutableStateOf<MemoryFolder?>(null) }
-    var pendingMoveMemory by remember { mutableStateOf<MemoryFile?>(null) }
-    // 话题文件夹默认收起,只显示文件夹名+文件数;点标题行展开
-    var expandedFolders by remember { mutableStateOf(setOf<String>()) }
-    val moveSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    // /topics 下的文件夹 = 显式文件夹表 ∪ 文件路径派生目录;其余目录仍按原 groupByDirectory
-    val topicFolders = remember(memories, folders) {
-        val byPath = folders.associateBy { it.path }
-        val derived = memories.map { it.directory }.filter { it.startsWith("/topics/") }
-        (folders.map { it.path } + derived).distinct()
-            .map { byPath[it] ?: MemoryFolder(path = it) }
-            .sortedWith(compareBy({ it.sortOrder }, { it.path }))
-    }
-    val groups = remember(memories, folders, topicFolders) {
-        val byDir = memories.groupBy { it.directory }
-        val result = mutableListOf<MemoryGroup>()
-        fun add(directory: String, folder: MemoryFolder? = null) {
-            result += MemoryGroup(directory, folder, byDir[directory].orEmpty())
-        }
-        add("/")
-        add("/topics")
-        topicFolders.forEach { add(it.path, it) }
-        add("/areas")
-        add("/people")
-        byDir.keys
-            .filter {
-                it != "/" && it != "/topics" && it != "/areas" && it != "/people" &&
-                    !it.startsWith("/topics/")
-            }
-            .sorted()
-            .forEach { add(it) }
-        result.filter { it.folder != null || it.files.isNotEmpty() }
-    }
-
-    // 空列表不滚动，占位才能在剩余空间里居中
-    if (groups.isEmpty()) {
-        Column(
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = section.number,
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                ExtensionEmptyState(
-                    message = listOf(
-                        stringResource(R.string.assistant_page_memory_empty),
-                        stringResource(
-                            if (memoryEnabled) {
-                                R.string.assistant_page_memory_empty_hint
-                            } else {
-                                R.string.assistant_page_memory_empty_disabled_hint
-                            }
-                        ),
-                    ).joinToString("\n"),
-                    buttonText = stringResource(R.string.settings).takeIf { !memoryEnabled },
-                    onAction = onOpenSettings.takeIf { !memoryEnabled },
+                .width(32.dp)
+                .padding(top = 9.dp),
+            fontFamily = MemoryFangSong,
+            fontSize = 11.sp,
+            letterSpacing = 1.sp,
+            color = MemoryInk3,
+        )
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = section.title,
+                    fontFamily = MemoryWenKai,
+                    fontSize = 27.sp,
+                    lineHeight = 32.sp,
+                    letterSpacing = 3.sp,
+                    color = MemoryInk,
+                )
+                if (section.english.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = section.english,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.7.sp,
+                        color = MemoryInk4,
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(bottom = 2.dp)
+                        .height(1.dp)
+                        .memoryDottedLine()
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = "${section.files.size} 篇",
+                    fontFamily = MemoryFangSong,
+                    fontSize = 12.sp,
+                    letterSpacing = 0.5.sp,
+                    color = MemoryInk2,
                 )
             }
-        }
-        return
-    }
-
-    val scrollState = rememberScrollState()
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            groups.fastForEach { group ->
-                val folder = group.folder
-                val expanded = folder == null || folder.path in expandedFolders
-                CardGroup(
-                    title = {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (folder != null) {
-                                        Modifier.clickable {
-                                            expandedFolders = if (expanded) {
-                                                expandedFolders - folder.path
-                                            } else {
-                                                expandedFolders + folder.path
-                                            }
-                                        }
-                                    } else Modifier
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (folder != null) {
-                                Icon(
-                                    imageVector = if (expanded) HugeIcons.ArrowDown01 else HugeIcons.ArrowRight01,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                            }
-                            Text(
-                                if (folder != null) folder.displayTitle
-                                else memorySectionTitle(group.directory)
-                            )
-                            if (folder != null) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = group.files.size.toString(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.outline,
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                IconButton(
-                                    onClick = { pendingDeleteFolder = folder },
-                                    modifier = Modifier.size(28.dp),
-                                ) {
-                                    Icon(
-                                        HugeIcons.Delete01,
-                                        contentDescription = stringResource(R.string.delete),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                    },
-                ) {
-                    if (!expanded) return@CardGroup
-                    if (group.files.isEmpty()) {
-                        item(
-                            leadingContent = { Icon(HugeIcons.Folder01, contentDescription = null) },
-                            headlineContent = { Text(stringResource(R.string.memory_folder_empty)) },
-                            supportingContent = { Text(stringResource(R.string.memory_folder_empty_hint)) },
-                        )
-                    }
-                    group.files.fastForEach { memory ->
-                        item(
-                            onClick = { onOpenMemory(memory.path) },
-                            trailingContent = {
-                                ItemActionMenu(
-                                    actions = buildList {
-                                        if (topicFolders.isNotEmpty() &&
-                                            (memory.directory == "/topics" || memory.directory.startsWith("/topics/"))
-                                        ) {
-                                            add(
-                                                ItemAction(
-                                                    text = stringResource(R.string.memory_move_to_folder),
-                                                    icon = HugeIcons.Folder01,
-                                                    onClick = { pendingMoveMemory = memory },
-                                                )
-                                            )
-                                        }
-                                        add(
-                                            ItemAction(
-                                                text = stringResource(R.string.delete),
-                                                icon = HugeIcons.Delete01,
-                                                destructive = true,
-                                                onClick = { pendingDeleteMemory = memory },
-                                            )
-                                        )
-                                    }
-                                )
-                            },
-                            headlineContent = {
-                                Text(
-                                    text = memory.title,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            supportingContent = {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    if (memory.description.isNotEmpty()) {
-                                        Text(
-                                            text = memory.description,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    Text(
-                                        text = stringResource(
-                                            R.string.assistant_page_memory_updated_at,
-                                            relativeTimeOf(memory.updatedAt),
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.outline,
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-        }
-        // 快速滚动条:记忆文件多时拖一下就到底,不用长距离划动(Profile 那组通常最长)
-        FastScrollbar(
-            scrollState = scrollState,
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(vertical = 8.dp),
-        )
-    }
-
-    pendingMoveMemory?.let { memory ->
-        ModalBottomSheet(
-            onDismissRequest = { pendingMoveMemory = null },
-            sheetState = moveSheetState,
-        ) {
             Text(
-                text = stringResource(R.string.memory_move_sheet_title, memory.title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                text = section.description,
+                fontFamily = MemoryFangSong,
+                fontSize = 11.5.sp,
+                letterSpacing = 0.3.sp,
+                color = MemoryInk3,
             )
-            topicFolders.fastForEach { folder ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            pendingMoveMemory = null
-                            onMoveMemory(memory, folder)
-                        }
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(HugeIcons.Folder01, contentDescription = null)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(folder.displayTitle)
-                        Text(
-                            text = stringResource(
-                                R.string.assistant_page_memory_count,
-                                memories.count { it.directory == folder.path },
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                    }
-                }
+        }
+    }
+}
+
+@Composable
+private fun MemoryTocTopicFolders(
+    folders: List<MemoryDiaryTopicFolder>,
+    onOpenFolder: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 32.dp)
+            .drawBehind {
+                val x = 0.5.dp.toPx()
+                drawLine(
+                    color = Color(0x598C7048),
+                    start = Offset(x, 0f),
+                    end = Offset(x, size.height),
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(
+                        floatArrayOf(3.dp.toPx(), 4.dp.toPx()),
+                        0f,
+                    ),
+                )
             }
+            .padding(start = 14.dp, bottom = 4.dp)
+    ) {
+        Text(
+            text = "话题分册",
+            modifier = Modifier.padding(vertical = 4.dp),
+            fontSize = 8.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.8.sp,
+            color = MemoryInk4,
+        )
+        folders.forEach { folder ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
-                        pendingMoveMemory = null
-                        onNewFolderRequest()
-                    }
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .clip(RoundedCornerShape(3.dp))
+                    .clickable { onOpenFolder(folder.path) }
+                    .padding(vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(HugeIcons.FolderAdd, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text(
-                    text = stringResource(R.string.memory_folder_new),
-                    color = MaterialTheme.colorScheme.primary,
+                    text = folder.title,
+                    fontFamily = MemoryWenKai,
+                    fontSize = 16.5.sp,
+                    letterSpacing = 1.sp,
+                    color = MemoryInk2,
+                )
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(bottom = 2.dp)
+                        .height(1.dp)
+                        .memoryDottedLine()
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = "${folder.count} 篇",
+                    fontFamily = MemoryFangSong,
+                    fontSize = 11.sp,
+                    color = MemoryInk3,
                 )
             }
-            Spacer(modifier = Modifier.size(20.dp))
         }
     }
+}
 
-    RikkaConfirmDialog(
-        show = pendingDeleteMemory != null,
-        title = stringResource(R.string.confirm_delete),
-        confirmText = stringResource(R.string.confirm),
-        dismissText = stringResource(R.string.cancel),
-        onConfirm = {
-            pendingDeleteMemory?.let(onDeleteMemory)
-            pendingDeleteMemory = null
-        },
-        onDismiss = { pendingDeleteMemory = null },
-        text = {
-            Text(
-                text = pendingDeleteMemory?.path.orEmpty(),
-                maxLines = 8,
-                overflow = TextOverflow.Ellipsis
+// ================= 分册内页 =================
+
+@Composable
+private fun MemoryDiarySectionPage(
+    section: MemoryDiarySection,
+    selectedFolder: String,
+    pageNumber: Int,
+    onSelectFolder: (String) -> Unit,
+    onCreateFolder: () -> Unit,
+    onDeleteFolder: (MemoryDiaryTopicFolder) -> Unit,
+    onOpenFile: (MemoryFile) -> Unit,
+    onNewFile: () -> Unit,
+    onMoveRequest: (MemoryFile) -> Unit,
+    onDeleteRequest: (MemoryFile) -> Unit,
+) {
+    val entries = remember(section, selectedFolder) {
+        memoryEntriesForSection(section, selectedFolder)
+    }
+    val timeline = remember(entries) { buildMemoryDiaryTimeline(entries) }
+    val activeFolder = if (section.isTopics) section.folders.find { it.path == selectedFolder } else null
+    val latestUpdatedAt = entries.maxOfOrNull { it.updatedAt }
+    val metaText = buildAnnotatedString {
+        if (activeFolder != null && selectedFolder != "all") {
+            append("${activeFolder.title}分册 · 共 ${entries.size} 篇")
+        } else {
+            append("共 ${entries.size} 篇")
+            if (latestUpdatedAt != null) {
+                append(" · Updated ")
+                withStyle(SpanStyle(fontFamily = MemoryScript, fontSize = 21.sp, color = Color(0xFF7A4A30))) {
+                    append(memoryShortScriptDate(latestUpdatedAt))
+                }
+            }
+        }
+    }
+    val scrollState = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 38.dp, top = 6.dp)
+            ) {
+                Text(
+                    text = "${section.number} · ${section.english.ifBlank { "MEMORY" }}",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.8.sp,
+                    color = MemoryGold,
+                )
+                Row(
+                    modifier = Modifier.padding(top = 3.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        text = section.title,
+                        fontFamily = MemoryWenKai,
+                        fontSize = 33.sp,
+                        lineHeight = 40.sp,
+                        letterSpacing = 5.sp,
+                        color = MemoryInk,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = metaText,
+                        modifier = Modifier.padding(bottom = 5.dp),
+                        fontFamily = MemoryFangSong,
+                        fontSize = 11.5.sp,
+                        letterSpacing = 0.4.sp,
+                        color = MemoryInk3,
+                    )
+                }
+                if (section.isTopics) {
+                    MemoryTopicFolderChips(
+                        allCount = section.files.size,
+                        folders = section.folders,
+                        selectedFolder = selectedFolder,
+                        onSelectFolder = onSelectFolder,
+                        onCreateFolder = onCreateFolder,
+                        onDeleteFolder = onDeleteFolder,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val x = 70.dp.toPx()
+                    drawLine(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                MemoryMarginLine,
+                                MemoryMarginLine.copy(alpha = 0.63f),
+                                Color.Transparent,
+                            ),
+                        ),
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(start = 18.dp, end = 44.dp, bottom = 84.dp)
+                ) {
+                    if (timeline.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 70.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = if (section.isTopics && selectedFolder != "all") {
+                                    "这个分册还是空白的……"
+                                } else {
+                                    "这一册还是空白的……"
+                                },
+                                fontFamily = MemoryWenKai,
+                                fontSize = 20.sp,
+                                letterSpacing = 1.5.sp,
+                                color = MemoryInk2,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "还没有记忆，点右下角「写一页」写下第一篇",
+                                fontFamily = MemoryFangSong,
+                                fontSize = 12.5.sp,
+                                color = MemoryInk3,
+                            )
+                        }
+                    } else {
+                        timeline.forEach { group ->
+                            MemoryTimelineDayHeader(group)
+                            group.entries.forEach { file ->
+                                MemoryTimelineEntryRow(
+                                    file = file,
+                                    canMove = section.isTopics && section.folders.isNotEmpty(),
+                                    onOpen = { onOpenFile(file) },
+                                    onMove = { onMoveRequest(file) },
+                                    onDelete = { onDeleteRequest(file) },
+                                )
+                            }
+                        }
+                    }
+                }
+                MemoryWriteFab(
+                    onClick = onNewFile,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 37.dp, bottom = 24.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(start = 22.dp, end = 22.dp, bottom = 16.dp)
+                        .height(18.dp)
+                ) {
+                    Text(
+                        text = "左右滑动翻页",
+                        modifier = Modifier.align(Alignment.CenterStart),
+                        fontFamily = MemoryFangSong,
+                        fontSize = 10.5.sp,
+                        color = MemoryInk3,
+                        letterSpacing = 0.8.sp,
+                    )
+                    Text(
+                        text = "— $pageNumber —",
+                        modifier = Modifier.align(Alignment.Center),
+                        fontFamily = MemoryFangSong,
+                        fontSize = 10.5.sp,
+                        color = MemoryInk3,
+                        letterSpacing = 1.5.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryTopicFolderChips(
+    allCount: Int,
+    folders: List<MemoryDiaryTopicFolder>,
+    selectedFolder: String,
+    onSelectFolder: (String) -> Unit,
+    onCreateFolder: () -> Unit,
+    onDeleteFolder: (MemoryDiaryTopicFolder) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(top = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MemoryFolderChip(
+            label = "全部",
+            count = allCount,
+            active = selectedFolder == "all",
+            onClick = { onSelectFolder("all") },
+        )
+        folders.forEach { folder ->
+            MemoryFolderChip(
+                label = folder.title,
+                count = folder.count,
+                active = selectedFolder == folder.path,
+                onClick = { onSelectFolder(folder.path) },
             )
         }
-    )
+        if (selectedFolder != "all") {
+            folders.find { it.path == selectedFolder }?.let { active ->
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable { onDeleteFolder(active) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.Delete01,
+                        contentDescription = "删除文件夹",
+                        modifier = Modifier.size(15.dp),
+                        tint = MemoryInk3,
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(3.dp))
+                .memoryDashedBorder(radius = 3.dp)
+                .clickable(onClick = onCreateFolder)
+                .padding(horizontal = 9.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = "＋ 分册",
+                fontFamily = MemoryWenKai,
+                fontSize = 12.sp,
+                color = MemoryInk3,
+            )
+        }
+    }
+}
 
-    pendingDeleteFolder?.let { folder ->
-        RikkaConfirmDialog(
-            show = true,
-            title = stringResource(R.string.memory_folder_delete_confirm, folder.displayTitle),
-            confirmText = stringResource(R.string.confirm),
-            dismissText = stringResource(R.string.cancel),
-            onConfirm = {
-                pendingDeleteFolder = null
-                onDeleteFolder(folder)
-            },
-            onDismiss = { pendingDeleteFolder = null },
-            text = { Text(folder.path) },
+@Composable
+private fun MemoryFolderChip(
+    label: String,
+    count: Int,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(3.dp)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(
+                color = if (active) Color(0xFF4C3829) else MemoryPaperHi.copy(alpha = 0.42f),
+                shape = shape,
+            )
+            .then(if (active) Modifier else Modifier.border(1.dp, Color(0x52624C30), shape))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontFamily = MemoryWenKai,
+            fontSize = 12.5.sp,
+            letterSpacing = 0.5.sp,
+            color = if (active) MemoryPaperHi else MemoryInk2,
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = count.toString(),
+            fontFamily = MemoryFangSong,
+            fontSize = 10.sp,
+            color = if (active) MemoryPaperHi.copy(alpha = 0.7f) else MemoryInk3,
         )
     }
 }
 
-// 根目录下是 profile 和 preferences，都是关于用户本人的；记忆格式约定的几个目录有译名，其余的从目录名推
 @Composable
-private fun memorySectionTitle(directory: String): String = when (directory) {
-    "/" -> stringResource(R.string.assistant_page_memory_section_you)
-    "/topics" -> stringResource(R.string.assistant_page_memory_section_topics)
-    "/areas" -> stringResource(R.string.assistant_page_memory_section_areas)
-    "/people" -> stringResource(R.string.assistant_page_memory_section_people)
-    else -> memoryTitleOf(directory.removePrefix("/"))
+private fun MemoryTimelineDayHeader(group: MemoryDiaryDayGroup) {
+    val density = LocalDensity.current
+    val linePx = with(density) { MemoryLineHeight.toPx() }
+    val lineDp = with(density) { MemoryLineHeight.toDp() }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(lineDp)
+            .drawBehind { drawMemoryRuleLines(linePx) }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 62.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = group.scriptDate,
+                fontFamily = MemoryScript,
+                fontSize = 27.sp,
+                lineHeight = MemoryLineHeight,
+                color = Color(0xFF7A4A30),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = group.tag,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                color = MemoryInk3,
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(1.dp)
+                    .memoryDottedLine(color = Color(0x526E5A3C))
+            )
+        }
+    }
 }
 
-// 一周内显示"41 分钟前"这样的相对时间，更早的显示日期
-private fun relativeTimeOf(time: Long): String = DateUtils.getRelativeTimeSpanString(
-    time,
-    System.currentTimeMillis(),
-    DateUtils.MINUTE_IN_MILLIS,
-    DateUtils.FORMAT_ABBREV_MONTH,
-).toString()
+@Composable
+private fun MemoryTimelineEntryRow(
+    file: MemoryFile,
+    canMove: Boolean,
+    onOpen: () -> Unit,
+    onMove: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val lineDp = with(density) { MemoryLineHeight.toDp() }
+    val linePx = with(density) { MemoryLineHeight.toPx() }
+    var menuExpanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(lineDp)
+                .drawBehind {
+                    drawLine(
+                        color = MemoryRule,
+                        start = Offset(0f, size.height - 0.5f),
+                        end = Offset(size.width, size.height - 0.5f),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                    val cx = 52.dp.toPx()
+                    val cy = size.height / 2f
+                    drawCircle(
+                        color = MemoryPaper.copy(alpha = 0.95f),
+                        radius = 5.5.dp.toPx(),
+                        center = Offset(cx, cy),
+                    )
+                    drawCircle(
+                        color = MemoryDot,
+                        radius = 3.5.dp.toPx(),
+                        center = Offset(cx, cy),
+                    )
+                }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = memoryTimeLabel(file.updatedAt),
+                    modifier = Modifier.width(40.dp),
+                    fontFamily = MemoryFangSong,
+                    fontSize = 10.5.sp,
+                    lineHeight = MemoryLineHeight,
+                    letterSpacing = 0.4.sp,
+                    color = MemoryInk3,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(22.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                ) {
+                    Text(
+                        text = file.title,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxWidth()
+                            .padding(end = 30.dp),
+                        fontFamily = MemoryWenKai,
+                        fontSize = 19.5.sp,
+                        lineHeight = MemoryLineHeight,
+                        letterSpacing = 0.6.sp,
+                        color = MemoryInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .clickable { menuExpanded = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = HugeIcons.MoreVertical,
+                            contentDescription = stringResource(R.string.more_options),
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer { rotationZ = 90f },
+                            tint = MemoryInk3.copy(alpha = 0.65f),
+                        )
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            if (canMove) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.memory_move_to_folder),
+                                            fontFamily = MemoryWenKai,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = HugeIcons.Folder01,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MemoryInk2,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onMove()
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.delete),
+                                        fontFamily = MemoryWenKai,
+                                        color = MemoryError,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = HugeIcons.Delete01,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MemoryError,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (file.description.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind { drawMemoryRuleLines(linePx) }
+            ) {
+                Text(
+                    text = file.description,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 62.dp, end = 4.dp),
+                    fontFamily = MemoryFangSong,
+                    fontSize = 12.5.sp,
+                    lineHeight = MemoryLineHeight,
+                    color = MemoryInk2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryWriteFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = modifier
+            .shadow(3.dp, shape, clip = false)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF5C4432), Color(0xFF432F22))))
+            .border(1.dp, Color(0x61C9A76B), shape)
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, end = 15.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = HugeIcons.PencilEdit01,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = Color(0xFFF5E9CD),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = "写一页",
+            fontFamily = MemoryWenKai,
+            fontSize = 14.sp,
+            letterSpacing = 1.5.sp,
+            color = Color(0xFFF5E9CD),
+        )
+    }
+}
