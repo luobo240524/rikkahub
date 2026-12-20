@@ -1,7 +1,7 @@
 ---
 summary: RikkaHub 二改维护:目标、结构与任务状态
 created: 2026-11-01 22:09
-updated: 2026-12-13
+updated: 2026-12-20 23:16
 status: active
 ---
 
@@ -25,6 +25,7 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 
 ## 进行中
 
+- [2026-12-20] **r489 记忆界面改版为日记本已交付、待实机验收**：去掉封面直入目录；目录/分册 HorizontalPager + 右侧索引签（你/话题/事务/人物）+ 目录话题分册子项；分册内按日期时间线（今天/昨天/星期）+ 32sp 严格行网格对齐横线；日期用英文花体 Great Vibes（`res/font/great_vibes.ttf`）；话题分册 chips（全部/文件夹/＋分册，选中可删）；条目「…」移动/删除；「写一页」纸页编辑器；齿轮进「本子设置」附页（原设置页签收编）；页内阅读/编辑 + 同分册左右滑翻篇；`MemoryFilePage` 工具入口复用同一套组件。commit `c57b4839`，CI run#489(50640897822) success，APK `app-arm64-v8a-dist-r489.apk`(68,124,037 B sha256 `8a0d1c90…`，直连 ~60KB/s) | facts.md
 - [2026-12-19] **r488 真心话大冒险骰子改版 + 游戏页卡顿/进页空白修复已交付、待实机验收**：问题卡拿掉改骰子舞台（你先掷→TA 自动接着掷，平局重掷，点数小者选真心话/大冒险；用户输→TA 出题/挑战只在聊天框一次→用户回答→点评→下一轮；TA 输→`td_host_penalty` 自选自答）；进页启动壳先画/历史缓存单次、gameLog/gameEnd/开局备注改 `Channel` 串行队列、AI 超时 25s + 兜底解除 busy。commit `ac18aa67`，远端 `5a4d59d9`，CI run#488(50504655983) success，APK `app-arm64-v8a-dist-r488.apk`(67,879,753 B sha256 `76770710…`)，直连 ~22–44KB/s | facts.md / handoffs/r487群聊修复与r488骰子游戏室交付.memo.md
 - [2026-12-19] **r487 群聊 host 回复归属修复已交付、待实机验收**：`GenerationLoop` 新增 `startNewAssistantMessage`（群聊 host 轮强制新建助手消息，不再并进上一条 guest 消息）；`StreamChunkHandler.handleTextGenerationResult` 同步加参；`ChatService` 群聊元数据打标无 Text part 时补空 `Text("", group_meta)` 载体（纯表情包工具回复也带头像昵称）。本地 `5bdf9307`→远端 `6e7ef66b`，CI run#487(50481374033) success，APK `app-arm64-v8a-dist-r487.apk`(67,877,433 B sha256 `73463507…`) | facts.md / handoffs/r487群聊修复与r488骰子游戏室交付.memo.md
 - [2026-12-19] **r486 加载图标改流光彗尾已交付、待实机验收**：`RabbitLoadingIndicator` 改方案 A（底环 alpha 0.2 + 五角星 2.4s 呼吸 1→1.06 + 120° 渐隐彗尾 sweepGradient 光点 1.6s/圈）；通知/灵动岛 8 帧 `ic_stat_sonder_0..7` 加 6 段 20° 渐隐弧彗尾（底环 0.3）。远端 `92920152`，CI run#486(50449235048) success，APK `app-arm64-v8a-dist-r486.apk`(67,877,065 B sha256 `49a0032e…`)，直连 ~856KB/s | facts.md
