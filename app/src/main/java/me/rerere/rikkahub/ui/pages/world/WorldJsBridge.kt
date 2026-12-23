@@ -737,6 +737,18 @@ class WorldJsBridge(
         gameOps.trySend { chatService.endGameRoom(cid, gid) }
     }
 
+    /**
+     * 离开世界页时兜底结束该对话仍 active 的游戏会话。
+     * 游戏内回大厅会调 gameEnd，但系统返回/手势返回直接回聊天时没有触发点，
+     * 残留的 active 会话会让助手之后每轮都收到「游戏室中」状态提示。
+     */
+    fun endActiveGame() {
+        val cid = conversationId?.let { runCatching { kotlin.uuid.Uuid.parse(it) }.getOrNull() } ?: return
+        val session = gameRepository.activeSession(cid.toString()) ?: return
+        val gid = session.gameId
+        gameOps.trySend { chatService.endGameRoom(cid, gid) }
+    }
+
     // ================= 封面壁纸/花线持久化 =================
 
     /** 各页通用:取当前壁纸/花线选择(壁纸取色兜底是全页拍板口径) */

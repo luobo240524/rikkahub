@@ -2209,6 +2209,10 @@ class ChatService(
                     model = model,
                     workspaceCwd = conversation.workspaceCwd,
                     conversationId = conversationId,
+                    onEndGameRoom = { gameId ->
+                        // 助手的 game_room_end 在生成过程中执行：另起协程等本轮生成结束再打标/写备注
+                        appScope.launch { endGameRoom(conversationId, gameId) }
+                    },
                 )
             } catch (error: InvalidMcpServerNamesException) {
                 sessionManager.get(conversationId)?.messageQueue?.pause()
@@ -4641,6 +4645,9 @@ class ChatService(
     suspend fun updateConversationOverride(conversationId: Uuid, update: (Conversation) -> Conversation) {
         val conversation = getConversationFlow(conversationId).value
         val updated = update(conversation)
+        // 新会话尚未落库时 saveConversation 会直接 return（连内存态也不更新），
+        // 导致助手没选模型时在新对话里选模型被悄悄丢掉；先同步内存态保证选择立即生效。
+        updateConversation(conversationId, updated)
         Logging.log(TAG, "updateConversationOverride: before=${conversation.chatModelIdOverride} after=${updated.chatModelIdOverride}")
         saveConversation(conversationId, updated)
         val after = getConversationFlow(conversationId).value

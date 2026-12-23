@@ -175,7 +175,11 @@ class LocalTools(
     fun hangUpCallTool(conversationId: kotlin.uuid.Uuid): Tool =
         buildHangUpCallTool(eventBus, conversationId)
 
-    fun getTools(assistant: Assistant, conversationId: kotlin.uuid.Uuid? = null): List<Tool> {
+    fun getTools(
+        assistant: Assistant,
+        conversationId: kotlin.uuid.Uuid? = null,
+        onEndGameRoom: ((String) -> Unit)? = null,
+    ): List<Tool> {
         val options = assistant.localTools
         val stickerLimit = assistant.stickerToolLimit
         val assistantId = assistant.id
@@ -275,11 +279,12 @@ class LocalTools(
             tools.add(groupChatInviteTool)
             if (conversationId != null) tools.add(groupChatStartTool)
         }
-        // 游戏室工具:仅开启了游戏室开关的助手;邀请卡 + 回应 TA 的邀请
+        // 游戏室工具:仅开启了游戏室开关的助手;邀请卡 + 回应 TA 的邀请 + 结束当前游戏
         if (assistant.gameRoomEnabled && !longForm && !assistant.voiceCallMode && conversationId != null) {
             tools.add(buildGameRoomInviteTool(modelGameRepository, conversationId.toString(), assistant.id.toString()))
             tools.add(buildGameRoomAcceptTool(modelGameRepository, conversationId.toString()))
             tools.add(buildGameRoomDeclineTool(modelGameRepository, conversationId.toString()))
+            tools.add(buildGameRoomEndTool(modelGameRepository, conversationId.toString(), onEndGameRoom))
         }
         // hang_up_call:仅通话轮由 ChatService 注入(用户已授权 TA 主动挂断);普通聊天轮不出现
         if (options.contains(LocalToolOption.HangUpCall) && conversationId != null) {

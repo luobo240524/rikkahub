@@ -189,6 +189,13 @@ class ChatVM(
         }
     }
 
+    // 手动结束当前对话的一局游戏（游戏记录卡「结束游戏」按钮）
+    fun endGameRoom(gameId: String) {
+        viewModelScope.launch {
+            chatService.endGameRoom(_conversationId, gameId)
+        }
+    }
+
     fun setWebSearchOverride(enabled: Boolean) {
         viewModelScope.launch {
             chatService.updateConversationOverride(_conversationId) { it.copy(webSearchOverride = enabled) }

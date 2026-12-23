@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.ui.pages.memory
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,7 +47,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -179,12 +177,6 @@ fun MemoryDiaryReaderHost(
                 path = currentFile.path,
             )
         }
-        // 顶部书签丝带
-        MemoryRibbonBookmark(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(end = 112.dp)
-        )
         RikkaConfirmDialog(
             show = pendingDelete != null,
             title = stringResource(R.string.confirm_delete),
@@ -225,34 +217,6 @@ fun MemoryDiaryMessageScreen(
                 color = MemoryInk2,
             )
         }
-    }
-}
-
-@Composable
-private fun MemoryRibbonBookmark(modifier: Modifier = Modifier) {
-    Canvas(modifier.size(width = 12.dp, height = 72.dp)) {
-        val w = size.width
-        val h = size.height
-        val path = Path().apply {
-            moveTo(0f, 0f)
-            lineTo(w, 0f)
-            lineTo(w, h)
-            lineTo(w / 2f, h * 0.86f)
-            lineTo(0f, h)
-            close()
-        }
-        drawPath(
-            path = path,
-            brush = Brush.horizontalGradient(
-                listOf(Color(0xFF742C23), Color(0xFFA84B3D), Color(0xFF8C382E), Color(0xFF6B251D))
-            ),
-        )
-        drawLine(
-            color = Color(0x38FFDCBE),
-            start = Offset(w / 2f, 0f),
-            end = Offset(w / 2f, h * 0.86f),
-            strokeWidth = 1f,
-        )
     }
 }
 
@@ -349,56 +313,59 @@ private fun MemoryDiaryFilePaper(
                     modifier = Modifier.padding(top = 5.dp, bottom = 8.dp)
                 )
             }
-            Box(Modifier.fillMaxWidth()) {
-                Canvas(Modifier.matchParentSize()) {
-                    drawLine(
-                        color = MemoryMarginLine,
-                        start = Offset(40.dp.toPx(), 0f),
-                        end = Offset(40.dp.toPx(), size.height),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                }
-                Column(Modifier.fillMaxWidth()) {
+            // 竖线用容器 drawBehind 画：超长正文若用 matchParentSize 子节点，Box 会把实测高度
+            // 当成固定约束传给子节点，超过 Compose 262143px 上限时直接抛异常闪退。
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawLine(
+                            color = MemoryMarginLine,
+                            start = Offset(40.dp.toPx(), 0f),
+                            end = Offset(40.dp.toPx(), size.height),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { contentHeightPx = it.height }
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onSizeChanged { contentHeightPx = it.height }
+                            .padding(start = 52.dp, end = 4.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 52.dp, end = 4.dp)
-                        ) {
-                            Text(
-                                text = file.title,
-                                fontFamily = MemoryWenKai,
-                                fontSize = 31.sp,
-                                lineHeight = 40.sp,
-                                letterSpacing = 2.sp,
-                                color = MemoryInk,
+                        Text(
+                            text = file.title,
+                            fontFamily = MemoryWenKai,
+                            fontSize = 31.sp,
+                            lineHeight = 40.sp,
+                            letterSpacing = 2.sp,
+                            color = MemoryInk,
+                        )
+                        if (file.description.isNotEmpty()) {
+                            MemorySummarySlip(
+                                label = "摘 要",
+                                text = file.description,
                             )
-                            if (file.description.isNotEmpty()) {
-                                MemorySummarySlip(
-                                    label = "摘 要",
-                                    text = file.description,
-                                )
-                            }
-                            if (file.aliases.isNotEmpty()) {
-                                MemoryAliasTags(aliases = file.aliases)
-                            }
                         }
-                        Spacer(Modifier.height(12.dp))
-                        MemoryDiaryBody(content = file.displayBody)
+                        if (file.aliases.isNotEmpty()) {
+                            MemoryAliasTags(aliases = file.aliases)
+                        }
                     }
-                    Spacer(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(fillerDp)
-                            .drawBehind {
-                                drawMemoryRuleLines(linePx)
-                            }
-                    )
+                    Spacer(Modifier.height(20.dp))
+                    MemoryDiaryBody(content = file.displayBody)
                 }
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(fillerDp)
+                        .drawBehind {
+                            drawMemoryRuleLines(linePx)
+                        }
+                )
             }
         }
     }
@@ -406,7 +373,7 @@ private fun MemoryDiaryFilePaper(
 
 @Composable
 private fun MemorySummarySlip(label: String, text: String) {
-    Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+    Box(Modifier.fillMaxWidth().padding(top = 18.dp)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -450,9 +417,9 @@ private fun MemoryAliasTags(aliases: List<String>) {
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 14.dp),
+            .padding(top = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = "别 名",
@@ -585,7 +552,22 @@ private fun MemoryDiaryBody(content: String) {
     val linePx = with(density) { MemoryLineHeight.toPx() }
     val lineDp = with(density) { MemoryLineHeight.toDp() }
     Column(Modifier.fillMaxWidth()) {
-        lines.forEach { line ->
+        lines.forEachIndexed { index, line ->
+            // 相邻条目（列表项 / 标题）之间空一行格线：避免记忆条目挤在一起，同时保持 32sp 行网格对齐
+            val prevKind = lines.getOrNull(index - 1)?.kind
+            if (prevKind != null && prevKind != MemoryBodyKind.Blank &&
+                (line.kind == MemoryBodyKind.Bullet ||
+                    line.kind == MemoryBodyKind.Heading1 ||
+                    line.kind == MemoryBodyKind.Heading2 ||
+                    line.kind == MemoryBodyKind.Heading3)
+            ) {
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(lineDp)
+                        .drawBehind { drawMemoryRuleLines(linePx) }
+                )
+            }
             when (line.kind) {
                 MemoryBodyKind.Blank -> Spacer(
                     modifier = Modifier
@@ -605,25 +587,18 @@ private fun MemoryDiaryBody(content: String) {
                     linePx = linePx,
                 )
 
-                MemoryBodyKind.Bullet -> {
-                    val text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = MemoryGold, fontWeight = FontWeight.Bold)) {
-                            append("•  ")
-                        }
-                        append(parseMemoryInline(line.text))
-                    }
-                    MemoryDiaryBodyRow(
-                        text = text,
-                        style = TextStyle(
-                            fontFamily = MemoryWenKai,
-                            fontSize = 15.5.sp,
-                            lineHeight = MemoryLineHeight,
-                            color = MemoryInk,
-                            letterSpacing = 0.25.sp,
-                        ),
-                        linePx = linePx,
-                    )
-                }
+                MemoryBodyKind.Bullet -> MemoryDiaryBodyRow(
+                    text = parseMemoryInline(line.text),
+                    style = TextStyle(
+                        fontFamily = MemoryWenKai,
+                        fontSize = 15.5.sp,
+                        lineHeight = MemoryLineHeight,
+                        color = MemoryInk,
+                        letterSpacing = 0.25.sp,
+                    ),
+                    linePx = linePx,
+                    marker = "•",
+                )
 
                 MemoryBodyKind.Quote -> {
                     val text = buildAnnotatedString {
@@ -684,19 +659,41 @@ private fun MemoryDiaryBodyRow(
     text: AnnotatedString,
     style: TextStyle,
     linePx: Float,
+    marker: String? = null,
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind { drawMemoryRuleLines(linePx) }
     ) {
-        Text(
-            text = text,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 52.dp, end = 4.dp),
-            style = style,
-        )
+        if (marker != null) {
+            // 标记列与正文列分开：换行后的文字对齐到正文起点（悬挂缩进），不再顶到圆点下方
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 52.dp, end = 4.dp),
+            ) {
+                Box(Modifier.width(14.dp)) {
+                    Text(
+                        text = marker,
+                        style = style.copy(color = MemoryGold, fontWeight = FontWeight.Bold),
+                    )
+                }
+                Text(
+                    text = text,
+                    modifier = Modifier.weight(1f),
+                    style = style,
+                )
+            }
+        } else {
+            Text(
+                text = text,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 52.dp, end = 4.dp),
+                style = style,
+            )
+        }
     }
 }
 

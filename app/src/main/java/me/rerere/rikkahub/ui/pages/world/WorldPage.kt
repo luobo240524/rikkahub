@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -191,6 +192,11 @@ fun WorldPage(
                 webViewState.webView?.evaluateJavascript(script, null)
             }
         }
+    }
+
+    // 离开世界页（系统返回/手势/切路由）时兜底结束进行中的游戏会话，避免助手回到聊天后仍以为在游戏中
+    DisposableEffect(bridge) {
+        onDispose { bridge.endActiveGame() }
     }
 
     // WebView 历史能退(封面→功能页→空间)时系统返回先退 WebView

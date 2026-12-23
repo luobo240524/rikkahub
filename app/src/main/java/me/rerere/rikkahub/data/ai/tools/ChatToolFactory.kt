@@ -43,6 +43,7 @@ class ChatToolFactory(
         model: Model,
         workspaceCwd: String? = null,
         conversationId: kotlin.uuid.Uuid? = null,
+        onEndGameRoom: ((String) -> Unit)? = null,
     ): List<Tool> = buildList {
         // 语音通话轮(voiceCallMode):速度优先,搜索/最近聊天/工作区/技能/MCP 全下线,
         // 只保留 localTools(通话轮由 ChatService 注入的挂断工具)与记忆工具;工具 schema 是请求预填耗时大头
@@ -55,7 +56,7 @@ class ChatToolFactory(
         if (!callMode && shouldUseExternalWebSearch(assistant, model)) {
             addAll(createSearchTools(settings))
         }
-        addAll(localTools.getTools(assistant, conversationId))
+        addAll(localTools.getTools(assistant, conversationId, onEndGameRoom))
         if (!callMode && assistant.enableRecentChatsReference) {
             addAll(createConversationTools(conversationRepository, assistant.id))
         }

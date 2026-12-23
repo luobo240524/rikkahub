@@ -119,6 +119,45 @@ internal fun buildGameRoomAcceptTool(
     }
 )
 
+/** game_room_end:助手结束当前进行中的游戏会话（回到普通聊天） */
+internal fun buildGameRoomEndTool(
+    repo: ModelGameRepository,
+    conversationId: String,
+    onEndGameRoom: ((String) -> Unit)? = null,
+): Tool = Tool(
+    name = "game_room_end",
+    description = "End the current mini-game session in this conversation and return to normal chat. " +
+        "Use it when the user wants to stop playing, the game is over, or you want to wrap up.",
+    parameters = { InputSchema.Obj(properties = buildJsonObject {}, required = listOf()) },
+    systemPrompt = { _, _ ->
+        "结束游戏:\n" +
+            "- 这一局玩完、${USER_ALIAS_TOKEN}说不想玩了/要结束，或你想收场时，调用 game_room_end 结束当前游戏；" +
+            "结束后就回到普通聊天，不要再说还在游戏中\n" +
+            "- 没有进行中的游戏时不要调用\n" +
+            NAMING_GUIDE
+    },
+    execute = { _ ->
+        val active = repo.activeSession(conversationId)
+        if (active == null) {
+            listOf(UIMessagePart.Text(buildJsonObject {
+                put("ok", false)
+                put("error", "当前没有进行中的游戏")
+            }.toString()))
+        } else {
+            // 立刻结束会话（后续轮次不再注入「游戏室中」）；游戏记录打 game_end 标记/系统备注由 ChatService 收尾
+            repo.endSession(conversationId, active.gameId)
+            onEndGameRoom?.invoke(active.gameId)
+            listOf(UIMessagePart.Text(buildJsonObject {
+                put("ok", true)
+                put("ended", true)
+                put("game_id", active.gameId)
+                put("kind", active.kind)
+                put("note", "游戏室已结束，回到普通聊天")
+            }.toString()))
+        }
+    }
+)
+
 /** game_room_decline:拒绝 TA 发来的游戏邀请卡 */
 internal fun buildGameRoomDeclineTool(
     repo: ModelGameRepository,

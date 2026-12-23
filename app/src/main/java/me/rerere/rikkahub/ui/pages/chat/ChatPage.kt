@@ -585,6 +585,9 @@ private fun ChatPageContent(
                     vm.updateConversation(conversation.copy(customSystemPrompt = newPrompt))
                     vm.saveConversationAsync()
                 },
+                onEndGame = { gameId ->
+                    vm.endGameRoom(gameId)
+                },
             )
         }
 

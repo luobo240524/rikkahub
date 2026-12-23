@@ -184,6 +184,7 @@ fun ChatList(
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onToggleFavorite: ((MessageNode) -> Unit)? = null,
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
+    onEndGame: (String) -> Unit = {},
 ) {
     AnimatedContent(
         targetState = previewMode,
@@ -228,6 +229,7 @@ fun ChatList(
                 onToolAnswer = onToolAnswer,
                 onToggleFavorite = onToggleFavorite,
                 onConversationSystemPromptChange = onConversationSystemPromptChange,
+                onEndGame = onEndGame,
             )
         }
     }
@@ -260,6 +262,7 @@ private fun ChatListNormal(
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onToggleFavorite: ((MessageNode) -> Unit)? = null,
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
+    onEndGame: (String) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val loadingState by rememberUpdatedState(loading)
@@ -462,12 +465,14 @@ private fun ChatListNormal(
                             GameRecordCard(
                                 messages = display.messageIndices
                                     .map { conversation.messageNodes[it].currentMessage },
+                                gameId = display.gameId,
                                 gameKind = display.gameKind,
                                 assistantName = assistant?.name?.ifBlank { null } ?: "助手",
                                 assistantAvatar = assistant?.avatar ?: Avatar.Dummy,
                                 userName = assistant?.userNickname?.takeIf { it.isNotBlank() }
                                     ?: settings.displaySetting.userNickname.takeIf { it.isNotBlank() }
                                     ?: "你",
+                                onEndGame = onEndGame,
                             )
                         }
                     }
@@ -1528,10 +1533,12 @@ private fun GroupRecordEntry(
 @Composable
 private fun GameRecordCard(
     messages: List<UIMessage>,
+    gameId: String,
     gameKind: String,
     assistantName: String,
     assistantAvatar: Avatar,
     userName: String,
+    onEndGame: (String) -> Unit,
 ) {
     val first = messages.firstOrNull() ?: return
     var expanded by rememberSaveable(first.id.toString()) { mutableStateOf(false) }
@@ -1590,6 +1597,19 @@ private fun GameRecordCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (!ended) {
+                    Text(
+                        text = "结束游戏",
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
+                            .clickable { onEndGame(gameId) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.width(4.dp))
                 }
                 Icon(
                     imageVector = HugeIcons.ArrowDown01,
