@@ -131,3 +131,6 @@ status: active
 
 - [2026-12-23] **记忆界面改版为日记本(r489)** — 记忆页去掉封面、进入即目录；目录/分册用 `HorizontalPager`（页0=目录，后续为你/话题/事务/人物+其他目录分册）+ 右侧索引签（你/话题/事务/人物）；分册内按日期时间线（今天/昨天/星期）+ 话题分册 chips（全部/文件夹/＋分册，选中分册可删）；列表内页内完成阅读/编辑/设置附页（齿轮），`MemoryFilePage` 仅工具入口并复用 `MemoryDiaryReaderHost/MemoryDiaryFileEditor`（按同目录文件翻篇、无索引签）。
 - [2026-12-23] **记忆日记本视觉与对齐口径(r489)** — 固定暖色纸墨配色不随应用主题（`MemoryDiaryFrame` 内 MaterialTheme 切纸色 scheme + 状态栏图标引用计数切深色）；日期用英文花体 Great Vibes（新增 `res/font/great_vibes.ttf`，OFL）；所有内页用 `MemoryLineHeight=32.sp` 行网格（Text lineHeight=32sp、横线画在每行底部），文件正文用轻量 Markdown 行渲染保证横线对齐、编辑仍保存原始 Markdown；保留原功能（记忆/全局/最近聊天/时间提醒设置、文件夹移动删除新建、冲突/拒绝提示、记忆变更提醒）。
+- [2026-12-24] **r490 日记本排版/书签** — 去掉顶部悬浮红书签（遮挡日期/正文太突兀）；列表条目之间空一行 32sp 格线、列表项悬挂缩进（标记列 14dp + 正文列）；标题/摘要/别名间距略增；纸页竖线改容器 drawBehind，不再用 `matchParentSize` 子节点（超长正文超 Compose 262143px 约束会闪退）。
+- [2026-12-24] **r490 游戏室结束口径** — 用户可从聊天游戏记录卡「结束游戏」按钮结束，助手可用 `game_room_end` 工具结束，离开世界页自动兜底结束 active 会话；结束会打 game_end 标记、清 ModelGameRepository active 会话并追加「游戏室已结束」系统备注。
+- [2026-12-24] **r490 潮汐精灵** — 潮汐蛟龙成熟/完全体与放归卡统一用幼年图集 `tide-sprites-light.webp`（移除 tide 的 `adultFile`），其他物种成年图集保留。

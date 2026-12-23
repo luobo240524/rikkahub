@@ -1,7 +1,7 @@
 ---
 summary: RikkaHub 二改维护:目标、结构与任务状态
 created: 2026-11-01 22:09
-updated: 2026-12-20 23:16
+updated: 2026-12-24 00:14
 status: active
 ---
 
@@ -25,6 +25,7 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 
 ## 进行中
 
+- [2026-12-24] **r490 五项反馈修复已交付、待实机验收**：日记本去悬浮红书签 + 条目空白格线/悬挂缩进/间距；修点击 Who the user is（profile.md 超长正文 394926px）闪退（`matchParentSize`→`drawBehind`）；修未设助手模型时新对话选模型不生效（override 先写内存态）；游戏室新增助手 `game_room_end` 工具、聊天记录卡「结束游戏」按钮、离开世界页 `endActiveGame` 兜底；潮汐蛟龙成熟体/放归卡回退幼年图集。远端 commit `71a77651`（tree `678fea97`，父 `6a1f1e1e`），CI run#490(51376141841) success，APK `app-arm64-v8a-dist-r490.apk`(68,124,173 B sha256 `7b8ac367…`，gh-proxy 18.2KB/s) | facts.md / handoffs/r490五项反馈修复交付.memo.md
 - [2026-12-20] **r489 记忆界面改版为日记本已交付、待实机验收**：去掉封面直入目录；目录/分册 HorizontalPager + 右侧索引签（你/话题/事务/人物）+ 目录话题分册子项；分册内按日期时间线（今天/昨天/星期）+ 32sp 严格行网格对齐横线；日期用英文花体 Great Vibes（`res/font/great_vibes.ttf`）；话题分册 chips（全部/文件夹/＋分册，选中可删）；条目「…」移动/删除；「写一页」纸页编辑器；齿轮进「本子设置」附页（原设置页签收编）；页内阅读/编辑 + 同分册左右滑翻篇；`MemoryFilePage` 工具入口复用同一套组件。commit `c57b4839`，CI run#489(50640897822) success，APK `app-arm64-v8a-dist-r489.apk`(68,124,037 B sha256 `8a0d1c90…`，直连 ~60KB/s) | facts.md
 - [2026-12-19] **r488 真心话大冒险骰子改版 + 游戏页卡顿/进页空白修复已交付、待实机验收**：问题卡拿掉改骰子舞台（你先掷→TA 自动接着掷，平局重掷，点数小者选真心话/大冒险；用户输→TA 出题/挑战只在聊天框一次→用户回答→点评→下一轮；TA 输→`td_host_penalty` 自选自答）；进页启动壳先画/历史缓存单次、gameLog/gameEnd/开局备注改 `Channel` 串行队列、AI 超时 25s + 兜底解除 busy。commit `ac18aa67`，远端 `5a4d59d9`，CI run#488(50504655983) success，APK `app-arm64-v8a-dist-r488.apk`(67,879,753 B sha256 `76770710…`)，直连 ~22–44KB/s | facts.md / handoffs/r487群聊修复与r488骰子游戏室交付.memo.md
 - [2026-12-19] **r487 群聊 host 回复归属修复已交付、待实机验收**：`GenerationLoop` 新增 `startNewAssistantMessage`（群聊 host 轮强制新建助手消息，不再并进上一条 guest 消息）；`StreamChunkHandler.handleTextGenerationResult` 同步加参；`ChatService` 群聊元数据打标无 Text part 时补空 `Text("", group_meta)` 载体（纯表情包工具回复也带头像昵称）。本地 `5bdf9307`→远端 `6e7ef66b`，CI run#487(50481374033) success，APK `app-arm64-v8a-dist-r487.apk`(67,877,433 B sha256 `73463507…`) | facts.md / handoffs/r487群聊修复与r488骰子游戏室交付.memo.md
