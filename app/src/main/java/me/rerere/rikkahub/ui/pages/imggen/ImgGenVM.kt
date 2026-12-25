@@ -284,14 +284,14 @@ class ImgGenVM(
         }
     }
 
-    private fun saveImagePreview(
+    private suspend fun saveImagePreview(
         item: ImageGenerationItem,
         modelName: String,
         index: Int,
-    ): File {
+    ): File = withContext(Dispatchers.IO) {
         val timestamp = System.currentTimeMillis()
         val imageFile = File(getApplication<Application>().appTempFolder, "imggen_${timestamp}_${modelName}_$index.png")
-        return filesManager.createImageFileFromBase64(item.data, imageFile.absolutePath)
+        filesManager.createImageFileFromBase64(item.data, imageFile.absolutePath)
     }
 
     private suspend fun saveImageToStorage(
@@ -308,7 +308,10 @@ class ImgGenVM(
         val filename = "${timestamp}_${modelName}_$index.png"
         val imageFile = File(imagesDir, filename)
 
-        val createdFile = filesManager.createImageFileFromBase64(item.data, imageFile.absolutePath)
+        // base64 解码+写盘可能有几 MB，放 IO 线程，避免主线程冻结导致生图收尾时点击/取消无反应
+        val createdFile = withContext(Dispatchers.IO) {
+            filesManager.createImageFileFromBase64(item.data, imageFile.absolutePath)
+        }
 
         // Save to database with relative path
         val relativePath = "images/${imageFile.name}"

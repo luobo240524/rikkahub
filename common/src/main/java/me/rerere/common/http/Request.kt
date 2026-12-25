@@ -10,6 +10,11 @@ import kotlin.coroutines.resumeWithException
 
 suspend fun Call.await(): Response {
     return suspendCancellableCoroutine { continuation ->
+        val call = this
+        // 协程被取消时同步取消底层 OkHttp 请求，否则连接会继续跑到服务器返回/超时（生图等长请求点取消无反应的根因之一）
+        continuation.invokeOnCancellation {
+            call.cancel()
+        }
         enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (continuation.isActive) {
