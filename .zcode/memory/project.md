@@ -1,7 +1,7 @@
 ---
 summary: RikkaHub 二改维护:目标、结构与任务状态
 created: 2026-11-01 22:09
-updated: 2026-12-25 22:35
+updated: 2026-12-25 22:56
 status: active
 ---
 
@@ -25,6 +25,7 @@ MD3 Expressive 风格、安全模式急救等自定义功能;GitHub Actions 云�
 
 ## 进行中
 
+- [2026-12-25] **待确认/暂缓**：记忆日记本 profile.md 滑动条恢复（FastScrollbar 预览已出待确认，未落码）；UI 卡顿审计（候选热点未实测未改码，待设备/特效开关信息）；花园玫瑰随机多色/自然手扎花束/world_read 附花卉图预览（用户暂缓，未改资产/DB/HTML） | facts.md / handoffs/r492聊天内生图与小手机模式收纳交付.memo.md
 - [2026-12-25] **r492 聊天内生图与小手机模式收纳已交付、待实机验收**：每助手新增生图开关（默认关，仅小手机模式）；用户侧输入栏生图按钮→聊天内生图面板（全局生图模型/提示词/比例/取消立即中断）→提示词+图片作为用户消息插入（answer=false）；助手侧 generate_image 工具→独立助手图片气泡（图+提示词，Image Part 留上下文）；消息分条/语音波纹按钮收进小手机模式、长文强制关；抽屉旧图像生成入口按小手机+开关门控。commit `5041a6b0`（父 `95f1a201`），CI run#492(51798491535) success，APK `app-arm64-v8a-dist-r492.apk`(68,134,949 B sha256 `189df43e…`，gh-proxy 20.0KB/s) | facts.md / handoffs/r492聊天内生图与小手机模式收纳交付.memo.md
 - [2026-12-24] **r490 五项反馈修复已交付、待实机验收**：日记本去悬浮红书签 + 条目空白格线/悬挂缩进/间距；修点击 Who the user is（profile.md 超长正文 394926px）闪退（`matchParentSize`→`drawBehind`）；修未设助手模型时新对话选模型不生效（override 先写内存态）；游戏室新增助手 `game_room_end` 工具、聊天记录卡「结束游戏」按钮、离开世界页 `endActiveGame` 兜底；潮汐蛟龙成熟体/放归卡回退幼年图集。远端 commit `71a77651`（tree `678fea97`，父 `6a1f1e1e`），CI run#490(51376141841) success，APK `app-arm64-v8a-dist-r490.apk`(68,124,173 B sha256 `7b8ac367…`，gh-proxy 18.2KB/s) | facts.md / handoffs/r490五项反馈修复交付.memo.md
 - [2026-12-20] **r489 记忆界面改版为日记本已交付、待实机验收**：去掉封面直入目录；目录/分册 HorizontalPager + 右侧索引签（你/话题/事务/人物）+ 目录话题分册子项；分册内按日期时间线（今天/昨天/星期）+ 32sp 严格行网格对齐横线；日期用英文花体 Great Vibes（`res/font/great_vibes.ttf`）；话题分册 chips（全部/文件夹/＋分册，选中可删）；条目「…」移动/删除；「写一页」纸页编辑器；齿轮进「本子设置」附页（原设置页签收编）；页内阅读/编辑 + 同分册左右滑翻篇；`MemoryFilePage` 工具入口复用同一套组件。commit `c57b4839`，CI run#489(50640897822) success，APK `app-arm64-v8a-dist-r489.apk`(68,124,037 B sha256 `8a0d1c90…`，直连 ~60KB/s) | facts.md
