@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -217,7 +218,7 @@ fun ChatMessage(
                     // 分条开启时外层不得引用整条——气泡 Surface onClick 已引用单条，
                     // 两层同时触发时单条引用会被整条覆盖（用户实测引用总是整条的根因）。
                     // 分条关闭时保留原行为（点击任意位置引用整条）。
-                    val splitOn = splitRefAssistant.splitMessages == true
+                    val splitOn = splitRefAssistant.splitMessagesEffective == true
                     if (message.role == MessageRole.ASSISTANT && !loading && !splitOn) {
                         onQuoteMessage(message)
                     }
@@ -471,7 +472,7 @@ private fun MessagePartsBlock(
     // 显示层分条：数据只存一条消息，渲染时按 <split/> 标记拆成多条文本部件（各成气泡）。
     // 分条关闭时仅清理标记（模型偶发输出的标记不应原样显示）
     val displayParts = when {
-        role == MessageRole.ASSISTANT && assistant?.splitMessages == true -> {
+        role == MessageRole.ASSISTANT && assistant?.splitMessagesEffective == true -> {
             parts.flatMap { p ->
                 if (p is UIMessagePart.Text) {
                     splitDisplaySegments(p.text, assistant.splitMode == "force")
@@ -627,6 +628,10 @@ private fun MessagePartsBlock(
                         modifier = Modifier.height(140.dp)
                     )
                 }
+            }
+
+            is MessagePartBlock.GeneratedImageBlock -> key(block.index) {
+                ChatGeneratedImageBubble(tool = block.tool)
             }
 
             is MessagePartBlock.VoiceBlock -> key(block.index) {
@@ -1001,6 +1006,9 @@ private fun MessagePartsBlock(
                         // 贴纸标记的图片以大尺寸展示, 不带圆角气泡感
                         val isSticker = part.metadata?.get("sticker")
                             ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.contentOrNull == "true"
+                        // 聊天内生图产出的图片：大图卡片展示(用户/助手生成图都带 generated_image 标记)
+                        val isGeneratedImage = part.metadata?.get("generated_image")
+                            ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.contentOrNull == "true"
                         if (isImageLoading) {
                             Box(
                                 modifier = Modifier
@@ -1008,6 +1016,15 @@ private fun MessagePartsBlock(
                                     .clip(MaterialTheme.shapes.medium)
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                                     .shimmer(isLoading = true)
+                            )
+                        } else if (isGeneratedImage) {
+                            ZoomableAsyncImage(
+                                model = part.url,
+                                contentDescription = "generated_image",
+                                modifier = Modifier
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .widthIn(max = 236.dp)
+                                    .heightIn(max = 236.dp)
                             )
                         } else if (isSticker) {
                             ZoomableAsyncImage(

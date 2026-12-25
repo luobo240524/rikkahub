@@ -16,6 +16,7 @@ import me.rerere.rikkahub.data.music.MusicPlayerController
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.stickers.StickerStore
 import me.rerere.rikkahub.data.repository.ConversationRepository
+import me.rerere.rikkahub.service.ChatImageGenService
 import me.rerere.rikkahub.service.WakeRegistry
 import me.rerere.tts.provider.TTSManager
 
@@ -38,6 +39,7 @@ class LocalTools(
     private val readTogether: me.rerere.rikkahub.data.readtogether.ReadTogetherRepository,
     private val worldRepository: me.rerere.rikkahub.data.world.WorldRepository,
     private val modelGameRepository: ModelGameRepository,
+    private val chatImageGenService: ChatImageGenService,
 ) {
     val javascriptTool by lazy { buildJavascriptTool() }
 
@@ -175,6 +177,8 @@ class LocalTools(
     fun hangUpCallTool(conversationId: kotlin.uuid.Uuid): Tool =
         buildHangUpCallTool(eventBus, conversationId)
 
+    val imageGenTool by lazy { buildImageGenTool(chatImageGenService) }
+
     fun getTools(
         assistant: Assistant,
         conversationId: kotlin.uuid.Uuid? = null,
@@ -285,6 +289,10 @@ class LocalTools(
             tools.add(buildGameRoomAcceptTool(modelGameRepository, conversationId.toString()))
             tools.add(buildGameRoomDeclineTool(modelGameRepository, conversationId.toString()))
             tools.add(buildGameRoomEndTool(modelGameRepository, conversationId.toString(), onEndGameRoom))
+        }
+        // 聊天内生图:仅小手机模式 + 开启生图开关的助手(通话轮不注入，避免误触发计费)
+        if (assistant.imageGenActive && !assistant.voiceCallMode) {
+            tools.add(imageGenTool)
         }
         // hang_up_call:仅通话轮由 ChatService 注入(用户已授权 TA 主动挂断);普通聊天轮不出现
         if (options.contains(LocalToolOption.HangUpCall) && conversationId != null) {

@@ -515,6 +515,141 @@ internal fun AssistantBasicContent(
                         )
                     }
                 )
+                HorizontalDivider()
+                // 生图:每助手独立开关(默认关),小手机模式内可用;长文模式整组隐藏
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("生图")
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = "新 · 默认关",
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                    },
+                    description = {
+                        Text("开启后输入栏出现生图按钮（你写提示词在当前对话生图）；TA 同时获得 generate_image 工具可自己写提示词生图，图片都显示在当前对话。")
+                    },
+                    tail = {
+                        Switch(
+                            checked = assistant.imageGenEnabled,
+                            onCheckedChange = { onUpdate(assistant.copy(imageGenEnabled = it)) }
+                        )
+                    }
+                )
+                HorizontalDivider()
+                // 消息分条:小手机模式内可用;长文模式整组隐藏且运行时强制关闭(数值保留)
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = {
+                        Text(stringResource(R.string.assistant_page_split_messages))
+                    },
+                    description = {
+                        Text(stringResource(R.string.assistant_page_split_messages_desc))
+                    },
+                    tail = {
+                        Switch(
+                            checked = assistant.splitMessages,
+                            onCheckedChange = {
+                                onUpdate(
+                                    assistant.copy(
+                                        splitMessages = it
+                                    )
+                                )
+                            }
+                        )
+                    }
+                )
+                if (assistant.splitMessages) {
+                    FormItem(
+                        modifier = Modifier.padding(8.dp),
+                        label = {
+                            Text(stringResource(R.string.assistant_page_split_mode))
+                        },
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = { onUpdate(assistant.copy(splitMode = "auto")) },
+                                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                                    contentColor = if (assistant.splitMode == "auto")
+                                        androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                    else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                            ) {
+                                Text(stringResource(R.string.assistant_page_split_mode_auto))
+                            }
+                            TextButton(
+                                onClick = { onUpdate(assistant.copy(splitMode = "force")) },
+                                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                                    contentColor = if (assistant.splitMode == "force")
+                                        androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                    else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                            ) {
+                                Text(stringResource(R.string.assistant_page_split_mode_force))
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    if (assistant.splitMode != "force") FormItem(
+                        modifier = Modifier.padding(8.dp),
+                        label = {
+                            Text(stringResource(R.string.assistant_page_split_prompt))
+                        },
+                        description = {
+                            Text(stringResource(R.string.assistant_page_custom_prompt_hint))
+                        },
+                    ) {
+                        OutlinedTextField(
+                            value = assistant.splitPrompt ?: "",
+                            onValueChange = { text ->
+                                onUpdate(assistant.copy(splitPrompt = text))
+                            },
+                            placeholder = {
+                                Text(stringResource(R.string.assistant_page_split_prompt_hint))
+                            },
+                            minLines = 4,
+                            maxLines = 12,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextButton(onClick = {
+                            onUpdate(assistant.copy(splitPrompt = me.rerere.rikkahub.service.SPLIT_MESSAGES_PROMPT))
+                        }) {
+                            Text(stringResource(R.string.assistant_page_prompt_reset))
+                        }
+                    }
+                }
+                HorizontalDivider()
+                // 语音波纹按钮(语音转文字)每助手独立开关:null = 跟随全局偏好设置;小手机模式内可用
+                FormItem(
+                    modifier = Modifier.padding(8.dp),
+                    label = {
+                        Text("语音波纹按钮")
+                    },
+                    description = {
+                        Text("输入框旁的语音转文字按键;关闭后该助手不显示此图标(未设置时跟随 设置→偏好设置 的全局开关)")
+                    },
+                    tail = {
+                        Switch(
+                            checked = assistant.showAsrWaveButton
+                                ?: LocalSettings.current.displaySetting.showAsrInputButton,
+                            onCheckedChange = {
+                                onUpdate(assistant.copy(showAsrWaveButton = it))
+                            }
+                        )
+                    }
+                )
             }
             // 长文模式收纳结束
 
@@ -523,7 +658,7 @@ internal fun AssistantBasicContent(
                     modifier = Modifier.padding(8.dp),
                     label = { Text("已收纳") },
                     description = {
-                        Text("发现页入口、时间轴、我的世界、生命体征、内心世界、语音服务、语音通话、游戏室、自主唤醒（含顶栏时钟）。数值保留，切回小手机模式恢复。")
+                        Text("发现页入口、时间轴、我的世界、生命体征、内心世界、语音服务、语音通话、游戏室、生图、消息分条、语音波纹按钮、自主唤醒（含顶栏时钟）。数值保留，切回小手机模式恢复。")
                     },
                 )
             }
@@ -763,88 +898,6 @@ internal fun AssistantBasicContent(
                 }
             )
             HorizontalDivider()
-            FormItem(
-                modifier = Modifier.padding(8.dp),
-                label = {
-                    Text(stringResource(R.string.assistant_page_split_messages))
-                },
-                description = {
-                    Text(stringResource(R.string.assistant_page_split_messages_desc))
-                },
-                tail = {
-                    Switch(
-                        checked = assistant.splitMessages,
-                        onCheckedChange = {
-                            onUpdate(
-                                assistant.copy(
-                                    splitMessages = it
-                                )
-                            )
-                        }
-                    )
-                }
-            )
-            if (assistant.splitMessages) {
-                FormItem(
-                    modifier = Modifier.padding(8.dp),
-                    label = {
-                        Text(stringResource(R.string.assistant_page_split_mode))
-                    },
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            onClick = { onUpdate(assistant.copy(splitMode = "auto")) },
-                            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
-                                contentColor = if (assistant.splitMode == "auto")
-                                    androidx.compose.material3.MaterialTheme.colorScheme.primary
-                                else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                        ) {
-                            Text(stringResource(R.string.assistant_page_split_mode_auto))
-                        }
-                        TextButton(
-                            onClick = { onUpdate(assistant.copy(splitMode = "force")) },
-                            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
-                                contentColor = if (assistant.splitMode == "force")
-                                    androidx.compose.material3.MaterialTheme.colorScheme.primary
-                                else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                        ) {
-                            Text(stringResource(R.string.assistant_page_split_mode_force))
-                        }
-                    }
-                }
-                HorizontalDivider()
-                if (assistant.splitMode != "force") FormItem(
-                    modifier = Modifier.padding(8.dp),
-                    label = {
-                        Text(stringResource(R.string.assistant_page_split_prompt))
-                    },
-                    description = {
-                        Text(stringResource(R.string.assistant_page_custom_prompt_hint))
-                    },
-                ) {
-                    OutlinedTextField(
-                        value = assistant.splitPrompt ?: "",
-                        onValueChange = { text ->
-                            onUpdate(assistant.copy(splitPrompt = text))
-                        },
-                        placeholder = {
-                            Text(stringResource(R.string.assistant_page_split_prompt_hint))
-                        },
-                        minLines = 4,
-                        maxLines = 12,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TextButton(onClick = {
-                        onUpdate(assistant.copy(splitPrompt = me.rerere.rikkahub.service.SPLIT_MESSAGES_PROMPT))
-                    }) {
-                        Text(stringResource(R.string.assistant_page_prompt_reset))
-                    }
-                }
-                HorizontalDivider()
-            }
-            HorizontalDivider()
             // 长文模式:自主唤醒整组收纳
             if (!assistant.isLongFormMode) {
                 FormItem(
@@ -1040,26 +1093,6 @@ internal fun AssistantBasicContent(
                         checked = assistant.showFooterModelInfo,
                         onCheckedChange = {
                             onUpdate(assistant.copy(showFooterModelInfo = it))
-                        }
-                    )
-                }
-            )
-            HorizontalDivider()
-            // 语音波纹按钮(语音转文字)每助手独立开关:null = 跟随全局偏好设置
-            FormItem(
-                modifier = Modifier.padding(8.dp),
-                label = {
-                    Text("语音波纹按钮")
-                },
-                description = {
-                    Text("输入框旁的语音转文字按键;关闭后该助手不显示此图标(未设置时跟随 设置→偏好设置 的全局开关)")
-                },
-                tail = {
-                    Switch(
-                        checked = assistant.showAsrWaveButton
-                            ?: LocalSettings.current.displaySetting.showAsrInputButton,
-                        onCheckedChange = {
-                            onUpdate(assistant.copy(showAsrWaveButton = it))
                         }
                     )
                 }

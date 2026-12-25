@@ -113,6 +113,7 @@ import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowUp02
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Fullscreen
+import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.Zap
 import me.rerere.rikkahub.R
 import me.rerere.common.android.Logging
@@ -159,6 +160,7 @@ fun ChatInput(
     onUpdateChatModel: (Model) -> Unit,
     onUpdateAssistant: (Assistant) -> Unit,
     onMoreClick: () -> Unit,
+    onOpenImageGen: (() -> Unit)? = null,
     onCancelClick: () -> Unit,
     onSendClick: () -> Unit,
     onLongSendClick: () -> Unit,
@@ -537,6 +539,18 @@ fun ChatInput(
                                 onClick = { showStickerPanel = !showStickerPanel }
                             ) {
                                 SimpleFaceIcon()
+                            }
+                        }
+
+                        // 聊天内生图入口:仅小手机模式 + 该助手开启生图开关时显示
+                        if (assistant.imageGenActive && onOpenImageGen != null) {
+                            ActionIconButton(
+                                onClick = onOpenImageGen
+                            ) {
+                                Icon(
+                                    imageVector = HugeIcons.Image02,
+                                    contentDescription = "生图"
+                                )
                             }
                         }
 

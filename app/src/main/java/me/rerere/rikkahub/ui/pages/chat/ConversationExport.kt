@@ -611,6 +611,10 @@ private fun ExportedChatMessage(
                         }
                     }
 
+                    is MessagePartBlock.GeneratedImageBlock -> {
+                        me.rerere.rikkahub.ui.components.message.ChatGeneratedImageBubble(tool = block.tool)
+                    }
+
                     is MessagePartBlock.VoiceBlock -> {
                         // 导出/打印场景语音条不可播放,以占位文本呈现
                         Text("[语音条]")

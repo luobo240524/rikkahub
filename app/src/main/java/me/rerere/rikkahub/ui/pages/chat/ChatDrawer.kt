@@ -464,14 +464,19 @@ fun ChatDrawerContent(
                                 scope.launch { closeDrawerThenNavigate(Screen.Translator) }
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_page_menu_image_generation)) },
-                            leadingIcon = { Icon(HugeIcons.Image02, null) },
-                            onClick = {
-                                showMenuPopup = false
-                                scope.launch { closeDrawerThenNavigate(Screen.ImageGen) }
-                            }
-                        )
+                        // 生图开关:每助手独立(默认关),小手机模式内可用;长文模式隐藏(独立生图页仍保留做画册/高级生图)
+                        val menuAssistant = settings.assistants.firstOrNull { it.id == current.assistantId }
+                            ?: settings.getCurrentAssistant()
+                        if (!menuAssistant.isLongFormMode && menuAssistant.imageGenEnabled) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_page_menu_image_generation)) },
+                                leadingIcon = { Icon(HugeIcons.Image02, null) },
+                                onClick = {
+                                    showMenuPopup = false
+                                    scope.launch { closeDrawerThenNavigate(Screen.ImageGen) }
+                                }
+                            )
+                        }
                         // 语音通话拨打面板:跨助手拨打(仅列已开启通话的助手);发现页/下拉的入口拨打的是当前助手。
                         // 长文模式:发现/语音整组收纳,不显示语音通话入口。
                         if (!settings.getCurrentAssistant().isLongFormMode) {
@@ -485,8 +490,6 @@ fun ChatDrawerContent(
                             )
                         }
                         // 游戏邀请卡:每助手开关(默认关,小手机模式内);绑定当前对话所属助手,由 TA 或助手发起邀请
-                        val menuAssistant = settings.assistants.firstOrNull { it.id == current.assistantId }
-                            ?: settings.getCurrentAssistant()
                         if (!menuAssistant.isLongFormMode && menuAssistant.gameRoomEnabled) {
                             DropdownMenuItem(
                                 text = { Text("游戏邀请") },

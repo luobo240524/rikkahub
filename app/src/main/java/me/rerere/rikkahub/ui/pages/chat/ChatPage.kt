@@ -85,6 +85,7 @@ import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.stickers.StickerStore
 import me.rerere.rikkahub.service.ChatError
 import me.rerere.rikkahub.ui.components.ai.ChatAttachmentPickerActions
+import me.rerere.rikkahub.ui.components.ai.ChatImageGenSheet
 import me.rerere.rikkahub.ui.components.ai.ChatInput
 import me.rerere.rikkahub.ui.components.ai.FilesPicker
 import me.rerere.rikkahub.ui.components.ai.SearchMode
@@ -315,6 +316,7 @@ private fun ChatPageContent(
     val stickers = stickerStore.stickers.collectAsStateWithLifecycle().value.sortedByDescending { it.pinned }
     val assistant = setting.getCurrentAssistant()
     var showFilesSheet by remember { mutableStateOf(false) }
+    var showImageGenSheet by remember { mutableStateOf(false) }
     val attachmentPickerActions = rememberChatAttachmentPickerActions(
         inputState = inputState,
         setting = setting,
@@ -474,6 +476,9 @@ private fun ChatPageContent(
                     },
                     onMoreClick = {
                         showFilesSheet = true
+                    },
+                    onOpenImageGen = {
+                        showImageGenSheet = true
                     },
                     stickers = stickers,
                     stickerUrl = { sticker -> stickerStore.fileUrl(sticker) },
@@ -646,6 +651,34 @@ private fun ChatPageContent(
                     )
                 },
                 onDismiss = { showFilesSheet = false },
+            )
+        }
+        if (showImageGenSheet && assistant.imageGenActive) {
+            ChatImageGenSheet(
+                settings = setting,
+                onUpdateModel = { model ->
+                    vm.updateSettings(setting.copy(imageGenerationModelId = model.id))
+                },
+                onGenerated = { prompt, fileUrl, modelName ->
+                    showImageGenSheet = false
+                    val parts = listOf(
+                        UIMessagePart.Text(prompt),
+                        UIMessagePart.Image(
+                            url = fileUrl,
+                            metadata = buildJsonObject {
+                                put("generated_image", true)
+                                put("prompt", prompt)
+                                put("image_model", modelName)
+                            }
+                        )
+                    )
+                    vm.handleMessageSend(content = parts, answer = false)
+                    scope.launch {
+                        delay(100)
+                        chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
+                    }
+                },
+                onDismiss = { showImageGenSheet = false },
             )
         }
         // 一起听悬浮播放器(全页悬浮层:悬浮球可拖动/点按展开/左滑关闭,无播放时整层隐藏)

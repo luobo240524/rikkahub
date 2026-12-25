@@ -450,8 +450,8 @@ class GenerationLoop(
                     appendLine()
                     append(prompt)
                 }
-                // 消息分条指令：force=强制分条；auto=用户自定义优先，留空用默认
-                if (assistant.splitMessages && assistant.splitMode != "force") {
+                // 消息分条指令：force=强制分条；auto=用户自定义优先，留空用默认；长文模式整组收纳
+                if (assistant.splitMessagesEffective && assistant.splitMode != "force") {
                     // force 模式由系统硬拆，无需提示词
                     appendLine()
                     append(

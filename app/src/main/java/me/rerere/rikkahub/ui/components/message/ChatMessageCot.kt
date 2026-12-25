@@ -15,6 +15,8 @@ internal const val GROUP_CHAT_INVITE_TOOL_NAME = "group_chat_invite"
 
 internal const val GAME_ROOM_INVITE_TOOL_NAME = "game_room_invite"
 
+internal const val IMAGE_GEN_TOOL_NAME = "generate_image"
+
 /**
  * 思考步骤类型，用于分组 Reasoning、客户端 Tool 和 ServerTool
  */
@@ -57,6 +59,9 @@ sealed interface MessagePartBlock {
         val part: UIMessagePart.Text? = null,
         val index: Int,
     ) : MessagePartBlock
+
+    /** 成功执行的 generate_image 工具调用, 在正文中展示独立助手图片气泡(图片 + 提示词) */
+    data class GeneratedImageBlock(val tool: UIMessagePart.Tool, val index: Int) : MessagePartBlock
 }
 
 /**
@@ -98,6 +103,9 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
                 } else if (part.isSuccessfulGameInvite()) {
                     flushThinkingSteps()
                     result.add(MessagePartBlock.GameInviteBlock(tool = part, index = index))
+                } else if (part.isSuccessfulGeneratedImage()) {
+                    flushThinkingSteps()
+                    result.add(MessagePartBlock.GeneratedImageBlock(tool = part, index = index))
                 } else {
                     currentThinkingSteps.add(ThinkingStep.ToolStep(part))
                 }
@@ -199,6 +207,11 @@ private fun UIMessagePart.Tool.isSuccessfulGameInvite(): Boolean {
         JsonInstant.parseToJsonElement(outputText) as? JsonObject
     }.getOrNull() ?: return false
     return (result.get("ok") as? JsonPrimitive)?.booleanOrNull == true
+}
+
+private fun UIMessagePart.Tool.isSuccessfulGeneratedImage(): Boolean {
+    if (toolName != IMAGE_GEN_TOOL_NAME || !isExecuted) return false
+    return output.any { it is UIMessagePart.Image && it.url.isNotBlank() }
 }
 
 /** 游戏邀请工具输出里的字段(invite_id / kind / message) */
