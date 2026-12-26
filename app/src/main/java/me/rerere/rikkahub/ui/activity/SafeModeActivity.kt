@@ -347,7 +347,7 @@ class SafeModeActivity : ComponentActivity() {
                 runCatching {
                     db.openHelper.writableDatabase.query(
                         "SELECT n.id, n.conversation_id, length(n.messages) AS len, c.title, n.messages " +
-                            "FROM message_node n LEFT JOIN conversation c ON c.id = n.conversation_id " +
+                            "FROM message_node n LEFT JOIN ConversationEntity c ON c.id = n.conversation_id " +
                             "ORDER BY len DESC LIMIT 5"
                     ).use { c ->
                         sb.appendLine("== 最大消息行 ==")
