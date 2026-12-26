@@ -46,6 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import me.rerere.rikkahub.R
+import me.rerere.ai.ui.UIMessage
+import me.rerere.rikkahub.utils.JsonInstant
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +61,25 @@ import me.rerere.rikkahub.RouteActivity
 import me.rerere.rikkahub.utils.CrashHandler
 import org.koin.android.ext.android.inject
 import kotlin.uuid.Uuid
+
+private fun describePart(part: me.rerere.ai.ui.UIMessagePart): String = when (part) {
+    is me.rerere.ai.ui.UIMessagePart.Text -> "Text(${part.text.length})"
+    is me.rerere.ai.ui.UIMessagePart.Image -> "Image(${part.url.length})"
+    is me.rerere.ai.ui.UIMessagePart.Tool ->
+        "Tool(in=${part.input.length},out=${part.output.sumOf { partSize(it) }},meta=${part.metadata?.toString()?.length ?: 0})"
+    is me.rerere.ai.ui.UIMessagePart.ServerTool ->
+        "ServerTool(in=${part.input?.toString()?.length ?: 0},out=${part.output?.toString()?.length ?: 0},meta=${part.metadata?.toString()?.length ?: 0})"
+    else -> "${part::class.simpleName}(meta=${part.metadata?.toString()?.length ?: 0})"
+}
+
+private fun partSize(part: me.rerere.ai.ui.UIMessagePart): Int = when (part) {
+    is me.rerere.ai.ui.UIMessagePart.Text -> part.text.length
+    is me.rerere.ai.ui.UIMessagePart.Image -> part.url.length
+    is me.rerere.ai.ui.UIMessagePart.Tool -> part.input.length + part.output.sumOf { partSize(it) }
+    is me.rerere.ai.ui.UIMessagePart.ServerTool ->
+        (part.input?.toString()?.length ?: 0) + (part.output?.toString()?.length ?: 0)
+    else -> part.metadata?.toString()?.length ?: 0
+}
 
 class SafeModeActivity : ComponentActivity() {
     private val settingsStore by inject<SettingsStore>()
@@ -281,6 +302,21 @@ class SafeModeActivity : ComponentActivity() {
                             else -> "REASON_${info.reason}"
                         }
                         sb.appendLine("- $name status=${info.status} at=${fmt.format(java.util.Date(info.timestamp))} desc=${info.description ?: ""}")
+                        // ANR/CRASH 的主线程堆栈：系统保存在 ApplicationExitInfo.traceInputStream，
+                        // 以前诊断报告没读它，导致只知道“卡了 20s”不知道卡在哪一行。
+                        if (android.os.Build.VERSION.SDK_INT >= 30 &&
+                            (info.reason == 4 || info.reason == 5 || info.reason == 6)
+                        ) {
+                            runCatching {
+                                info.traceInputStream?.bufferedReader()?.use { reader ->
+                                    val trace = reader.readText()
+                                    if (trace.isNotBlank()) {
+                                        sb.appendLine("-- trace(reason=${info.reason}) --")
+                                        sb.appendLine(trace.take(20_000))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -307,6 +343,29 @@ class SafeModeActivity : ComponentActivity() {
                         }
                     }
                 }.onFailure { sb.appendLine("== 数据库统计 == 查询失败: ${it.message}") }
+                // 最大的几条消息行：判断 396MB 库里是“巨型 base64/文本”还是正常累积。
+                runCatching {
+                    db.openHelper.writableDatabase.query(
+                        "SELECT n.id, n.conversation_id, length(n.messages) AS len, c.title, n.messages " +
+                            "FROM message_node n LEFT JOIN conversation c ON c.id = n.conversation_id " +
+                            "ORDER BY len DESC LIMIT 5"
+                    ).use { c ->
+                        sb.appendLine("== 最大消息行 ==")
+                        while (c.moveToNext()) {
+                            val id = c.getString(0)
+                            val convId = c.getString(1)
+                            val len = c.getLong(2)
+                            val title = c.getString(3)
+                            val json = c.getString(4)
+                            val parts = runCatching {
+                                JsonInstant.decodeFromString<List<UIMessage>>(json).joinToString("; ") { msg ->
+                                    msg.parts.joinToString("+") { part -> describePart(part) }
+                                }
+                            }.getOrElse { "decode failed: ${it.message}" }
+                            sb.appendLine("- len=$len conv=$convId title=$title parts=$parts")
+                        }
+                    }
+                }.onFailure { sb.appendLine("== 最大消息行 == 查询失败: ${it.message}") }
             }
             runCatching {
                 sb.appendLine("== 最近内存日志 ==")

@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.web
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import me.rerere.common.android.Logging
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.files.FilesManager
@@ -44,6 +46,7 @@ class WebServerManager(
     private val settingsStore: SettingsStore,
     private val filesManager: FilesManager
 ) {
+    @Volatile
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
     private val nsdRegistrar = NsdServiceRegistrar(context)
 
@@ -60,7 +63,7 @@ class WebServerManager(
             return
         }
 
-        appScope.launch {
+        appScope.launch(Dispatchers.IO) {
             // 仅本机模式绑定回环地址
             val host = if (localhostOnly) HOST_LOOPBACK else HOST_ALL_INTERFACES
             val baseState = WebServerState(
@@ -68,6 +71,7 @@ class WebServerManager(
                 serviceName = serviceName,
                 localhostOnly = localhostOnly
             )
+            val startedAt = SystemClock.elapsedRealtime()
             try {
                 _state.value = _state.value.copy(isLoading = true)
                 Log.i(TAG, "Starting web server on $host:$port")
@@ -76,9 +80,14 @@ class WebServerManager(
                     _state.value = baseState.copy(error = "Port $port is already in use")
                     return@launch
                 }
+                val portCheckedAt = SystemClock.elapsedRealtime()
                 server = startWebServer(port = port, host = host) {
                     configureWebApi(context, chatService, conversationRepo, folderRepo, settingsStore, filesManager)
                 }.start(wait = false)
+                Logging.log(
+                    TAG,
+                    "start: portCheck=${portCheckedAt - startedAt}ms, ktorStart=${SystemClock.elapsedRealtime() - portCheckedAt}ms"
+                )
 
                 _state.value = baseState.copy(isRunning = true)
                 // 仅局域网模式注册 mDNS
@@ -114,7 +123,7 @@ class WebServerManager(
     fun stop() {
         _state.value =
             _state.value.copy(isRunning = false, isLoading = true, hostname = null, address = null, error = null)
-        appScope.launch {
+        appScope.launch(Dispatchers.IO) {
             try {
                 Log.i(TAG, "Stopping web server")
                 server?.stop(1000, 2000)

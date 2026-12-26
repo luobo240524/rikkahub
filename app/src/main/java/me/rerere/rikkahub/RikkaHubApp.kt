@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.ComposeFoundationFlags
@@ -26,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import me.rerere.common.android.appTempFolder
+import me.rerere.common.android.Logging
 import me.rerere.rikkahub.di.appModule
 import me.rerere.rikkahub.di.dataSourceModule
 import me.rerere.rikkahub.di.repositoryModule
@@ -39,6 +41,7 @@ import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.rikkahub.service.WebServerService
 import me.rerere.rikkahub.utils.CrashHandler
 import me.rerere.rikkahub.utils.DatabaseUtil
+import me.rerere.rikkahub.utils.MainThreadWatchdog
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.workspace.WorkspaceManager
 import org.koin.android.ext.android.get
@@ -78,9 +81,12 @@ class RikkaHubApp : Application() {
     }
 
     override fun onCreate() {
+        val onCreateStart = SystemClock.elapsedRealtime()
         // 构建版本戳：Logs 页可见，用于确认安装的包版本
         android.util.Log.i("BUILD", "APP BUILD: r181 2026-11-01 safemode-repair-fix-rawquery")
         me.rerere.common.android.Logging.log("BUILD", "APP BUILD: r181 2026-11-01 safemode-repair-fix-rawquery")
+        // 主线程卡顿看门狗：抓 ANR 时拿不到的系统主线程栈，写进 crash-safe 日志
+        MainThreadWatchdog.start()
         // native 崩溃诊断：Java 层 CrashHandler 抓不到 native crash（SIGSEGV 等），
         // 通过系统 ApplicationExitInfo 读上次退出原因写进 Logs。
         // 用途：重试闪退（换模型可复现/可绕过）但 Logs 无 CRASH → 疑似 native，
@@ -107,6 +113,35 @@ class RikkaHubApp : Application() {
                 }
             }
         }
+        // ANR 的主线程堆栈：系统通过 ApplicationExitInfo.traceInputStream 提供（API 30+），
+        // 但普通诊断导出以前没读它。这里按退出时间戳只落一次，写进 crash-safe 日志，
+        // 下次导出诊断即可直接看到卡在哪一行。
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            runCatching {
+                val am = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                val last = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull()
+                if (last != null && last.reason == android.app.ApplicationExitInfo.REASON_ANR) {
+                    val prefs = getSharedPreferences("anr_trace", MODE_PRIVATE)
+                    val key = "logged_${last.timestamp}"
+                    if (!prefs.getBoolean(key, false)) {
+                        prefs.edit().putBoolean(key, true).apply()
+                        Thread {
+                            runCatching {
+                                last.traceInputStream?.bufferedReader()?.use { reader ->
+                                    val trace = reader.readText()
+                                    if (trace.isNotBlank()) {
+                                        Logging.logSync(
+                                            "ANR-TRACE",
+                                            "at=${last.timestamp} desc=${last.description}\n" + trace.take(20_000)
+                                        )
+                                    }
+                                }
+                            }
+                        }.start()
+                    }
+                }
+            }
+        }
 
         super.onCreate()
         // 共同阅读:pdfbox-android 初始化(字体资源加载,解析 PDF 前必须调)
@@ -129,6 +164,7 @@ class RikkaHubApp : Application() {
             Log.e(TAG, "Backup restore rolled back", e)
             Toast.makeText(this, "备份恢复失败，已保留原数据。请重新导入备份。", Toast.LENGTH_LONG).show()
         }
+        Logging.log("StartupTiming", "onCreate: restore=${SystemClock.elapsedRealtime() - onCreateStart}ms")
         try {
             startKoin {
                 androidLogger()
@@ -144,6 +180,7 @@ class RikkaHubApp : Application() {
             launchCrashReport()
             return
         }
+        Logging.log("StartupTiming", "onCreate: startKoin=${SystemClock.elapsedRealtime() - onCreateStart}ms")
 
         // 启动自修复：清理生图流式残留的巨型 base64（裸 base64 绕过落库清理被写进
         // message_node，导致打开该对话永久 ANR，重装无法自愈）。
@@ -156,6 +193,16 @@ class RikkaHubApp : Application() {
                 val result = me.rerere.rikkahub.data.db.DatabaseRepair.repairGiantBase64(this@RikkaHubApp, db)
                 Log.i(TAG, "startup database repair done scanned=${result.first} cleaned=${result.second}")
             }.onFailure { Log.e(TAG, "startup database repair failed", it) }
+
+            // WAL 可能被一次巨型写入（FTS 重建/历史修复）撑到几百 MB；启动时在 IO 线程
+            // 截断一次，避免下次冷启动恢复 WAL 时把数据库打开拖慢。失败静默。
+            runCatching {
+                val db = org.koin.core.context.GlobalContext.get()
+                    .get<me.rerere.rikkahub.data.db.AppDatabase>()
+                db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+                val wal = File(getDatabasePath("rikka_hub").path + "-wal")
+                Logging.log("StartupTiming", "WAL checkpoint done, walBytes=${wal.length()}")
+            }.onFailure { Logging.log("StartupTiming", "WAL checkpoint failed: ${it.message}") }
         }
 
         // (crash handler 已挪到 onCreate 最前面)
@@ -230,6 +277,8 @@ class RikkaHubApp : Application() {
 
         // Increment launch count
         incrementLaunchCount()
+
+        Logging.log("StartupTiming", "onCreate: total=${SystemClock.elapsedRealtime() - onCreateStart}ms")
 
         // Composer.setDiagnosticStackTraceMode(ComposeStackTraceMode.Auto)
     }
@@ -331,6 +380,7 @@ class RikkaHubApp : Application() {
                         putExtra(WebServerService.EXTRA_PORT, settings.webServerPort)
                         putExtra(WebServerService.EXTRA_LOCALHOST_ONLY, settings.webServerLocalhostOnly)
                     }
+                    Logging.log("StartupTiming", "startWebServerIfEnabled: calling startForegroundService")
                     startForegroundService(intent)
                 }
             }.onFailure {

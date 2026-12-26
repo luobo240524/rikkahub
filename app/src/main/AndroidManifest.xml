@@ -113,6 +113,13 @@
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
 
+      <!-- 安全模式快捷方式兜底：部分桌面只按 action 解析静态快捷方式，
+           缺这个 filter 会报“未安装应用”，导致长按图标进不去安全模式。 -->
+      <intent-filter>
+        <action android:name="me.rerere.rikkahub.action.SAFE_MODE" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+
       <meta-data
         android:name="android.app.shortcuts"
         android:resource="@xml/shortcuts" />

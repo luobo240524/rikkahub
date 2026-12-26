@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -16,6 +17,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.rerere.common.android.Logging
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.WEB_SERVER_NOTIFICATION_CHANNEL_ID
 import me.rerere.rikkahub.data.datastore.SettingsStore
@@ -47,17 +50,30 @@ class WebServerService : Service() {
             ACTION_START -> {
                 val port = intent.getIntExtra(EXTRA_PORT, 8080)
                 val localhostOnly = intent.getBooleanExtra(EXTRA_LOCALHOST_ONLY, false)
+                val startedAt = SystemClock.elapsedRealtime()
                 if (!startForegroundCompat()) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                Logging.log(
+                    TAG,
+                    "onStartCommand: startForeground ${SystemClock.elapsedRealtime() - startedAt}ms, resolving manager off main"
+                )
                 startObservingState()
-                webServerManager.start(port = port, localhostOnly = localhostOnly)
+                // 关键：WebServerManager 依赖 ChatService 整张 Koin 图，首次解析会连带构造
+                // ExoPlayer/OkHttp/贴纸索引等重对象。放主线程在启动期可能卡 20s 直接 ANR，
+                // 这里整体挪到后台线程；startForeground 已在上方主线程完成，不违反 FGS 时限。
+                serviceScope.launch(Dispatchers.Default) {
+                    val resolveAt = SystemClock.elapsedRealtime()
+                    val manager = webServerManager
+                    Logging.log(TAG, "WebServerManager resolved in ${SystemClock.elapsedRealtime() - resolveAt}ms")
+                    manager.start(port = port, localhostOnly = localhostOnly)
+                }
             }
 
             ACTION_STOP -> {
-                webServerManager.stop()
-                serviceScope.launch {
+                serviceScope.launch(Dispatchers.Default) {
+                    webServerManager.stop()
                     settingsStore.update { it.copy(webServerEnabled = false) }
                 }
                 // 不立即 stopSelf，等状态流检测到停止后再结束
@@ -69,16 +85,16 @@ class WebServerService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                serviceScope.launch {
+                serviceScope.launch(Dispatchers.Default) {
                     val settings = settingsStore.settingsFlowRaw.first()
                     if (settings.webServerEnabled) {
-                        startObservingState()
+                        withContext(Dispatchers.Main) { startObservingState() }
                         webServerManager.start(
                             port = settings.webServerPort,
                             localhostOnly = settings.webServerLocalhostOnly
                         )
                     } else {
-                        stopSelf()
+                        withContext(Dispatchers.Main) { stopSelf() }
                     }
                 }
             }
@@ -108,7 +124,10 @@ class WebServerService : Service() {
             // 部分 OEM ROM (如 realme UI/ColorOS) 会在系统侧拒绝 FGS 类型权限，
             // 即使 Manifest 已声明 FOREGROUND_SERVICE_SPECIAL_USE 也会抛 SecurityException
             Log.e(TAG, "Failed to start foreground service", e)
-            webServerManager.reportError("Failed to start foreground service: ${e.message}")
+            // reportError 会触发 WebServerManager 的 Koin 解析，失败路径也不能占主线程
+            serviceScope.launch(Dispatchers.Default) {
+                webServerManager.reportError("Failed to start foreground service: ${e.message}")
+            }
             false
         }
     }

@@ -78,6 +78,7 @@ import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.context.Navigator
 import me.rerere.rikkahub.ui.hooks.readBooleanPreference
 import me.rerere.rikkahub.ui.hooks.readStringPreference
+import me.rerere.common.android.Logging
 import me.rerere.rikkahub.ui.hooks.rememberCustomAsrState
 import me.rerere.rikkahub.ui.hooks.rememberCustomTtsState
 import me.rerere.rikkahub.ui.pages.assistant.AssistantPage
@@ -319,16 +320,21 @@ class RouteActivity : ComponentActivity() {
         }
         val migrationState by DatabaseMigrationTracker.state.collectAsStateWithLifecycle()
 
+        val createNewConversation = readBooleanPreference("create_new_conversation_on_start", true)
+        val lastConversationId = readStringPreference("lastConversationId", null)
         val startScreen = Screen.Chat(
-            id = if (readBooleanPreference("create_new_conversation_on_start", true)) {
+            id = if (createNewConversation) {
                 Uuid.random().toString()
             } else {
-                readStringPreference(
-                    "lastConversationId",
-                    Uuid.random().toString()
-                ) ?: Uuid.random().toString()
+                lastConversationId ?: Uuid.random().toString()
             }
         )
+        LaunchedEffect(createNewConversation, lastConversationId) {
+            Logging.log(
+                "StartupTiming",
+                "startScreen createNew=$createNewConversation lastConversationId=$lastConversationId"
+            )
+        }
 
         val backStack = rememberNavBackStack(startScreen)
         SideEffect {

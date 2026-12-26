@@ -54,6 +54,13 @@ internal object AppDatabaseFactory {
                             }
                         }
                     }
+                    // WAL 文件上限：没有这个上限时，一次大写入（FTS 重建/修复）能把 WAL
+                    // 撑到几百 MB，之后每次冷启动恢复 WAL 都会拖慢数据库打开。
+                    // 该 PRAGMA 会返回结果行，必须用 query（execSQL 会抛 Queries can be
+                    // performed using query or rawQuery methods only）。
+                    runCatching {
+                        db.query("PRAGMA journal_size_limit = 16777216").use { it.moveToFirst() }
+                    }.onFailure { android.util.Log.w("AppDatabase", "journal_size_limit failed", it) }
                     db.execSQL(
                         """
                         CREATE VIRTUAL TABLE IF NOT EXISTS message_fts USING fts5(

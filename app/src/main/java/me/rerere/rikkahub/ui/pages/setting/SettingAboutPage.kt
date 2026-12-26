@@ -6,7 +6,6 @@ import me.rerere.hugeicons.stroke.Earth
 import me.rerere.hugeicons.stroke.File02
 import me.rerere.hugeicons.stroke.Github
 import me.rerere.hugeicons.stroke.SmartPhone01
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,6 +43,7 @@ import me.rerere.rikkahub.BuildConfig
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.ui.components.nav.BackButton
+import me.rerere.rikkahub.ui.activity.SafeModeActivity
 import me.rerere.rikkahub.ui.components.easteregg.EmojiBurstHost
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.context.LocalNavController
@@ -125,10 +125,19 @@ fun SettingAboutPage() {
                                         position.y + size.height / 2f
                                     )
                                 }
-                                .clickable {
-                                    onBurst(logoCenterPx)
-                                    soundEffectPlayer.play(soundOptions.random())
-                                }
+                                .combinedClickable(
+                                    onClick = {
+                                        onBurst(logoCenterPx)
+                                        soundEffectPlayer.play(soundOptions.random())
+                                    },
+                                    // 隐藏的安全模式入口：部分桌面长按快捷方式报“未安装应用”，
+                                    // 这里保留一条不依赖桌面解析的入口。
+                                    onLongClick = {
+                                        context.startActivity(
+                                            android.content.Intent(context, SafeModeActivity::class.java)
+                                        )
+                                    },
+                                )
                         )
 
                         Text(

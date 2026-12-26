@@ -2,6 +2,7 @@ package me.rerere.rikkahub.service
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.work.ExistingWorkPolicy
@@ -464,6 +465,7 @@ class ChatService(
     // ---- 初始化对话 ----
 
     suspend fun initializeConversation(conversationId: Uuid) {
+        val startedAt = SystemClock.elapsedRealtime()
         sessionManager.withSession(conversationId) { session ->
             session.initialize {
                 conversationRepo.getConversationById(conversationId) ?: run {
@@ -478,6 +480,16 @@ class ChatService(
                 }
             }
             settingsStore.updateAssistant(session.state.value.assistantId)
+        }
+        // 冷启动卡顿排查：加载慢或会话很大时记一笔，便于判断 ANR 是否发生在恢复大对话
+        val conversation = getConversationFlow(conversationId).value
+        val elapsed = SystemClock.elapsedRealtime() - startedAt
+        if (elapsed > 800 || conversation.messageNodes.size > 500) {
+            Logging.log(
+                "ChatLoad",
+                "conversation=$conversationId load=${elapsed}ms " +
+                    "nodes=${conversation.messageNodes.size} messages=${conversation.currentMessages.size}"
+            )
         }
     }
 

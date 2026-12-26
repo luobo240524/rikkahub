@@ -3,6 +3,7 @@
     <shortcut
         android:shortcutId="safe_mode"
         android:enabled="true"
+        android:icon="@drawable/ic_stat_sonder"
         android:shortcutShortLabel="@string/shortcut_safe_mode"
         android:shortcutLongLabel="@string/shortcut_safe_mode">
         <intent
