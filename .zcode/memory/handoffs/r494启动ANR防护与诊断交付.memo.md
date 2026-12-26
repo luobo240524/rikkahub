@@ -1,7 +1,7 @@
 ---
 summary: r494 启动 ANR 防护与诊断交付
 created: 2026-12-26 12:52
-updated: 2026-12-26 12:52
+updated: 2026-12-26 13:00
 status: active
 ---
 
@@ -23,6 +23,13 @@ status: active
 - 用户确认生图入口是**独立生图页**，图片作为附件发到聊天：`createChatFilesByContents` 复制到 `files/upload` 并存 `file://` URL，`gen_media` 只存相对路径；**不写 base64 进 `message_node`**，与 DB 膨胀无直接关系。
 - 12:11 诊断（安全模式导出）显示：DB 395.8MB，WAL 已 0.7MB（修复生效），`message_node` rows=40149、maxRowLen=281726（275KB）；此前 301MB WAL 是异常大写入/未 checkpoint。275KB 行的构成待 r494 诊断的「最大消息行」确认（可能是大文本/工具输出，不一定是 base64）。
 - ANR 记录：`WebServerService` 启动执行 20002ms 超时（10:06:10→10:06:30），10:06:37 关闭、10:06:39 重启后不复现；当时主线程卡点缺堆栈，r494 的 ANR-TRACE/MainStall/StartupTiming 将给出直接证据。
+
+## Decisions
+
+- **主线程卸载**：`WebServerService` 的 `WebServerManager` 解析（连带 ChatService 全图）与 Ktor 启停移到后台线程；`startForeground` 仍留主线程，避免违反 FGS 时限。
+- **诊断优先于猜测**：ANR 原因未定位前，不继续盲改业务路径；用 `ApplicationExitInfo.traceInputStream`、`MainStall` watchdog、`StartupTiming` 打点、最大消息行统计拿到直接证据再动刀。
+- **安全模式入口不依赖桌面**：补 `SAFE_MODE` intent-filter + 快捷方式图标，并加设置→关于长按 Logo 的隐藏入口；桌面兼容问题不应再阻断急救通道。
+- **数据库不自动 VACUUM**：启动只在 IO 线程做 `wal_checkpoint(TRUNCATE)` 并设 `journal_size_limit=16MB`；VACUUM 仍只在安全模式手动执行，避免冷启动额外卡顿。
 
 ## Pitfalls
 
