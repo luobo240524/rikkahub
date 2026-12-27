@@ -2,7 +2,7 @@
 summary: r494 启动 ANR 防护与诊断交付
 created: 2026-12-26 12:52
 updated: 2026-12-26 13:00
-status: active
+status: absorbed
 ---
 
 # r494 启动 ANR 防护与诊断交付
