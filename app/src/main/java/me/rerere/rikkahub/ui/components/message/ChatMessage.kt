@@ -471,23 +471,29 @@ private fun MessagePartsBlock(
     // Render parts in original order (group thinking/tool as chain-of-thought)
     // 显示层分条：数据只存一条消息，渲染时按 <split/> 标记拆成多条文本部件（各成气泡）。
     // 分条关闭时仅清理标记（模型偶发输出的标记不应原样显示）
-    val displayParts = when {
-        role == MessageRole.ASSISTANT && assistant?.splitMessagesEffective == true -> {
-            parts.flatMap { p ->
-                if (p is UIMessagePart.Text) {
-                    splitDisplaySegments(p.text, assistant.splitMode == "force")
-                        .map { seg -> UIMessagePart.Text(seg) }
-                } else {
-                    listOf(p)
+    // r495:结果只随「部件内容/角色/分条开关」变化——缓存后普通重组不再对全文重跑正则
+    // (此前每次重组每个文本部件都要重扫一遍,分条关闭时的清理正则反而最贵:2 千字 0.3ms、2 万字 3ms)
+    val splitEnabled = role == MessageRole.ASSISTANT && assistant?.splitMessagesEffective == true
+    val forceSplit = assistant?.splitMode == "force"
+    val displayParts = remember(parts, role, splitEnabled, forceSplit) {
+        when {
+            splitEnabled -> {
+                parts.flatMap { p ->
+                    if (p is UIMessagePart.Text) {
+                        splitDisplaySegments(p.text, forceSplit)
+                            .map { seg -> UIMessagePart.Text(seg) }
+                    } else {
+                        listOf(p)
+                    }
                 }
             }
-        }
-        role == MessageRole.ASSISTANT -> {
-            parts.map { p ->
-                if (p is UIMessagePart.Text) UIMessagePart.Text(stripSplitMarkers(p.text)) else p
+            role == MessageRole.ASSISTANT -> {
+                parts.map { p ->
+                    if (p is UIMessagePart.Text) UIMessagePart.Text(stripSplitMarkers(p.text)) else p
+                }
             }
+            else -> parts
         }
-        else -> parts
     }
     val groupedParts = remember(displayParts) { displayParts.groupMessageParts() }
     // 玻璃样式计算提升至此：ThinkingBlock(思考/工具卡)与 ContentBlock(文本气泡)共用

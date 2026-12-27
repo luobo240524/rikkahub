@@ -42,6 +42,10 @@ private val FORCE_SPLIT_PROTECTED = Regex(
 
 private const val FORCE_SPLIT_MAX_CHARS = 60
 
+// 强制分条的段落/句子边界正则:预编译复用(此前在循环里每次调用都新建 Regex,r495 提出)
+private val FORCE_SPLIT_PARAGRAPH = Regex("\n\n+")
+private val FORCE_SPLIT_SENTENCE = Regex("(?<=[。！？!?；;])\\s*")
+
 /**
  * 强制分条：客户端按段落/句子边界硬拆文本（不依赖模型配合）。
  * - 代码块（含流式未闭合）单独成一条，行内代码、裸 SVG 不被拆开
@@ -72,7 +76,7 @@ fun forceSplitText(text: String): List<String> {
         if (s.isNotEmpty()) result.add(s)
         buf.setLength(0)
     }
-    for (block in protectedText.split(Regex("\n\n+"))) {
+    for (block in protectedText.split(FORCE_SPLIT_PARAGRAPH)) {
         val b = block.trim()
         if (b.isEmpty()) continue
         if (b.startsWith("```") || b.startsWith("|") || b.length <= FORCE_SPLIT_MAX_CHARS) {
@@ -80,7 +84,7 @@ fun forceSplitText(text: String): List<String> {
             result.add(b)
             continue
         }
-        val sentences = Regex("(?<=[。！？!?；;])\\s*").split(b).filter { it.isNotBlank() }
+        val sentences = FORCE_SPLIT_SENTENCE.split(b).filter { it.isNotBlank() }
         for (sentence in sentences) {
             if (buf.isNotEmpty() && buf.length + sentence.length > FORCE_SPLIT_MAX_CHARS) flush()
             buf.append(sentence)

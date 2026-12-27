@@ -1,5 +1,10 @@
 package me.rerere.rikkahub.service
 
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import me.rerere.ai.core.MessageRole
+import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessagePart
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -7,6 +12,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
+import kotlin.uuid.Uuid
 
 /**
  * 「助手自主唤醒」协议：提示词、触发消息与标记解析。
@@ -311,6 +317,74 @@ fun prettifyWakeTag(text: String): String {
 /** 流式未闭合残片替换为占位，完成后会显示完整确认条 */
 fun prettifyWakeTagPartial(text: String): String {
     return WAKE_TAG_PARTIAL.replace(text, "> ⏰ ")
+}
+
+/** 接力提示(Text part 的 metadata 键)：系统自己落的可见提示，不是模型输出，解析唤醒标记时跳过 */
+const val WAKE_HANDOFF_NOTICE_META = "wake_handoff_notice"
+
+/** 这条消息是不是系统落的接力提示 */
+fun UIMessage.isWakeHandoffNotice(): Boolean = parts.any { part ->
+    part is UIMessagePart.Text &&
+        (part.metadata?.get(WAKE_HANDOFF_NOTICE_META) as? JsonPrimitive)?.contentOrNull == "true"
+}
+
+/**
+ * 待解析的唤醒标记文本：对话末尾「本轮新生成」的连续助手消息。
+ *
+ * r495 幂等边界。此前一律回溯到上一条用户消息——唤醒轮用隐藏输入(不落库)，助手消息块永远
+ * 不会被用户消息打断，于是同一批标记每次唤醒都被再次「接受」；接力提示里回显的标记还会被当成
+ * 模型新写的标记，循环任务一轮解析两遍后提示数翻倍(3→15→63)。
+ * - excludeIds=解析前已存在的消息 id 快照：遇到就停，只读之后新生成的消息
+ * - 系统落的接力提示不是模型输出，跳过
+ * - 不因 Tool part 断链——模型取消唤醒前常先调用查询工具(Tool 与 Text 同在一条消息)
+ */
+fun wakeSourceText(messages: List<UIMessage>, excludeIds: Set<Uuid> = emptySet()): String =
+    buildString {
+        for (msg in messages.reversed()) {
+            if (msg.role != MessageRole.ASSISTANT || msg.id in excludeIds) break
+            if (msg.isWakeHandoffNotice()) continue
+            val text = msg.parts.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+            insert(0, text)
+            insert(0, "\n")
+        }
+    }
+
+/** 唤醒计划的可读摘要：一次性=「30 分钟后（约 21:05）」，循环=「每天 09:00」 */
+fun describeWakeSchedule(schedule: WakeSchedule, nowMs: Long = System.currentTimeMillis()): String =
+    when (schedule) {
+        is WakeSchedule.OneShot -> {
+            val fireAt = LocalDateTime.ofInstant(
+                Instant.ofEpochMilli(nowMs + schedule.minutes * 60_000L), ZoneId.systemDefault()
+            )
+            "${schedule.minutes} 分钟后（约 ${fireAt.format(DateTimeFormatter.ofPattern("HH:mm"))}）"
+        }
+        is WakeSchedule.Cycle -> {
+            val hm = "%02d:%02d".format(schedule.hour, schedule.minute)
+            when (schedule.type) {
+                "daily" -> "每天 $hm"
+                "weekly" -> "每周${"一二三四五六日".getOrNull(schedule.day - 1) ?: schedule.day.toString()} $hm"
+                else -> "每月 ${schedule.day} 日 $hm"
+            }
+        }
+        is WakeSchedule.Cancel -> ""
+    }
+
+/**
+ * 唤醒轮里被接受的接力(模型在唤醒回复里自己续了下一步)给用户的可见提示。
+ * r495：不再回显 <wake …/> 原文——旧提示以助手消息落库且带着标记，下一轮解析时被当成模型
+ * 新写的标记再次「接受」，又生成新提示，App 自我复制。
+ */
+fun wakeHandoffNoticeText(schedule: WakeSchedule, nowMs: Long = System.currentTimeMillis()): String {
+    val note = schedule.note.trim().take(60)
+    val body = buildString {
+        append("⏰ 已自动续接唤醒：")
+        append(describeWakeSchedule(schedule, nowMs))
+        if (note.isNotEmpty()) {
+            append("｜事项：")
+            append(note)
+        }
+    }
+    return "$body（模型在回复中自动续接，可随时让我取消）"
 }
 
 /**

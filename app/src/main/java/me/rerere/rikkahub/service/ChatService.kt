@@ -2028,6 +2028,9 @@ class ChatService(
         onActivityRoundFinished: ((List<UIMessage>) -> Unit)? = null,
         // 情感层:本轮「想怎么说话」的行为指令(只影响长度/追问/主动性,不碰说话方式)
         behaviorPrompt: String? = null,
+        // r495:真正的唤醒触发轮把标记解析交给调用方(triggerAutonomousWake 在 markFired 之后只解析一次),
+        // 生成结束时不再另起一次并发解析
+        deferWakeScheduleToCaller: Boolean = false,
     ): Boolean {
         val settings = settingsStore.settingsFlow.first()
         val initialConversation = getConversationFlow(conversationId).value
@@ -2562,10 +2565,18 @@ class ChatService(
                 sessionManager.launchWithSession(conversationId) {
                     generateSuggestion(conversationId, finalConversation)
                 }
-                // 自主唤醒：解析回复末尾的 <wake after=".."/> 标记并安排定时任务
-                // 唤醒触发的生成（hiddenInput != null）里忽略新调度标记，防自激励循环
-                sessionManager.launchWithSession(conversationId) {
-                    handleWakeSchedule(conversationId, fromWake = hiddenInput != null)
+                // 自主唤醒：解析回复末尾的 <wake after=".."/> 标记并安排定时任务。
+                // r495:只解析本轮新生成的消息(preGenMessageIds 之前的消息不再重扫)——历史回复与
+                // 接力提示里的旧标记不会被一次又一次地「接受」。真正的唤醒触发轮由
+                // triggerAutonomousWake 在 markFired 之后解析一次,这里不再并发重复解析。
+                if (!deferWakeScheduleToCaller) {
+                    sessionManager.launchWithSession(conversationId) {
+                        handleWakeSchedule(
+                            conversationId,
+                            fromWake = hiddenInput != null,
+                            excludeIds = preGenMessageIds,
+                        )
+                    }
                 }
             }
         }
@@ -2737,7 +2748,12 @@ class ChatService(
      * 生成完成后解析唤醒标记。支持一次回复中安排多个任务（每个标记一个独立任务）。
      * 无标记时不做任何操作（已安排的任务保留，不会被中间对话取消）。
      */
-    private suspend fun handleWakeSchedule(conversationId: Uuid, fromWake: Boolean = false): WakeOutcome {
+    private suspend fun handleWakeSchedule(
+        conversationId: Uuid,
+        fromWake: Boolean = false,
+        // r495:解析前已存在的消息 id 快照——只解析本轮新生成的消息(见 wakeSourceText)
+        excludeIds: Set<Uuid> = emptySet(),
+    ): WakeOutcome {
         val settings = settingsStore.settingsFlow.first()
         val conversation = getConversationFlow(conversationId).value
         val assistant = settings.getAssistantById(conversation.assistantId)
@@ -2750,7 +2766,7 @@ class ChatService(
             workManager.cancelAllWorkByTag(wakeConvTag(conversationId))
             wakeRegistry.markAllCancelled(conversationId.toString())
             // 反馈回路：模型输出了标记但开关关闭 → 回写隐藏备注，防止模型谎报已设置
-            if (WAKE_TAG.containsMatchIn(trailingAssistantWakeText(conversationId))) {
+            if (WAKE_TAG.containsMatchIn(trailingAssistantWakeText(conversationId, excludeIds))) {
                 postWakeRejectionNote(conversationId, "自主唤醒开关已关闭或处于长文模式，标记不会被处理")
             }
             return WakeOutcome.CANCELLED
@@ -2784,7 +2800,7 @@ class ChatService(
         if (lastMessage == null || lastMessage.role != MessageRole.ASSISTANT) {
             return WakeOutcome.NONE
         }
-        val trailingAssistantText = trailingAssistantWakeText(conversationId)
+        val trailingAssistantText = trailingAssistantWakeText(conversationId, excludeIds)
         val matches = WAKE_TAG.findAll(trailingAssistantText).toList()
         if (matches.isEmpty()) {
             // 无标记：保留已安排的任务（一次性与循环都不被中间对话取消）
@@ -2806,8 +2822,14 @@ class ChatService(
         var anyScheduled = false
         var anyCancelled = false
         // r463:本轮被系统接受的唤醒操作清单——生成结束后回注隐藏回执，模型下轮看到真实状态
-        val wakeReceipt = mutableListOf<String>()
+        // r495:按 taskKey/事项 keyed,同一任务被多个标记重复安排时回执只留最后一条
+        val wakeReceipt = linkedMapOf<String, String>()
+        // r495:同一条回复里逐字重复的标记只处理一次(模型复读同一个标记 N 次不该产生 N 份调度)
+        val seenTags = mutableSetOf<String>()
+        // r495:本轮被接受的接力提示(taskKey 去重),循环结束后一次性落库
+        val handoffNotices = linkedMapOf<String, String>()
         for (match in matches) {
+            if (!seenTags.add(match.value)) continue
             val schedule = parseWakeSchedule(match.value)
             if (schedule == null) {
                 Logging.log(TAG, "handleWakeSchedule: wake marker unparseable: ${match.value}")
@@ -2847,17 +2869,6 @@ class ChatService(
                     }
                 }
                 Logging.log(TAG, "handleWakeSchedule: wake-reply chain handoff accepted: ${match.value}")
-                // 接力可见化：此前接力是静默的，用户完全不知道模型安排了新任务，
-                // 出现「莫名多出一条待触发」的困惑。发一条可见的助手提示。
-                runCatching {
-                    val convNow = getConversationFlow(conversationId).value
-                    val notice = UIMessage.assistant(
-                        "⏰ 已接力安排唤醒：${match.value.take(80)}（模型在回复中自动续接，可随时让我取消）"
-                    )
-                    saveConversation(conversationId, convNow.copy(
-                        messageNodes = convNow.messageNodes + notice.toMessageNode()
-                    ))
-                }
             }
             // 同一事项只保留最新一次安排：note 完全相同的旧任务（换时长/换时间点也算同一件事）
             // 先取消再排新的。模型会反复为同一件事安排唤醒，导致旧任务与新任务并存。
@@ -2942,7 +2953,9 @@ class ChatService(
                         java.time.Instant.ofEpochMilli(System.currentTimeMillis() + schedule.minutes * 60_000L),
                         java.time.ZoneId.systemDefault(),
                     ).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-                    wakeReceipt.add("已设置唤醒（事项：${schedule.note.take(60)}，${schedule.minutes} 分钟后，约 $fireAtText 触发）")
+                    wakeReceipt[taskKey] = "已设置唤醒（事项：${schedule.note.take(60)}，${schedule.minutes} 分钟后，约 $fireAtText 触发）"
+                    // 接力可见化:唤醒轮里模型自己续的下一步,用户要知道多了什么任务(循环结束后统一落库)
+                    if (fromWake) handoffNotices[taskKey] = wakeHandoffNoticeText(schedule)
                     anyScheduled = true
                 }
                 is WakeSchedule.Cycle -> {
@@ -2995,7 +3008,8 @@ class ChatService(
                         java.time.Instant.ofEpochMilli(System.currentTimeMillis() + delay),
                         java.time.ZoneId.systemDefault(),
                     ).format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
-                    wakeReceipt.add("已设置循环唤醒（事项：${schedule.note.take(60)}，下次 $cycleFireText）")
+                    wakeReceipt[taskKey] = "已设置循环唤醒（事项：${schedule.note.take(60)}，下次 $cycleFireText）"
+                    if (fromWake) handoffNotices[taskKey] = wakeHandoffNoticeText(schedule)
                     anyScheduled = true
                 }
                 is WakeSchedule.Cancel -> {
@@ -3007,7 +3021,7 @@ class ChatService(
                         if (cancelledKeys.isEmpty()) {
                             hideNoOpCancelTag(conversationId, match.value)
                         } else {
-                            wakeReceipt.add("已取消全部唤醒（共 ${cancelledKeys.size} 项）")
+                            wakeReceipt["cancel:all"] = "已取消全部唤醒（共 ${cancelledKeys.size} 项）"
                         }
                     } else {
                         // 按事项取消：noteTag 哈希匹配 + registry 返回的 taskKey 逐个精确取消。
@@ -3025,11 +3039,31 @@ class ChatService(
                             hideNoOpCancelTag(conversationId, match.value)
                             postCancelMissNote(conversationId, schedule.note)
                         } else {
-                            wakeReceipt.add("已取消唤醒（事项：${schedule.note.take(60)}）")
+                            wakeReceipt["cancel:${schedule.note}"] = "已取消唤醒（事项：${schedule.note.take(60)}）"
                         }
                     }
                     anyCancelled = true
                 }
+            }
+        }
+        // 接力可见化(r495):可读文案 + 系统元数据,不回显 <wake …/> 原文;一轮多次接力只落库一次。
+        // 旧实现在登记之前就以助手消息落库、原文嵌着标记,下一轮解析时被当成模型新写的标记再次接受
+        if (handoffNotices.isNotEmpty()) {
+            runCatching {
+                val convNow = getConversationFlow(conversationId).value
+                val noticeNodes = handoffNotices.values.map { text ->
+                    UIMessage.assistant(text).copy(
+                        parts = listOf(
+                            UIMessagePart.Text(
+                                text,
+                                metadata = buildJsonObject { put(WAKE_HANDOFF_NOTICE_META, true) },
+                            )
+                        )
+                    ).toMessageNode()
+                }
+                saveConversation(conversationId, convNow.copy(messageNodes = convNow.messageNodes + noticeNodes))
+            }.onFailure {
+                Logging.log(TAG, "handleWakeSchedule: append handoff notice failed: $it")
             }
         }
         // 反馈回路闭环：标记被接受后，清理历史中的拒绝备注——
@@ -3049,7 +3083,7 @@ class ChatService(
         // r463 反馈回路：本轮有标记被接受 → 回注隐藏回执，模型下轮看到真实状态，
         // 不再凭记忆反复设置/取消（设置-取消连环刷屏的解药）
         if (wakeReceipt.isNotEmpty()) {
-            postWakeReceiptNote(conversationId, wakeReceipt.toList())
+            postWakeReceiptNote(conversationId, wakeReceipt.values.toList())
         }
         // 反馈回路：有标记但全部未被接受（解析失败/被拒）→ 回写隐藏备注
         if (matches.isNotEmpty() && !anyScheduled && !anyCancelled) {
@@ -3062,23 +3096,10 @@ class ChatService(
         }
     }
 
-    /** 末尾连续助手气泡文本（分条场景唤醒标记可能在任意一条里） */
-    private fun trailingAssistantWakeText(conversationId: Uuid): String {
-        val conversation = getConversationFlow(conversationId).value
-        return buildString {
-            for (msg in conversation.currentMessages.reversed()) {
-                if (msg.role != MessageRole.ASSISTANT) break
-                // 修复：不再因 Tool part 断链——模型取消唤醒前常先调用查询工具
-                // （Tool 与 Text 同在一条消息），旧逻辑遇工具即断，
-                // 末尾的取消标记读不到 → 取消静默失效（与分条无关）。
-                // 跳过工具取文本；role break（遇用户消息）已限定回溯范围。
-                val text = msg.parts.filterIsInstance<UIMessagePart.Text>()
-                    .joinToString("\n") { it.text }
-                insert(0, text)
-                insert(0, "\n")
-            }
-        }
-    }
+    /** 末尾连续助手气泡文本（分条场景唤醒标记可能在任意一条里）。
+     *  r495:只取本轮新生成的消息——遇到解析前已存在的消息(旧回复/旧接力提示)立即停,见 wakeSourceText */
+    private fun trailingAssistantWakeText(conversationId: Uuid, excludeIds: Set<Uuid> = emptySet()): String =
+        wakeSourceText(getConversationFlow(conversationId).value.currentMessages, excludeIds)
 
     /** 反馈回路：以系统身份写一条隐藏备注（isSynthetic，界面不显示），模型下轮可见后自行重试 */
     private suspend fun postWakeRejectionNote(conversationId: Uuid, reason: String) {
@@ -3295,6 +3316,8 @@ class ChatService(
                 val previousJob = session.getJob()
                 var preAttemptCount = -1
                 var generationFailed = false
+                // r495:触发前消息 id 快照——唤醒回复里的标记只解析本轮新生成的消息
+                var preWakeMessageIds: Set<Uuid> = emptySet()
                 val job = launchGenerationJob(
                     conversationId = conversationId,
                     keepAliveInBackground = true,
@@ -3304,6 +3327,7 @@ class ChatService(
                         initializeConversation(conversationId)
                         // 方案A：记录本轮尝试前的节点边界，失败时精确回滚本轮残缺回复
                         preAttemptCount = getConversationFlow(conversationId).value.messageNodes.size
+                        preWakeMessageIds = getConversationFlow(conversationId).value.currentMessages.map { it.id }.toSet()
                         Log.i(TAG, "triggerAutonomousWake: firing for $conversationId (attempt $attempt)")
                         // r436:台账——唤醒事项触发(成功与否见后续条目)
                         wakeLedger.record(
@@ -3311,7 +3335,12 @@ class ChatService(
                             note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "定时唤醒" },
                             detail = if (attempt > 0) "第 $attempt 次尝试" else "",
                         )
-                        val ok = handleMessageComplete(conversationId, hiddenInput = buildWakeTriggerMessage(noteTag,note, taskKey))
+                        // r495:本轮标记解析交给这里(deferWakeScheduleToCaller),生成结束处不再并发解析
+                        val ok = handleMessageComplete(
+                            conversationId,
+                            hiddenInput = buildWakeTriggerMessage(noteTag, note, taskKey),
+                            deferWakeScheduleToCaller = true,
+                        )
                         if (!ok) {
                             // 生成失败：抛出让重试链接管（20秒x15次一波，波间15分钟，共4波60次）
                             // "从一开始就失败/空回复/仅思考或工具调用而无可见文字"会走到这里；
@@ -3325,18 +3354,35 @@ class ChatService(
                             subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "选择聊天",
                             note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "定时唤醒" },
                         )
+                        // r495:唤醒轮的标记解析只在这里做一次,且放在 markFired 之后——刚触发的同名一次性
+                        // 事项此刻已是 FIRED,会被「刚完成不接力」防线如实拦下。只看本轮新生成的消息:
+                        // 历史回复与接力提示里的旧标记不再被重扫,循环不再自我复制(此前每轮解析两遍:3→15→63)
+                        // 解析阶段的落库/排程异常不能被当成「生成失败」——否则会进重试链把这一轮回复重新生成一遍
+                        val outcome = try {
+                            handleWakeSchedule(
+                                conversationId,
+                                fromWake = true,
+                                excludeIds = preWakeMessageIds,
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Logging.log(TAG, "triggerAutonomousWake: wake marker handling failed: $e")
+                            WakeOutcome.NONE
+                        }
                         // 循环任务续期：模型输出了新标记则用新的；没输出则按原周期续期（不会中断）
                         if (cycleSpec != null) {
                             val cycle = parseCycleSpec(cycleSpec)
                             if (cycle != null) {
-                                val outcome = handleWakeSchedule(conversationId, fromWake = true)
                                 // 防线3：回复里模型只加了一次性接力（没改这个周期本身）→ 原周期照常续期；
                                 // 只有显式取消、或同事项重新定了周期，才不自动续期
                                 val tookOverCycle = run {
                                     val trailing = buildString {
                                         val msgs = getConversationFlow(conversationId).value.currentMessages
                                         for (msg in msgs.reversed()) {
-                                            if (msg.role != MessageRole.ASSISTANT) break
+                                            if (msg.role != MessageRole.ASSISTANT || msg.id in preWakeMessageIds) break
+                                            // 系统落的接力提示不是模型输出
+                                            if (msg.isWakeHandoffNotice()) continue
                                             if (msg.parts.any { it is UIMessagePart.Tool || it is UIMessagePart.ServerTool }) break
                                             insert(0, msg.toText())
                                             insert(0, "\n")
