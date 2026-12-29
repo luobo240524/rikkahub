@@ -408,6 +408,27 @@ suspend fun cleanConversationReasoning(toolCallsOnly: Boolean): Int {
         chatService.clearTranslationField(_conversationId, messageId)
     }
 
+    /** r496:用户确认/忽略待确认唤醒（结果由 ChatService 落盘并写隐藏备注告知助手） */
+    fun confirmWakeProposal(proposalId: String) {
+        viewModelScope.launch { chatService.confirmWakeProposal(proposalId) }
+    }
+
+    fun ignoreWakeProposal(proposalId: String) {
+        viewModelScope.launch { chatService.ignoreWakeProposal(proposalId) }
+    }
+
+    fun confirmWakeProposals(proposalIds: List<String>) {
+        viewModelScope.launch {
+            proposalIds.forEach { chatService.confirmWakeProposal(it) }
+        }
+    }
+
+    fun ignoreWakeProposals(proposalIds: List<String>) {
+        viewModelScope.launch {
+            proposalIds.forEach { chatService.ignoreWakeProposal(it) }
+        }
+    }
+
     fun updateConversation(newConversation: Conversation) {
         chatService.updateConversationState(_conversationId) {
             newConversation

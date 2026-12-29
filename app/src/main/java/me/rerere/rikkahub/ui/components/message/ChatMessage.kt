@@ -129,6 +129,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.isRuntimeShaderSupported
 import me.rerere.rikkahub.data.datastore.BackgroundEffectType
 import me.rerere.rikkahub.service.prettifyWakeTag
+import me.rerere.rikkahub.service.wakeProposalId
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
 import me.rerere.rikkahub.ui.components.richtext.buildMarkdownPreviewHtml
 import me.rerere.rikkahub.ui.components.webview.WebViewContentCache
@@ -479,7 +480,7 @@ private fun MessagePartsBlock(
         when {
             splitEnabled -> {
                 parts.flatMap { p ->
-                    if (p is UIMessagePart.Text) {
+                    if (p is UIMessagePart.Text && p.wakeProposalId() == null) {
                         splitDisplaySegments(p.text, forceSplit)
                             .map { seg -> UIMessagePart.Text(seg) }
                     } else {
@@ -489,7 +490,9 @@ private fun MessagePartsBlock(
             }
             role == MessageRole.ASSISTANT -> {
                 parts.map { p ->
-                    if (p is UIMessagePart.Text) UIMessagePart.Text(stripSplitMarkers(p.text)) else p
+                    if (p is UIMessagePart.Text && p.wakeProposalId() == null) {
+                        UIMessagePart.Text(stripSplitMarkers(p.text))
+                    } else p
                 }
             }
             else -> parts
@@ -671,6 +674,13 @@ private fun MessagePartsBlock(
                     assistantName = assistant?.name?.takeIf { it.isNotBlank() }
                         ?: LocalSettings.current.getCurrentAssistant().name.ifBlank { "助手" },
                     conversationId = conversationId,
+                )
+            }
+
+            is MessagePartBlock.WakeProposalBlock -> key(block.index) {
+                WakeProposalCard(
+                    proposalId = block.part.wakeProposalId().orEmpty(),
+                    fallbackText = block.part.text,
                 )
             }
 

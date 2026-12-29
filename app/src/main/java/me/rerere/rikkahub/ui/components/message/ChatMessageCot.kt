@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.model.isGameInviteMeta
+import me.rerere.rikkahub.service.wakeProposalId
 import me.rerere.rikkahub.utils.JsonInstant
 
 internal const val CHART_DISPLAY_TOOL_NAME = "chart_display"
@@ -62,6 +63,9 @@ sealed interface MessagePartBlock {
 
     /** 成功执行的 generate_image 工具调用, 在正文中展示独立助手图片气泡(图片 + 提示词) */
     data class GeneratedImageBlock(val tool: UIMessagePart.Tool, val index: Int) : MessagePartBlock
+
+    /** r496:待确认唤醒卡片（Text part 带 wake_proposal_id 元数据） */
+    data class WakeProposalBlock(val part: UIMessagePart.Text, val index: Int) : MessagePartBlock
 }
 
 /**
@@ -119,6 +123,8 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
                 flushThinkingSteps()
                 if (part.isGameInviteMeta()) {
                     result.add(MessagePartBlock.GameInviteBlock(part = part, index = index))
+                } else if (part.wakeProposalId() != null) {
+                    result.add(MessagePartBlock.WakeProposalBlock(part = part, index = index))
                 } else {
                     result.add(MessagePartBlock.ContentBlock(part, index))
                 }

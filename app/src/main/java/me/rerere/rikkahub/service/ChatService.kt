@@ -15,6 +15,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -39,6 +40,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.ai.core.MessageRole
@@ -318,6 +321,7 @@ class ChatService(
     private val affectRecorder: AffectRecorder,
     private val appraisalService: AppraisalService,
     private val wakeLedger: WakeLedger, // r436:唤醒记录台账
+    private val wakeProposalStore: WakeProposalStore, // r496:助手唤醒提议待确认/确认/忽略
     private val modelConsult: ModelConsultService,
     private val modelGroupRepository: me.rerere.rikkahub.data.groupchat.ModelGroupRepository,
     private val modelGameRepository: ModelGameRepository,
@@ -2662,6 +2666,8 @@ class ChatService(
         val record = wakeRegistry.list().firstOrNull { it.taskKey == taskKey } ?: return false
         if (record.status != "PENDING" && record.status != "RETRYING") return false
         wakeRegistry.markCancelledByTaskKey(taskKey)
+        // r496:取消是终态——已在跑的唤醒生成任务也要立刻终止，避免生成完还把 CANCELLED 盖成 FIRED/PENDING
+        activeWakeJobs[taskKey]?.cancel()
         runCatching {
             WorkManager.getInstance(context)
                 .cancelUniqueWork("autonomous_wake_${record.conversationId}_$taskKey")
@@ -2702,6 +2708,8 @@ class ChatService(
             commonData += AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpec
         }
         val inputData = workDataOf(*commonData.toTypedArray())
+        // r496:已取消/已放弃的任务不可被改期复活
+        if (!wakeRegistry.markPending(taskKey, newFireAt)) return false
         workManager.cancelUniqueWork(workName)
         workManager.enqueueUniqueWork(
             workName,
@@ -2716,7 +2724,6 @@ class ChatService(
                 .setInputData(inputData)
                 .build(),
         )
-        wakeRegistry.markPending(taskKey, newFireAt)
         wakeLedger.record(
             subject = record.assistantId,
             src = "唤醒事项",
@@ -2742,7 +2749,7 @@ class ChatService(
         return "${record.type}|$day|${dt.hour}|${dt.minute}|${record.note}"
     }
 
-    private enum class WakeOutcome { SCHEDULED, CANCELLED, NONE }
+    private enum class WakeOutcome { SCHEDULED, CANCELLED, NONE, PROPOSED }
 
     /**
      * 生成完成后解析唤醒标记。支持一次回复中安排多个任务（每个标记一个独立任务）。
@@ -2819,15 +2826,17 @@ class ChatService(
             return WakeOutcome.NONE
         }
 
-        var anyScheduled = false
         var anyCancelled = false
+        var anyProposed = false
         // r463:本轮被系统接受的唤醒操作清单——生成结束后回注隐藏回执，模型下轮看到真实状态
         // r495:按 taskKey/事项 keyed,同一任务被多个标记重复安排时回执只留最后一条
         val wakeReceipt = linkedMapOf<String, String>()
         // r495:同一条回复里逐字重复的标记只处理一次(模型复读同一个标记 N 次不该产生 N 份调度)
         val seenTags = mutableSetOf<String>()
-        // r495:本轮被接受的接力提示(taskKey 去重),循环结束后一次性落库
-        val handoffNotices = linkedMapOf<String, String>()
+        // r496:本轮新建的待确认提议、已转成提议并应从正文剥掉的原始标签、待发回执
+        val createdProposals = mutableListOf<WakeProposal>()
+        val strippedTags = mutableListOf<String>()
+        val pendingNotices = mutableListOf<String>()
         for (match in matches) {
             if (!seenTags.add(match.value)) continue
             val schedule = parseWakeSchedule(match.value)
@@ -2870,48 +2879,13 @@ class ChatService(
                 }
                 Logging.log(TAG, "handleWakeSchedule: wake-reply chain handoff accepted: ${match.value}")
             }
-            // 同一事项只保留最新一次安排：note 完全相同的旧任务（换时长/换时间点也算同一件事）
-            // 先取消再排新的。模型会反复为同一件事安排唤醒，导致旧任务与新任务并存。
-            // exceptTaskKey=本次要用的 key：同 key 的旧记录交给 REPLACE 覆盖，
-            // 不能在这里标 CANCELLED，否则接力场景的「终态不复活」检查会误判成用户取消。
-            val scheduleTaskKey = when (schedule) {
-                is WakeSchedule.OneShot -> wakeTaskKey(
-                    conversationId,
-                    schedule.note,
-                    if (schedule.note.isNotBlank()) "once" else "after${schedule.minutes}",
-                )
-                is WakeSchedule.Cycle -> wakeTaskKey(
-                    conversationId,
-                    schedule.note,
-                    "${schedule.type}${schedule.day}${schedule.hour}${schedule.minute}",
-                )
-                is WakeSchedule.Cancel -> null
-            }
-            if (schedule !is WakeSchedule.Cancel) {
-                val replacedKeys = wakeRegistry.markCancelledExactNote(
-                    conversationId.toString(),
-                    schedule.note,
-                    exceptTaskKey = scheduleTaskKey,
-                )
-                replacedKeys.forEach { key ->
-                    workManager.cancelUniqueWork("autonomous_wake_${conversationId}_$key")
-                }
-                if (replacedKeys.isNotEmpty()) {
-                    Logging.log(TAG, "handleWakeSchedule: replaced ${replacedKeys.size} same-note wake(s): ${schedule.note}")
-                }
-            }
             when (schedule) {
-                is WakeSchedule.OneShot -> {
-                    // 同一 note 固定一个 key：重复安排会直接 REPLACE 旧任务，而不是再挂一条
-                    val taskKey = wakeTaskKey(
-                        conversationId,
-                        schedule.note,
-                        if (schedule.note.isNotBlank()) "once" else "after${schedule.minutes}",
-                    )
-                    // 终态不复活：接力场景下，同 key 任务已被用户取消/放弃时，不接受接力重新注册
-                    // （否则取消会被后续接力覆盖回「待触发」，僵尸任务永远取消不掉）
+                is WakeSchedule.OneShot, is WakeSchedule.Cycle -> {
+                    // r496:不再直接排程——先落待确认提议，用户确认后才真正入队
+                    val scheduleTaskKey = taskKeyForSchedule(conversationId, schedule) ?: continue
+                    // 终态不复活：唤醒回复链里，同 key 任务已被取消/放弃时，不接受接力重新注册
                     if (fromWake) {
-                        when (wakeRegistry.statusOf(taskKey)) {
+                        when (wakeRegistry.statusOf(scheduleTaskKey)) {
                             "CANCELLED", "FAILED" -> {
                                 Logging.log(TAG, "handleWakeSchedule: handoff rejected, taskKey was cancelled/failed: ${schedule.note}")
                                 postWakeRejectionNote(conversationId, "接力被拒：该事项（${schedule.note}）已被${userAlias}取消，如需重新设置请说明")
@@ -2919,104 +2893,66 @@ class ChatService(
                             }
                         }
                     }
-                    workManager.enqueueUniqueWork(
-                        "autonomous_wake_${conversationId}_$taskKey",
-                        ExistingWorkPolicy.REPLACE,
-                        OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
-                            .setInitialDelay(schedule.minutes, TimeUnit.MINUTES)
-                            .addTag(wakeConvTag(conversationId))
-                            .addTag(wakeNoteTag(conversationId, schedule.note))
-                            .setInputData(workDataOf(
-                                AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
-                                AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
-                                AutonomousWakeWorker.KEY_NOTE_TAG to wakeNoteTag(conversationId, schedule.note),
-                                AutonomousWakeWorker.KEY_NOTE to schedule.note,
-                                AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
-                            ))
-                            .build()
+                    val now = System.currentTimeMillis()
+                    val plannedFireAt = plannedFireAtFor(schedule, now)
+                    val existing = wakeProposalStore.findPendingByTaskKey(
+                        conversationId.toString(),
+                        scheduleTaskKey,
                     )
-                    wakeRegistry.record(
-                        WakeRecord(
-                            taskKey = taskKey,
+                    if (existing != null) {
+                        // 同一 taskKey 已有待确认提议：更新为最新时间/内容，不重复发卡片
+                        val updated = existing.copy(
+                            note = schedule.note,
+                            type = scheduleKind(schedule),
+                            minutes = if (schedule is WakeSchedule.OneShot) schedule.minutes else 0L,
+                            day = if (schedule is WakeSchedule.Cycle) schedule.day else 0,
+                            hour = if (schedule is WakeSchedule.Cycle) schedule.hour else 0,
+                            minute = if (schedule is WakeSchedule.Cycle) schedule.minute else 0,
+                            rawTag = match.value,
+                            fireAt = plannedFireAt,
+                            updatedAt = now,
+                        )
+                        if (updated != existing) wakeProposalStore.update(updated)
+                        strippedTags.add(match.value)
+                        pendingNotices.add(
+                            "「${schedule.note.take(60)}」已有待确认唤醒（${updated.scheduleLabel()}），" +
+                                "等待${USER_ALIAS_TOKEN}确认；不要重复输出同一标记。"
+                        )
+                        Logging.log(TAG, "handleWakeSchedule: pending proposal updated: ${schedule.note}")
+                    } else {
+                        val proposal = WakeProposal(
+                            id = java.util.UUID.randomUUID().toString(),
                             conversationId = conversationId.toString(),
                             assistantId = assistant.id.toString(),
+                            taskKey = scheduleTaskKey,
                             note = schedule.note,
-                            type = "once",
-                            fireAt = System.currentTimeMillis() + schedule.minutes * 60_000L,
-                            status = "PENDING",
-                            createdAt = System.currentTimeMillis(),
-                            updatedAt = System.currentTimeMillis(),
+                            type = scheduleKind(schedule),
+                            minutes = if (schedule is WakeSchedule.OneShot) schedule.minutes else 0L,
+                            day = if (schedule is WakeSchedule.Cycle) schedule.day else 0,
+                            hour = if (schedule is WakeSchedule.Cycle) schedule.hour else 0,
+                            minute = if (schedule is WakeSchedule.Cycle) schedule.minute else 0,
+                            rawTag = match.value,
+                            fireAt = plannedFireAt,
+                            createdAt = now,
+                            updatedAt = now,
                         )
-                    )
-                    Logging.log(TAG, "handleWakeSchedule: one-shot in ${schedule.minutes} minutes (note=${schedule.note})")
-                    val fireAtText = java.time.LocalDateTime.ofInstant(
-                        java.time.Instant.ofEpochMilli(System.currentTimeMillis() + schedule.minutes * 60_000L),
-                        java.time.ZoneId.systemDefault(),
-                    ).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-                    wakeReceipt[taskKey] = "已设置唤醒（事项：${schedule.note.take(60)}，${schedule.minutes} 分钟后，约 $fireAtText 触发）"
-                    // 接力可见化:唤醒轮里模型自己续的下一步,用户要知道多了什么任务(循环结束后统一落库)
-                    if (fromWake) handoffNotices[taskKey] = wakeHandoffNoticeText(schedule)
-                    anyScheduled = true
-                }
-                is WakeSchedule.Cycle -> {
-                    val delay = nextCycleDelayMillis(schedule)
-                    val taskKey = wakeTaskKey(
-                        conversationId, schedule.note,
-                        "${schedule.type}${schedule.day}${schedule.hour}${schedule.minute}"
-                    )
-                    if (fromWake) {
-                        when (wakeRegistry.statusOf(taskKey)) {
-                            "CANCELLED", "FAILED" -> {
-                                Logging.log(TAG, "handleWakeSchedule: cycle handoff rejected, taskKey was cancelled/failed: ${schedule.note}")
-                                postWakeRejectionNote(conversationId, "接力被拒：该循环事项（${schedule.note}）已被${userAlias}取消，如需重新设置请说明")
-                                continue
-                            }
-                        }
+                        wakeProposalStore.add(proposal)
+                        createdProposals.add(proposal)
+                        strippedTags.add(match.value)
+                        pendingNotices.add(
+                            "「${schedule.note.take(60)}」（${proposal.scheduleLabel()}）已向${USER_ALIAS_TOKEN}发出确认请求，" +
+                                "等待${USER_ALIAS_TOKEN}确认后才生效；确认前不要告诉${USER_ALIAS_TOKEN}已设置成功，也不要重复输出同一标记。"
+                        )
+                        Logging.log(TAG, "handleWakeSchedule: wake proposal pending: ${schedule.note} (${proposal.scheduleLabel()})")
                     }
-                    workManager.enqueueUniqueWork(
-                        "autonomous_wake_${conversationId}_$taskKey",
-                        ExistingWorkPolicy.REPLACE,
-                        OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
-                            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                            .addTag(wakeConvTag(conversationId))
-                            .addTag(wakeNoteTag(conversationId, schedule.note))
-                            .setInputData(workDataOf(
-                                AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
-                                AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
-                                AutonomousWakeWorker.KEY_NOTE_TAG to wakeNoteTag(conversationId, schedule.note),
-                                AutonomousWakeWorker.KEY_NOTE to schedule.note,
-                                AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
-                                AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(schedule),
-                            ))
-                            .build()
-                    )
-                    wakeRegistry.record(
-                        WakeRecord(
-                            taskKey = taskKey,
-                            conversationId = conversationId.toString(),
-                            assistantId = assistant.id.toString(),
-                            note = schedule.note,
-                            type = schedule.type,
-                            fireAt = System.currentTimeMillis() + delay,
-                            status = "PENDING",
-                            createdAt = System.currentTimeMillis(),
-                            updatedAt = System.currentTimeMillis(),
-                        )
-                    )
-                    Logging.log(TAG, "handleWakeSchedule: cycle ${schedule.type} ${schedule.hour}:${schedule.minute} day=${schedule.day} scheduled (note=${schedule.note})")
-                    val cycleFireText = java.time.LocalDateTime.ofInstant(
-                        java.time.Instant.ofEpochMilli(System.currentTimeMillis() + delay),
-                        java.time.ZoneId.systemDefault(),
-                    ).format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
-                    wakeReceipt[taskKey] = "已设置循环唤醒（事项：${schedule.note.take(60)}，下次 $cycleFireText）"
-                    if (fromWake) handoffNotices[taskKey] = wakeHandoffNoticeText(schedule)
-                    anyScheduled = true
+                    anyProposed = true
                 }
                 is WakeSchedule.Cancel -> {
                     if (schedule.note.isBlank()) {
                         // 取消该会话全部任务
                         workManager.cancelAllWorkByTag(wakeConvTag(conversationId))
                         val cancelledKeys = wakeRegistry.markAllCancelled(conversationId.toString())
+                        cancelledKeys.forEach { key -> activeWakeJobs[key]?.cancel() }
                         Logging.log(TAG, "handleWakeSchedule: all wakes cancelled by model, keys=$cancelledKeys")
                         if (cancelledKeys.isEmpty()) {
                             hideNoOpCancelTag(conversationId, match.value)
@@ -3031,6 +2967,7 @@ class ChatService(
                         val cancelledKeys = wakeRegistry.markCancelled(conversationId.toString(), schedule.note)
                         cancelledKeys.forEach { key ->
                             workManager.cancelUniqueWork("autonomous_wake_${conversationId}_$key")
+                            activeWakeJobs[key]?.cancel()
                         }
                         Logging.log(TAG, "handleWakeSchedule: wake cancelled by note=${schedule.note}, keys=$cancelledKeys")
                         if (cancelledKeys.isEmpty()) {
@@ -3046,29 +2983,13 @@ class ChatService(
                 }
             }
         }
-        // 接力可见化(r495):可读文案 + 系统元数据,不回显 <wake …/> 原文;一轮多次接力只落库一次。
-        // 旧实现在登记之前就以助手消息落库、原文嵌着标记,下一轮解析时被当成模型新写的标记再次接受
-        if (handoffNotices.isNotEmpty()) {
-            runCatching {
-                val convNow = getConversationFlow(conversationId).value
-                val noticeNodes = handoffNotices.values.map { text ->
-                    UIMessage.assistant(text).copy(
-                        parts = listOf(
-                            UIMessagePart.Text(
-                                text,
-                                metadata = buildJsonObject { put(WAKE_HANDOFF_NOTICE_META, true) },
-                            )
-                        )
-                    ).toMessageNode()
-                }
-                saveConversation(conversationId, convNow.copy(messageNodes = convNow.messageNodes + noticeNodes))
-            }.onFailure {
-                Logging.log(TAG, "handleWakeSchedule: append handoff notice failed: $it")
-            }
+        // r496:提议生成后先把助手回复里的原始 <wake> 标签剥掉,并把待确认卡片挂回同一条助手消息
+        if (strippedTags.isNotEmpty() || createdProposals.isNotEmpty()) {
+            attachWakeProposalCards(conversationId, excludeIds, strippedTags, createdProposals)
         }
         // 反馈回路闭环：标记被接受后，清理历史中的拒绝备注——
         // 它们只服务于上一轮失败的重试提示，残留在历史里会让模型误以为任务仍处于失败状态
-        if ((anyScheduled || anyCancelled) && matches.isNotEmpty()) {
+        if ((anyProposed || anyCancelled) && matches.isNotEmpty()) {
             val convNow = getConversationFlow(conversationId).value
             val cleanedNodes = convNow.messageNodes.filterNot { node ->
                 node.messages.size == 1 &&
@@ -3080,18 +3001,21 @@ class ChatService(
                 Logging.log(TAG, "handleWakeSchedule: cleared ${convNow.messageNodes.size - cleanedNodes.size} stale rejection note(s)")
             }
         }
-        // r463 反馈回路：本轮有标记被接受 → 回注隐藏回执，模型下轮看到真实状态，
-        // 不再凭记忆反复设置/取消（设置-取消连环刷屏的解药）
+        // r463 反馈回路：取消等已生效操作回执
         if (wakeReceipt.isNotEmpty()) {
             postWakeReceiptNote(conversationId, wakeReceipt.values.toList())
         }
+        // r496:待确认提议尚未生效——告知模型等待确认，不能谎报已设置
+        if (pendingNotices.isNotEmpty()) {
+            postWakePendingNote(conversationId, pendingNotices)
+        }
         // 反馈回路：有标记但全部未被接受（解析失败/被拒）→ 回写隐藏备注
-        if (matches.isNotEmpty() && !anyScheduled && !anyCancelled) {
+        if (matches.isNotEmpty() && !anyProposed && !anyCancelled) {
             postWakeRejectionNote(conversationId, "标记格式无法被系统解析")
         }
         return when {
             anyCancelled -> WakeOutcome.CANCELLED
-            anyScheduled -> WakeOutcome.SCHEDULED
+            anyProposed -> WakeOutcome.PROPOSED
             else -> WakeOutcome.NONE
         }
     }
@@ -3100,6 +3024,304 @@ class ChatService(
      *  r495:只取本轮新生成的消息——遇到解析前已存在的消息(旧回复/旧接力提示)立即停,见 wakeSourceText */
     private fun trailingAssistantWakeText(conversationId: Uuid, excludeIds: Set<Uuid> = emptySet()): String =
         wakeSourceText(getConversationFlow(conversationId).value.currentMessages, excludeIds)
+
+    /** 唤醒计划对应的稳定任务键（同一事项换时间/换周期时用于替换旧任务） */
+    private fun taskKeyForSchedule(conversationId: Uuid, schedule: WakeSchedule): String? = when (schedule) {
+        is WakeSchedule.OneShot -> wakeTaskKey(
+            conversationId,
+            schedule.note,
+            if (schedule.note.isNotBlank()) "once" else "after${schedule.minutes}",
+        )
+        is WakeSchedule.Cycle -> wakeTaskKey(
+            conversationId,
+            schedule.note,
+            "${schedule.type}${schedule.day}${schedule.hour}${schedule.minute}",
+        )
+        is WakeSchedule.Cancel -> null
+    }
+
+    private fun scheduleKind(schedule: WakeSchedule): String = when (schedule) {
+        is WakeSchedule.OneShot -> "once"
+        is WakeSchedule.Cycle -> schedule.type
+        is WakeSchedule.Cancel -> "once"
+    }
+
+    /** 提议创建时的预计触发时间（仅用于展示；确认时按当时时间重新计算） */
+    private fun plannedFireAtFor(schedule: WakeSchedule, nowMs: Long): Long = when (schedule) {
+        is WakeSchedule.OneShot -> nowMs + schedule.minutes * 60_000L
+        is WakeSchedule.Cycle -> nowMs + nextCycleDelayMillis(schedule)
+        is WakeSchedule.Cancel -> nowMs
+    }
+
+    /**
+     * r496:把本轮转成待确认提议的原始 <wake> 标签从助手回复里剥掉，并把卡片 Part 挂回同一条助手消息。
+     * 卡片 Part 带 wake_proposal_id 元数据，ChatMessage 渲染成「待确认唤醒」卡片。
+     */
+    private suspend fun attachWakeProposalCards(
+        conversationId: Uuid,
+        excludeIds: Set<Uuid>,
+        tagsToStrip: List<String>,
+        proposals: List<WakeProposal>,
+    ) {
+        val conversation = getConversationFlow(conversationId).value
+        val nodes = conversation.messageNodes.toMutableList()
+        var targetIndex = -1
+        var strippedAny = false
+        for (i in nodes.indices.reversed()) {
+            val node = nodes[i]
+            val msg = node.messages.getOrNull(node.selectIndex) ?: continue
+            // 跳过本轮已先写入的隐藏系统备注（拒绝/取消未命中等），继续找助手回复
+            if (msg.role == MessageRole.SYSTEM && msg.isSynthetic) continue
+            if (msg.role != MessageRole.ASSISTANT || msg.id in excludeIds) break
+            if (msg.isWakeHandoffNotice()) continue
+            if (targetIndex < 0) targetIndex = i
+            var changed = false
+            val newParts = mutableListOf<UIMessagePart>()
+            for (part in msg.parts) {
+                if (part is UIMessagePart.Text && part.wakeProposalId() == null) {
+                    var text = part.text
+                    for (tag in tagsToStrip) {
+                        if (text.contains(tag)) {
+                            text = text.replace(tag, "").trimEnd()
+                            changed = true
+                        }
+                    }
+                    val cleaned = if (text != part.text) part.copy(text = text) else part
+                    // 剥掉标签后变成空白的正文部件直接移除，避免空气泡
+                    if (cleaned.text.isBlank() && part.text.isNotBlank()) continue
+                    newParts.add(cleaned)
+                } else {
+                    newParts.add(part)
+                }
+            }
+            if (changed) {
+                strippedAny = true
+                val newMessages = node.messages.toMutableList()
+                newMessages[node.selectIndex] = msg.copy(parts = newParts)
+                nodes[i] = node.copy(messages = newMessages)
+            }
+        }
+        if (proposals.isNotEmpty()) {
+            val cardParts = proposals.map { proposal ->
+                UIMessagePart.Text(
+                    text = proposal.summaryLabel(),
+                    metadata = buildJsonObject { put(WAKE_PROPOSAL_META, proposal.id) },
+                )
+            }
+            if (targetIndex >= 0) {
+                val node = nodes[targetIndex]
+                val msg = node.messages[node.selectIndex]
+                val existingIds = msg.parts.filterIsInstance<UIMessagePart.Text>()
+                    .mapNotNull { it.wakeProposalId() }.toSet()
+                val additions = cardParts.filter { part -> part.wakeProposalId() !in existingIds }
+                if (additions.isNotEmpty()) {
+                    val newMessages = node.messages.toMutableList()
+                    newMessages[node.selectIndex] = msg.copy(parts = msg.parts + additions)
+                    nodes[targetIndex] = node.copy(messages = newMessages)
+                }
+            } else {
+                val cardMsg = UIMessage.assistant("").copy(parts = cardParts)
+                nodes.add(cardMsg.toMessageNode())
+            }
+            saveConversation(conversationId, conversation.copy(messageNodes = nodes))
+        } else if (strippedAny) {
+            saveConversation(conversationId, conversation.copy(messageNodes = nodes))
+        }
+    }
+
+    /** r496:待确认提议回执（隐藏系统备注，界面不显示，模型下轮可见）——尚未生效，不能谎报 */
+    private suspend fun postWakePendingNote(conversationId: Uuid, notices: List<String>) {
+        if (notices.isEmpty()) return
+        val conversation = getConversationFlow(conversationId).value
+        val note = UIMessage.system(
+            "系统备注：以下唤醒提议已交给${USER_ALIAS_TOKEN}确认，尚未生效——\n" +
+                notices.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")
+        ).copy(isSynthetic = true)
+        val cleaned = conversation.messageNodes.filterNot { node ->
+            node.messages.size == 1 &&
+                node.messages[0].isSynthetic &&
+                node.messages[0].toText().startsWith("系统备注：以下唤醒提议已交给")
+        }
+        saveConversation(conversationId, conversation.copy(messageNodes = cleaned + note.toMessageNode()))
+        Logging.log(TAG, "postWakePendingNote: ${notices.size} proposal(s)")
+    }
+
+    /** r496:用户点确认/忽略后的隐藏系统备注（称呼用 ${USER_ALIAS_TOKEN} 占位，不写“用户”） */
+    private suspend fun postWakeDecisionNote(conversationId: Uuid, text: String) {
+        val conversation = getConversationFlow(conversationId).value
+        val note = UIMessage.system(text).copy(isSynthetic = true)
+        saveConversation(conversationId, conversation.copy(messageNodes = conversation.messageNodes + note.toMessageNode()))
+    }
+
+    /**
+     * r496:用户确认待确认提议 → 真正排程并回写隐藏备注告知助手已生效。
+     * 同一事项的旧任务沿用既有规则：同 note 旧任务自动取消替换。
+     */
+    suspend fun confirmWakeProposal(proposalId: String): Boolean = wakeDecisionMutex.withLock {
+        confirmWakeProposalLocked(proposalId)
+    }
+
+    private suspend fun confirmWakeProposalLocked(proposalId: String): Boolean {
+        val proposal = wakeProposalStore.find(proposalId) ?: return false
+        if (proposal.status != WAKE_PROPOSAL_PENDING) return false
+        val conversationId = runCatching { Uuid.parse(proposal.conversationId) }.getOrNull() ?: return false
+        val settings = settingsStore.settingsFlow.first()
+        val conversation = getConversationFlow(conversationId).value
+        val assistant = settings.getAssistantById(conversation.assistantId) ?: settings.getCurrentAssistant()
+        val schedule = when (proposal.type) {
+            "once" -> WakeSchedule.OneShot(proposal.minutes, proposal.note)
+            else -> WakeSchedule.Cycle(proposal.type, proposal.hour, proposal.minute, proposal.day, proposal.note)
+        }
+        if (!assistant.autonomousWake || assistant.isLongFormMode) {
+            wakeProposalStore.resolve(proposalId, WAKE_PROPOSAL_IGNORED)
+            postWakeDecisionNote(
+                conversationId,
+                "系统备注：${USER_ALIAS_TOKEN}确认了唤醒提议（事项：${proposal.note.take(60)}），" +
+                    "但当前自主唤醒已关闭或处于长文模式，本次未生效。"
+            )
+            return false
+        }
+        val fireAt = scheduleConfirmedWake(conversationId, assistant, schedule) ?: return false
+        wakeProposalStore.resolve(proposalId, WAKE_PROPOSAL_CONFIRMED, fireAt = fireAt)
+        val label = proposal.copy(fireAt = fireAt).scheduleLabel()
+        postWakeDecisionNote(
+            conversationId,
+            "系统备注：${USER_ALIAS_TOKEN}已确认唤醒设置（事项：${proposal.note.take(60)}，$label），已生效。" +
+                "不要重复设置同一事项。"
+        )
+        Logging.log(TAG, "confirmWakeProposal: proposal=${proposal.id} note=${proposal.note} fireAt=$fireAt")
+        return true
+    }
+
+    /** r496:用户忽略待确认提议 → 不排程，并回写隐藏备注告知助手别再重复提议 */
+    suspend fun ignoreWakeProposal(proposalId: String): Boolean = wakeDecisionMutex.withLock {
+        ignoreWakeProposalLocked(proposalId)
+    }
+
+    private suspend fun ignoreWakeProposalLocked(proposalId: String): Boolean {
+        val proposal = wakeProposalStore.find(proposalId) ?: return false
+        if (proposal.status != WAKE_PROPOSAL_PENDING) return false
+        wakeProposalStore.resolve(proposalId, WAKE_PROPOSAL_IGNORED)
+        val conversationId = runCatching { Uuid.parse(proposal.conversationId) }.getOrNull()
+        if (conversationId != null) {
+            postWakeDecisionNote(
+                conversationId,
+                "系统备注：${USER_ALIAS_TOKEN}忽略了这次唤醒提议（事项：${proposal.note.take(60)}），没有设置成功；" +
+                    "不要再重复提议同一事项，也不要告诉${USER_ALIAS_TOKEN}已经设置。"
+            )
+        }
+        Logging.log(TAG, "ignoreWakeProposal: proposal=${proposal.id} note=${proposal.note}")
+        return true
+    }
+
+    /** r496:经用户确认后真正排程（一次性/循环），返回实际触发时间 */
+    private suspend fun scheduleConfirmedWake(
+        conversationId: Uuid,
+        assistant: Assistant,
+        schedule: WakeSchedule,
+    ): Long? {
+        val workManager = WorkManager.getInstance(context)
+        val now = System.currentTimeMillis()
+        return when (schedule) {
+            is WakeSchedule.OneShot -> {
+                val taskKey = taskKeyForSchedule(conversationId, schedule) ?: return null
+                val replacedKeys = wakeRegistry.markCancelledExactNote(
+                    conversationId.toString(),
+                    schedule.note,
+                    exceptTaskKey = taskKey,
+                )
+                replacedKeys.forEach { key ->
+                    workManager.cancelUniqueWork("autonomous_wake_${conversationId}_$key")
+                    activeWakeJobs[key]?.cancel()
+                }
+                if (replacedKeys.isNotEmpty()) {
+                    Logging.log(TAG, "scheduleConfirmedWake: replaced ${replacedKeys.size} same-note wake(s): ${schedule.note}")
+                }
+                workManager.enqueueUniqueWork(
+                    "autonomous_wake_${conversationId}_$taskKey",
+                    ExistingWorkPolicy.REPLACE,
+                    OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
+                        .setInitialDelay(schedule.minutes, TimeUnit.MINUTES)
+                        .addTag(wakeConvTag(conversationId))
+                        .addTag(wakeNoteTag(conversationId, schedule.note))
+                        .setInputData(workDataOf(
+                            AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
+                            AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
+                            AutonomousWakeWorker.KEY_NOTE_TAG to wakeNoteTag(conversationId, schedule.note),
+                            AutonomousWakeWorker.KEY_NOTE to schedule.note,
+                            AutonomousWakeWorker.KEY_CREATED_AT to now,
+                        ))
+                        .build()
+                )
+                val fireAt = now + schedule.minutes * 60_000L
+                wakeRegistry.record(
+                    WakeRecord(
+                        taskKey = taskKey,
+                        conversationId = conversationId.toString(),
+                        assistantId = assistant.id.toString(),
+                        note = schedule.note,
+                        type = "once",
+                        fireAt = fireAt,
+                        status = "PENDING",
+                        createdAt = now,
+                        updatedAt = now,
+                    )
+                )
+                Logging.log(TAG, "scheduleConfirmedWake: one-shot in ${schedule.minutes} minutes (note=${schedule.note})")
+                fireAt
+            }
+            is WakeSchedule.Cycle -> {
+                val taskKey = taskKeyForSchedule(conversationId, schedule) ?: return null
+                val replacedKeys = wakeRegistry.markCancelledExactNote(
+                    conversationId.toString(),
+                    schedule.note,
+                    exceptTaskKey = taskKey,
+                )
+                replacedKeys.forEach { key ->
+                    workManager.cancelUniqueWork("autonomous_wake_${conversationId}_$key")
+                    activeWakeJobs[key]?.cancel()
+                }
+                if (replacedKeys.isNotEmpty()) {
+                    Logging.log(TAG, "scheduleConfirmedWake: replaced ${replacedKeys.size} same-note cycle(s): ${schedule.note}")
+                }
+                val delay = nextCycleDelayMillis(schedule)
+                workManager.enqueueUniqueWork(
+                    "autonomous_wake_${conversationId}_$taskKey",
+                    ExistingWorkPolicy.REPLACE,
+                    OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
+                        .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                        .addTag(wakeConvTag(conversationId))
+                        .addTag(wakeNoteTag(conversationId, schedule.note))
+                        .setInputData(workDataOf(
+                            AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
+                            AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
+                            AutonomousWakeWorker.KEY_NOTE_TAG to wakeNoteTag(conversationId, schedule.note),
+                            AutonomousWakeWorker.KEY_NOTE to schedule.note,
+                            AutonomousWakeWorker.KEY_CREATED_AT to now,
+                            AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(schedule),
+                        ))
+                        .build()
+                )
+                val fireAt = now + delay
+                wakeRegistry.record(
+                    WakeRecord(
+                        taskKey = taskKey,
+                        conversationId = conversationId.toString(),
+                        assistantId = assistant.id.toString(),
+                        note = schedule.note,
+                        type = schedule.type,
+                        fireAt = fireAt,
+                        status = "PENDING",
+                        createdAt = now,
+                        updatedAt = now,
+                    )
+                )
+                Logging.log(TAG, "scheduleConfirmedWake: cycle ${schedule.type} ${schedule.hour}:${schedule.minute} day=${schedule.day} scheduled (note=${schedule.note})")
+                fireAt
+            }
+            is WakeSchedule.Cancel -> null
+        }
+    }
 
     /** 反馈回路：以系统身份写一条隐藏备注（isSynthetic，界面不显示），模型下轮可见后自行重试 */
     private suspend fun postWakeRejectionNote(conversationId: Uuid, reason: String) {
@@ -3284,24 +3506,29 @@ class ChatService(
                             val cycle = parseCycleSpec(cycleSpec)
                             if (cycle != null) {
                                 val delay = nextCycleDelayMillis(cycle)
-                                WorkManager.getInstance(context).enqueueUniqueWork(
-                                    "autonomous_wake_${conversationId}_${taskKey}",
-                                    ExistingWorkPolicy.REPLACE,
-                                    OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
-                                        .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                                        .addTag(wakeConvTag(conversationId))
-                                        .addTag(noteTag)
-                                        .setInputData(workDataOf(
-                                            AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
-                                            AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
-                                            AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
-                                            AutonomousWakeWorker.KEY_NOTE to note,
-                                            AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
-                                            AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(cycle),
-                                        ))
-                                        .build()
-                                )
-                                wakeRegistry.markPending(taskKey, System.currentTimeMillis() + delay)
+                                val nextFireAt = System.currentTimeMillis() + delay
+                                // r496:取消是终态——已被用户取消的循环任务不再续期
+                                if (taskKey.isBlank() || wakeRegistry.markPending(taskKey, nextFireAt)) {
+                                    WorkManager.getInstance(context).enqueueUniqueWork(
+                                        "autonomous_wake_${conversationId}_${taskKey}",
+                                        ExistingWorkPolicy.REPLACE,
+                                        OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
+                                            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                                            .addTag(wakeConvTag(conversationId))
+                                            .addTag(noteTag)
+                                            .setInputData(workDataOf(
+                                                AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
+                                                AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
+                                                AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
+                                                AutonomousWakeWorker.KEY_NOTE to note,
+                                                AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
+                                                AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(cycle),
+                                            ))
+                                            .build()
+                                    )
+                                } else {
+                                    Logging.log(TAG, "triggerAutonomousWake: daily-limit renewal skipped (task cancelled/failed)")
+                                }
                             }
                         } else if (taskKey.isNotBlank()) {
                             wakeRegistry.markFailed(taskKey)
@@ -3348,7 +3575,18 @@ class ChatService(
                             generationFailed = true
                             throw IllegalStateException("唤醒生成失败（API流被截断或请求出错）")
                         }
-                        wakeRegistry.markFired(taskKey)
+                        // r496:取消终态屏障——生成期间被台账取消时，丢弃本轮并回滚，不标记触发/不续期
+                        if (taskKey.isNotBlank() && wakeRegistry.statusOf(taskKey) == "CANCELLED") {
+                            Logging.log(TAG, "triggerAutonomousWake: cancelled during generation, rollback")
+                            rollbackWakeAttempt(conversationId, preAttemptCount)
+                            return@launchGenerationJob
+                        }
+                        val firedOk = if (taskKey.isBlank()) true else wakeRegistry.markFired(taskKey)
+                        if (!firedOk && taskKey.isNotBlank()) {
+                            Logging.log(TAG, "triggerAutonomousWake: task terminal before markFired, rollback")
+                            rollbackWakeAttempt(conversationId, preAttemptCount)
+                            return@launchGenerationJob
+                        }
                         // r438:台账——唤醒事项醒来后选择聊天(统一行为口径)
                         wakeLedger.record(
                             subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "选择聊天",
@@ -3393,29 +3631,35 @@ class ChatService(
                                     }
                                 }
                                 if (outcome == WakeOutcome.NONE ||
+                                    outcome == WakeOutcome.PROPOSED ||
                                     (outcome == WakeOutcome.SCHEDULED && !tookOverCycle)
                                 ) {
                                     val delay = nextCycleDelayMillis(cycle)
-                                    WorkManager.getInstance(context).enqueueUniqueWork(
-                                        "autonomous_wake_${conversationId}_${taskKey}",
-                                        ExistingWorkPolicy.REPLACE,
-                                        OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
-                                            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                                            .addTag(wakeConvTag(conversationId))
-                                            .addTag(noteTag)
-                                            .setInputData(workDataOf(
-                                                AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
-                                                AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
-                                                AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
-                                                AutonomousWakeWorker.KEY_NOTE to note,
-                                                AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
-                                                AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(cycle),
-                                            ))
-                                            .build()
-                                    )
-                                    // 循环续期后重新置为待触发（fireAt=下次触发时间），避免整天显示"已触发"
-                                    wakeRegistry.markPending(taskKey, System.currentTimeMillis() + delay)
-                                    Logging.log(TAG, "triggerAutonomousWake: cycle renewed (no new marker)")
+                                    val nextFireAt = System.currentTimeMillis() + delay
+                                    // r496:取消是终态——先复核并写回 PENDING，被取消则不再入队
+                                    if (taskKey.isBlank() || wakeRegistry.markPending(taskKey, nextFireAt)) {
+                                        WorkManager.getInstance(context).enqueueUniqueWork(
+                                            "autonomous_wake_${conversationId}_${taskKey}",
+                                            ExistingWorkPolicy.REPLACE,
+                                            OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
+                                                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                                                .addTag(wakeConvTag(conversationId))
+                                                .addTag(noteTag)
+                                                .setInputData(workDataOf(
+                                                    AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
+                                                    AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
+                                                    AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
+                                                    AutonomousWakeWorker.KEY_NOTE to note,
+                                                    AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
+                                                    AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(cycle),
+                                                ))
+                                                .build()
+                                        )
+                                        // 循环续期后重新置为待触发（fireAt=下次触发时间），避免整天显示"已触发"
+                                        Logging.log(TAG, "triggerAutonomousWake: cycle renewed (no new marker)")
+                                    } else {
+                                        Logging.log(TAG, "triggerAutonomousWake: cycle renewal skipped (task cancelled/failed)")
+                                    }
                                 }
                             }
                         }
@@ -3424,28 +3668,35 @@ class ChatService(
                         // 此前把取消也当失败处理，会在已取消的协程上继续排程与服务操作 → native 崩溃。
                         // 语义：被叫停即终止，标记已放弃，不排重试。
                         if (e is CancellationException) {
-                            Logging.log(TAG, "triggerAutonomousWake: cancelled (user stop or system kill), marking abandoned")
-                            wakeRegistry.markFailed(taskKey)
-                            // r436:台账——被叫停即终止
-                            wakeLedger.record(
-                                subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "失败放弃",
-                                note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "定时唤醒" },
-                                detail = "被取消(用户停止或系统终止)",
-                            )
+                            withContext(NonCancellable) {
+                                val cancelledByUser = taskKey.isNotBlank() && wakeRegistry.statusOf(taskKey) == "CANCELLED"
+                                // r496:取消终态——回滚本轮残缺消息；用户取消时保持 CANCELLED 并跳过失败台账
+                                rollbackWakeAttempt(conversationId, preAttemptCount)
+                                if (cancelledByUser) {
+                                    Logging.log(TAG, "triggerAutonomousWake: cancelled by user, rolled back (terminal state kept)")
+                                } else {
+                                    Logging.log(TAG, "triggerAutonomousWake: cancelled (user stop or system kill), marking abandoned")
+                                    wakeRegistry.markFailed(taskKey)
+                                    // r436:台账——被叫停即终止
+                                    wakeLedger.record(
+                                        subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "失败放弃",
+                                        note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                                        detail = "被取消(用户停止或系统终止)",
+                                    )
+                                }
+                            }
                         } else {
                         e.printStackTrace()
                         Logging.log(TAG, "triggerAutonomousWake: attempt $attempt failed: $e")
                         // 方案A失败回滚：精确截回本轮尝试前的边界，聊天里不留半截残缺回复
                         // （仅限生成阶段失败；排程/续期阶段的异常不动聊天内容）
-                        if (generationFailed && preAttemptCount >= 0) {
-                            runCatching {
-                                val conv = getConversationFlow(conversationId).value
-                                if (conv.messageNodes.size > preAttemptCount) {
-                                    saveConversation(conversationId, conv.copy(
-                                        messageNodes = conv.messageNodes.subList(0, preAttemptCount)
-                                    ))
+                                if (generationFailed && preAttemptCount >= 0) {
+                                    rollbackWakeAttempt(conversationId, preAttemptCount)
                                 }
-                            }
+                        // r496:失败处理期间被用户取消 → 终止，不进重试/续期
+                        if (taskKey.isNotBlank() && wakeRegistry.statusOf(taskKey) == "CANCELLED") {
+                            Logging.log(TAG, "triggerAutonomousWake: cancelled during failure handling, abort")
+                            return@launchGenerationJob
                         }
                         // 重试策略（定制）：每20秒重试一次（1分钟3次），连续5分钟（15次）为一波；
                         // 一波全失败→15分钟后再来一波（同样15次），共4波=60次重试，耗尽才标记放弃
@@ -3456,40 +3707,49 @@ class ChatService(
                                 val cycle = parseCycleSpec(cycleSpec)
                                 if (cycle != null) {
                                     val delay = nextCycleDelayMillis(cycle)
-                                    WorkManager.getInstance(context).enqueueUniqueWork(
-                                        "autonomous_wake_${conversationId}_${taskKey}",
-                                        ExistingWorkPolicy.REPLACE,
-                                        OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
-                                            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                                            .addTag(wakeConvTag(conversationId))
-                                            .addTag(noteTag)
-                                            .setInputData(workDataOf(
-                                                AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
-                                                AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
-                                                AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
-                                                AutonomousWakeWorker.KEY_NOTE to note,
-                                                AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
-                                                AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(cycle),
-                                            ))
-                                            .build()
-                                    )
-                                    wakeRegistry.markPending(taskKey, System.currentTimeMillis() + delay)
-                                    Logging.log(TAG, "triggerAutonomousWake: cycle survived retries, renewed for next cycle")
+                                    val nextFireAt = System.currentTimeMillis() + delay
+                                    if (taskKey.isBlank() || wakeRegistry.markPending(taskKey, nextFireAt)) {
+                                        WorkManager.getInstance(context).enqueueUniqueWork(
+                                            "autonomous_wake_${conversationId}_${taskKey}",
+                                            ExistingWorkPolicy.REPLACE,
+                                            OneTimeWorkRequestBuilder<AutonomousWakeWorker>()
+                                                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                                                .addTag(wakeConvTag(conversationId))
+                                                .addTag(noteTag)
+                                                .setInputData(workDataOf(
+                                                    AutonomousWakeWorker.KEY_CONVERSATION_ID to conversationId.toString(),
+                                                    AutonomousWakeWorker.KEY_TASK_KEY to taskKey,
+                                                    AutonomousWakeWorker.KEY_NOTE_TAG to noteTag,
+                                                    AutonomousWakeWorker.KEY_NOTE to note,
+                                                    AutonomousWakeWorker.KEY_CREATED_AT to System.currentTimeMillis(),
+                                                    AutonomousWakeWorker.KEY_CYCLE_SPEC to cycleSpecString(cycle),
+                                                ))
+                                                .build()
+                                        )
+                                        Logging.log(TAG, "triggerAutonomousWake: cycle survived retries, renewed for next cycle")
+                                    } else {
+                                        Logging.log(TAG, "triggerAutonomousWake: cycle cancelled during retries, not renewed")
+                                    }
                                     return@launchGenerationJob
                                 }
                             }
-                            // 一次性任务：重试耗尽，标记放弃
-                            if (taskKey.isNotBlank()) wakeRegistry.markFailed(taskKey)
-                            // r436:台账——重试耗尽放弃
-                            wakeLedger.record(
-                                subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "失败放弃",
-                                note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "定时唤醒" },
-                                detail = "重试 60 次耗尽",
-                            )
+                            // 一次性任务：重试耗尽，标记放弃（已取消则不再覆盖终态/记账）
+                            val markedAbandoned = if (taskKey.isBlank()) true else wakeRegistry.markFailed(taskKey)
+                            if (markedAbandoned) {
+                                // r436:台账——重试耗尽放弃
+                                wakeLedger.record(
+                                    subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "失败放弃",
+                                    note = resolveWakeNote(note, taskKey).ifBlank { noteTag }.ifBlank { "定时唤醒" },
+                                    detail = "重试 60 次耗尽",
+                                )
+                            }
                             return@launchGenerationJob
                         }
-                        // 进入重试：登记表标记 RETRYING（胶囊面板可见）
-                        if (taskKey.isNotBlank()) wakeRegistry.markRetrying(taskKey)
+                        // 进入重试：登记表标记 RETRYING（胶囊面板可见）；已取消则终止重试链
+                        if (taskKey.isNotBlank() && !wakeRegistry.markRetrying(taskKey)) {
+                            Logging.log(TAG, "triggerAutonomousWake: task cancelled before retry, abort chain")
+                            return@launchGenerationJob
+                        }
                         // r436:台账——进入重试链
                         wakeLedger.record(
                             subject = exists.assistantId.toString(), src = "唤醒事项", outcome = "失败重试",
@@ -3544,6 +3804,10 @@ class ChatService(
                         }
                     }
                 }
+                if (taskKey.isNotBlank()) {
+                    activeWakeJobs[taskKey] = job
+                    job.invokeOnCompletion { activeWakeJobs.remove(taskKey, job) }
+                }
                 session.setJob(job, cancelPrevious = false)
             }.onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
@@ -3555,6 +3819,27 @@ class ChatService(
 
     private val wakeRegistry: WakeRegistry by lazy {
         WakeRegistry(File(context.filesDir, "wake_records.json"))
+    }
+
+    /** r496:正在执行的唤醒生成任务（taskKey → Job），供台账取消时精确终止在途生成 */
+    private val activeWakeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    /** r496:确认/忽略提议时串行化 saveConversation，避免弹窗批量操作并发覆盖会话 */
+    private val wakeDecisionMutex = Mutex()
+
+    /** r496:回滚一轮失败的唤醒尝试，把本轮追加的消息节点截回尝试前边界 */
+    private suspend fun rollbackWakeAttempt(conversationId: Uuid, preAttemptCount: Int) {
+        if (preAttemptCount < 0) return
+        runCatching {
+            val conv = getConversationFlow(conversationId).value
+            if (conv.messageNodes.size > preAttemptCount) {
+                saveConversation(conversationId, conv.copy(
+                    messageNodes = conv.messageNodes.subList(0, preAttemptCount)
+                ))
+            }
+        }.onFailure {
+            Logging.log(TAG, "rollbackWakeAttempt failed: $it")
+        }
     }
 
     private fun buildWakeTriggerMessage(noteTag: String, note: String, taskKey: String): UIMessage {

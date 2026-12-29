@@ -33,6 +33,12 @@ val appModule = module {
     }
 
     single {
+        me.rerere.rikkahub.service.WakeProposalStore(
+            java.io.File(get<android.content.Context>().filesDir, "wake_proposals.json")
+        )
+    }
+
+    single {
         NeteaseClient()
     }
 
@@ -218,6 +224,7 @@ val appModule = module {
             affectRecorder = get(),
             appraisalService = get(),
             wakeLedger = get(),
+            wakeProposalStore = get(),
             modelConsult = get(),
             modelGroupRepository = get(),
             modelGameRepository = get(),

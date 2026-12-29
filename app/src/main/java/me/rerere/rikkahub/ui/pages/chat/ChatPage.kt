@@ -84,6 +84,7 @@ import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.stickers.StickerStore
 import me.rerere.rikkahub.service.ChatError
+import me.rerere.rikkahub.service.WakeProposalStore
 import me.rerere.rikkahub.ui.components.ai.ChatAttachmentPickerActions
 import me.rerere.rikkahub.ui.components.ai.ChatImageGenSheet
 import me.rerere.rikkahub.ui.components.ai.ChatInput
@@ -92,6 +93,7 @@ import me.rerere.rikkahub.ui.components.ai.SearchMode
 import me.rerere.rikkahub.ui.components.ai.completion.WorkspaceCompletionProvider
 import me.rerere.rikkahub.ui.components.ai.rememberChatAttachmentPickerActions
 import me.rerere.rikkahub.ui.components.music.MusicMiniBar
+import me.rerere.rikkahub.ui.components.message.WakeProposalDialog
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.context.Navigator
@@ -125,6 +127,15 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
     val currentChatModel by vm.currentChatModel.collectAsStateWithLifecycle()
     val enableWebSearch by vm.enableWebSearch.collectAsStateWithLifecycle()
     val errors by vm.errors.collectAsStateWithLifecycle()
+
+    // r496:待确认唤醒弹窗——监听提议存储 revision，有新待确认提议即弹出；关掉后卡片仍留在聊天里
+    val wakeProposalStore: WakeProposalStore = koinInject()
+    val wakeProposalRevision by wakeProposalStore.revision.collectAsStateWithLifecycle()
+    val pendingWakeProposals = remember(conversation.id, wakeProposalRevision) {
+        wakeProposalStore.pending(conversation.id.toString())
+    }
+    var dismissedWakeProposalIds by remember { mutableStateOf(setOf<String>()) }
+    val dialogWakeProposals = pendingWakeProposals.filter { it.id !in dismissedWakeProposalIds }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val softwareKeyboardController = LocalSoftwareKeyboardController.current
@@ -282,6 +293,22 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                 scope.launch { drawerState.close() }
             }
         }
+    }
+
+    if (dialogWakeProposals.isNotEmpty()) {
+        val wakeAssistantName = setting.assistants
+            .firstOrNull { it.id == conversation.assistantId }
+            ?.name?.takeIf { it.isNotBlank() }
+            ?: setting.getCurrentAssistant().name.ifBlank { "TA" }
+        WakeProposalDialog(
+            proposals = dialogWakeProposals,
+            assistantName = wakeAssistantName,
+            onConfirm = { vm.confirmWakeProposals(dialogWakeProposals.map { it.id }) },
+            onIgnore = { vm.ignoreWakeProposals(dialogWakeProposals.map { it.id }) },
+            onDismiss = {
+                dismissedWakeProposalIds = dismissedWakeProposalIds + dialogWakeProposals.map { it.id }
+            },
+        )
     }
 }
 

@@ -620,6 +620,10 @@ private fun ExportedChatMessage(
                         Text("[语音条]")
                     }
 
+                    is MessagePartBlock.WakeProposalBlock -> {
+                        Text("[唤醒提议] ${block.part.text}")
+                    }
+
                     is MessagePartBlock.GroupInviteBlock -> {
                         Text("[群聊邀请] ${block.tool.groupInviteMessage()}")
                     }

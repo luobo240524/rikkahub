@@ -99,15 +99,17 @@ class WakeRegistry(private val recordsFile: File) {
         return if (dropped.isEmpty()) records else records.filterNot { it.taskKey in dropped }
     }
 
-    /** 触发完成 */
-    fun markFired(taskKey: String) {
+    /** 触发完成；r496:用户取消是终态，不能被触发/失败路径盖回去；返回是否真的写入 */
+    fun markFired(taskKey: String): Boolean {
         synchronized(lock) {
             val records = load()
             val idx = records.indexOfFirst { it.taskKey == taskKey }
-            if (idx >= 0) {
-                records[idx] = records[idx].copy(status = "FIRED", updatedAt = System.currentTimeMillis())
-                save(records)
-            }
+            if (idx < 0) return false
+            val current = records[idx]
+            if (current.status == "CANCELLED" || current.status == "FAILED") return false
+            records[idx] = current.copy(status = "FIRED", updatedAt = System.currentTimeMillis())
+            save(records)
+            return true
         }
     }
 
@@ -180,36 +182,41 @@ class WakeRegistry(private val recordsFile: File) {
         return cancelledKeys
     }
 
-    /** 生成失败进入重试 */
-    fun markRetrying(taskKey: String) = updateStatus(taskKey, "RETRYING")
+    /** 生成失败进入重试；已取消/已放弃的任务不允许被重试链拉回；返回是否写入 */
+    fun markRetrying(taskKey: String): Boolean = updateStatus(taskKey, "RETRYING", setOf("PENDING", "RETRYING"))
 
-    /** 重试耗尽 / 超时放弃 */
-    fun markFailed(taskKey: String) = updateStatus(taskKey, "FAILED")
+    /** 重试耗尽 / 超时放弃；返回是否写入 */
+    fun markFailed(taskKey: String): Boolean = updateStatus(taskKey, "FAILED", setOf("PENDING", "RETRYING", "FIRED"))
 
-    private fun updateStatus(taskKey: String, status: String) {
+    private fun updateStatus(taskKey: String, status: String, allowedFrom: Set<String>): Boolean {
         synchronized(lock) {
             val records = load()
             val idx = records.indexOfFirst { it.taskKey == taskKey }
-            if (idx >= 0) {
-                records[idx] = records[idx].copy(status = status, updatedAt = System.currentTimeMillis())
-                save(records)
-            }
+            if (idx < 0) return false
+            val current = records[idx]
+            // r496:取消是终态——任何路径都不得覆盖 CANCELLED
+            if (current.status == "CANCELLED" || current.status !in allowedFrom) return false
+            records[idx] = current.copy(status = status, updatedAt = System.currentTimeMillis())
+            save(records)
+            return true
         }
     }
 
-    /** 循环续期：重新置为待触发（fireAt=下一次触发时间） */
-    fun markPending(taskKey: String, fireAt: Long) {
+    /** 循环续期/改期重新置为待触发（fireAt=下一次触发时间）；已取消/已放弃的不得复活；返回是否写入 */
+    fun markPending(taskKey: String, fireAt: Long): Boolean {
         synchronized(lock) {
             val records = load()
             val idx = records.indexOfFirst { it.taskKey == taskKey }
-            if (idx >= 0) {
-                records[idx] = records[idx].copy(
-                    status = "PENDING",
-                    fireAt = fireAt,
-                    updatedAt = System.currentTimeMillis(),
-                )
-                save(records)
-            }
+            if (idx < 0) return false
+            val current = records[idx]
+            if (current.status == "CANCELLED" || current.status == "FAILED") return false
+            records[idx] = current.copy(
+                status = "PENDING",
+                fireAt = fireAt,
+                updatedAt = System.currentTimeMillis(),
+            )
+            save(records)
+            return true
         }
     }
 

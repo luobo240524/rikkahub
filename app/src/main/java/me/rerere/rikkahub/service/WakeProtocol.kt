@@ -55,7 +55,9 @@ const val AUTONOMOUS_WAKE_PROMPT = """
 三条规则，其余情况一律不输出标记：
 1. 只有${USER_ALIAS_TOKEN}明确交代了定时/提醒类任务才安排；普通聊天不安排，也不要以整理记忆、例行问候这类自定理由安排。
 2. note 必填，写清这次唤醒要做什么（${USER_ALIAS_TOKEN}会在界面上看到）；要改时间就用同一个 note 重新输出一条，系统会自动替换旧任务。
-3. 只有${USER_ALIAS_TOKEN}明确要求取消才输出取消标记——对方只是回了消息、或你只是想换时间，都不算取消（换时间直接用同一个 note 重新输出即可替换旧任务，不要先取消）；拿不准当前挂着哪些任务，先调用 query_wake_records 查询再决定。
+3. 只有${USER_ALIAS_TOKEN}明确要求取消才输出取消标记——${USER_ALIAS_TOKEN}只是回了消息、或你只是想换时间，都不算取消（换时间直接用同一个 note 重新输出即可替换旧任务，不要先取消）；拿不准当前挂着哪些任务，先调用 query_wake_records 查询再决定。
+
+r496：你输出唤醒标记后，系统只会把它作为「待确认提议」展示给${USER_ALIAS_TOKEN}，必须等${USER_ALIAS_TOKEN}点确认后才真正生效；确认前不要告诉${USER_ALIAS_TOKEN}已经设置成功，也不要重复输出同一个标记。
 
 注意：after= 只填时长（30m、2h），某天的具体时间点用 every="day HH:MM"；
 收到「唤醒标记未被接受」的系统备注 = 这次没有设置成功，如实告知${USER_ALIAS_TOKEN}，绝不能谎报；
@@ -321,6 +323,12 @@ fun prettifyWakeTagPartial(text: String): String {
 
 /** 接力提示(Text part 的 metadata 键)：系统自己落的可见提示，不是模型输出，解析唤醒标记时跳过 */
 const val WAKE_HANDOFF_NOTICE_META = "wake_handoff_notice"
+
+/** 待确认唤醒卡片(Text part 的 metadata 键)：值=WakeProposal.id，渲染成确认卡片而非普通文本 */
+const val WAKE_PROPOSAL_META = "wake_proposal_id"
+
+fun UIMessagePart.Text.wakeProposalId(): String? =
+    (metadata?.get(WAKE_PROPOSAL_META) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
 /** 这条消息是不是系统落的接力提示 */
 fun UIMessage.isWakeHandoffNotice(): Boolean = parts.any { part ->
