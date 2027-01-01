@@ -1625,4 +1625,6 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
     <string name="sketch_dialog_select">选择</string>
   <string name="app_lock_accessibility_label">App 锁</string>
   <string name="app_lock_accessibility_description">识别当前打开的应用，用于在打开已锁应用前要求输入 PIN。不会读取屏幕内容。</string>
+  <string name="phone_use_accessibility_label">RikkaHub 手机操作</string>
+  <string name="phone_use_accessibility_description">开启 Phone Use 工具后，允许 AI 助手读取屏幕，并仅在白名单应用（小红书、抖音、微博）中点击、滑动和输入文字；输入文字和长按等敏感操作需要你确认。只有你让助手执行任务时才会操作。</string>
 </resources>

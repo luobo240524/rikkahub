@@ -12,9 +12,12 @@ import me.rerere.rikkahub.data.db.dao.SecretDAO
 import me.rerere.rikkahub.data.db.dao.SocialInteractionDAO
 import me.rerere.rikkahub.data.db.dao.TimelineEventDAO
 import me.rerere.rikkahub.data.event.AppEventBus
+import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.music.MusicPlayerController
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.stickers.StickerStore
+import me.rerere.rikkahub.phoneuse.PhoneUseManager
+import me.rerere.rikkahub.phoneuse.isPhoneUseCheckedInSystem
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.service.ChatImageGenService
 import me.rerere.rikkahub.service.WakeRegistry
@@ -40,6 +43,8 @@ class LocalTools(
     private val worldRepository: me.rerere.rikkahub.data.world.WorldRepository,
     private val modelGameRepository: ModelGameRepository,
     private val chatImageGenService: ChatImageGenService,
+    private val filesManager: FilesManager,
+    private val phoneUseManager: PhoneUseManager,
 ) {
     val javascriptTool by lazy { buildJavascriptTool() }
 
@@ -58,6 +63,21 @@ class LocalTools(
     val calendarCreateTool by lazy { buildCalendarCreateTool(context) }
 
     val chartDisplayTool by lazy { buildChartDisplayTool() }
+
+    val phoneUseTool by lazy {
+        buildPhoneUseTool(
+            ownPackageName = context.packageName,
+            manager = phoneUseManager,
+            saveScreenshot = { bytes ->
+                filesManager.createChatFilesByByteArrays(
+                    byteArrays = listOf(bytes),
+                    displayName = "screenshot.jpg",
+                    mimeType = "image/jpeg",
+                ).first().toString()
+            },
+            isCheckedInSystem = { isPhoneUseCheckedInSystem(context) },
+        )
+    }
 
     fun sendStickerTool(limit: Int): Tool = buildSendStickerTool(stickerStore, limit)
 
@@ -308,6 +328,10 @@ class LocalTools(
         // 定闹钟:走系统时钟 App（ACTION_SET_ALARM）,无需用户侧额外授权
         if (options.contains(LocalToolOption.Alarm)) {
             tools.add(alarmSetTool)
+        }
+        // Phone Use:仅 Android 11+;白名单(小红书/抖音/微博)与敏感动作审批在工具内硬校验
+        if (options.contains(LocalToolOption.PhoneUse) && PhoneUseManager.isSupported) {
+            tools.add(phoneUseTool)
         }
         return tools
     }
