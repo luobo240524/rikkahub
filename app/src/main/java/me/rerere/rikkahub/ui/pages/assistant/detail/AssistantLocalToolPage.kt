@@ -237,7 +237,7 @@ private fun AssistantLocalToolContent(
                     headlineContent = { Text("手机操作（Phone Use）") },
                     supportingContent = {
                         Column {
-                            Text("让 AI 通过无障碍服务读屏/点击/滑动/截图，只允许操作白名单应用：小红书、抖音、微博；界面出现其他应用会直接拒绝。输入文字、长按需你确认；通知栏与最近任务已禁用。操作时手机屏幕会被占用，切回 RikkaHub 或按 Home 即停止。")
+                            Text("让 AI 通过无障碍服务读屏/点击/滑动/截图，只允许操作白名单应用：小红书、抖音、微博；界面出现其他应用会直接拒绝。输入文字、长按会暂停，切回 RikkaHub 点确认后自动继续；通知栏与最近任务已禁用。操作时手机屏幕会被占用，切回 RikkaHub 或按 Home 即停止。若系统把无障碍开关置灰：应用信息→右上角菜单→允许受限设置。")
                             if (assistant.localTools.contains(LocalToolOption.PhoneUse) && !phoneUseServiceOn) {
                                 Text(
                                     text = if (phoneUseServiceStopped) phoneUseRestartServiceText else phoneUseEnableServiceText,

@@ -49,6 +49,8 @@ private const val SCREENSHOT_MAX_SIDE = 1568
 
 // 应用刚被拉起时系统还在绑定无障碍服务，稍等一下再判定服务没在运行
 private const val SERVICE_CONNECT_WAIT_MS = 2000L
+// 审批后自动切回被操作应用，等它回到前台再继续
+private const val RESUME_APP_SETTLE_MS = 1200L
 
 private val ACTIONS = listOf(
     "observe", "screenshot", "tap", "long_press", "swipe", "scroll", "type", "press", "open_app", "list_apps", "wait",
@@ -194,6 +196,9 @@ private class PhoneUseSession(
     // 元素编号和坐标换算都以模型最后看到的那份为准
     private var lastScreen: PhoneScreen? = null
 
+    // 最近一次允许界面所属包名，用于审批后切回被操作应用
+    private var lastAllowedPackage: String? = null
+
     private suspend fun awaitController(): PhoneController {
         check(isCheckedInSystem()) {
             "Phone Use is not enabled. Ask the user to turn on \"RikkaHub Phone Use\" (「RikkaHub 手机操作」) in the system accessibility settings."
@@ -208,7 +213,12 @@ private class PhoneUseSession(
 
     suspend fun execute(params: JsonObject): List<UIMessagePart> = mutex.withLock {
         val controller = manager.controller.value ?: awaitController()
-        when (val action = params.string("action") ?: error("action is required")) {
+        val action = params.string("action") ?: error("action is required")
+        // type/long_press 走用户审批：点确认时 RikkaHub 在前台，先切回被操作应用再执行
+        if (action in PHONE_USE_APPROVAL_ACTIONS) {
+            resumeAllowedAppAfterApproval(controller)
+        }
+        when (action) {
             "list_apps" -> {
                 val apps = allowedInstalledApps(controller)
                 if (apps.isEmpty()) {
@@ -348,6 +358,20 @@ private class PhoneUseSession(
         }
     }
 
+    /**
+     * 用户回到 RikkaHub 确认敏感操作时本应用在前台，ensureNotSelf 会拒绝执行；
+     * 这里先重新拉起最近操作的白名单应用并稍等，让被操作界面回到前台再继续。
+     */
+    private suspend fun resumeAllowedAppAfterApproval(controller: PhoneController) {
+        if (!isSelfInForeground()) return
+        val pkg = lastAllowedPackage ?: lastScreen?.packageName?.takeIf { it in PHONE_USE_ALLOWED_PACKAGES }
+        if (pkg != null && controller.openApp(pkg)) {
+            delay(RESUME_APP_SETTLE_MS)
+            // 重新读屏：审批前抓的节点对象可能已失效，顺便刷新 lastScreen 的元素编号
+            runCatching { capture(controller) }
+        }
+    }
+
     // 每次操作前都看一眼屏幕上有谁：只允许白名单应用；分屏或下拉通知栏时最上层是别的应用也会被拦下
     private suspend fun ensureOperable(controller: PhoneController) {
         ensureNotSelf()
@@ -361,6 +385,8 @@ private class PhoneUseSession(
         return if (!isAllowedPackages(screen.packages)) {
             notAllowedMessage(screen.packages)
         } else {
+            screen.packageName?.takeIf { it in PHONE_USE_ALLOWED_PACKAGES }?.let { lastAllowedPackage = it }
+                ?: screen.packages.firstOrNull { it in PHONE_USE_ALLOWED_PACKAGES }?.let { lastAllowedPackage = it }
             describe(screen)
         }
     }
