@@ -60,15 +60,21 @@ fun MemoryDiaryTopBar(
 private data class MemoryIndexTab(
     val key: String,
     val label: String,
-    val colors: List<Color>,
 )
 
 private val memoryIndexTabs = listOf(
-    MemoryIndexTab("you", "你", MemoryTabYou),
-    MemoryIndexTab("topics", "话题", MemoryTabTopics),
-    MemoryIndexTab("areas", "事务", MemoryTabAreas),
-    MemoryIndexTab("people", "人物", MemoryTabPeople),
+    MemoryIndexTab("you", "你"),
+    MemoryIndexTab("topics", "话题"),
+    MemoryIndexTab("areas", "事务"),
+    MemoryIndexTab("people", "人物"),
 )
+
+private fun MemoryDiaryPalette.indexTabColors(key: String): List<Color> = when (key) {
+    "you" -> tabYou
+    "topics" -> tabTopics
+    "areas" -> tabAreas
+    else -> tabPeople
+}
 
 /** 右侧索引标签：你 / 话题 / 事务 / 人物，竖排两字，高亮当前分册 */
 @Composable
@@ -92,9 +98,9 @@ fun MemoryIndexTabs(
                     .clip(shape)
                     .background(
                         if (active) {
-                            Brush.verticalGradient(listOf(MemoryPaper, MemoryPaper))
+                            Brush.verticalGradient(listOf(memoryPalette.paper, memoryPalette.paper))
                         } else {
-                            Brush.verticalGradient(tab.colors)
+                            Brush.verticalGradient(memoryPalette.indexTabColors(tab.key))
                         }
                     )
                     .clickable { onSelect(tab.key) },
@@ -111,7 +117,7 @@ fun MemoryIndexTabs(
                             fontSize = 13.sp,
                             lineHeight = 15.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (active) MemoryInk else Color(0xFF4F3E2B),
+                            color = if (active) memoryPalette.ink else memoryPalette.tabText,
                         )
                     }
                 }
@@ -133,14 +139,14 @@ fun MemoryToggle(
             .clip(shape)
             .background(
                 if (checked) {
-                    Brush.verticalGradient(listOf(Color(0xFF6A4E38), Color(0xFF4C3626)))
+                    Brush.verticalGradient(listOf(memoryPalette.toggleOnStart, memoryPalette.toggleOnEnd))
                 } else {
-                    Brush.verticalGradient(listOf(MemoryToggleOff, MemoryToggleOff))
+                    Brush.verticalGradient(listOf(memoryPalette.toggleOff, memoryPalette.toggleOff))
                 }
             )
             .border(
                 width = 1.dp,
-                color = if (checked) Color(0xFF443022) else Color(0x66906448),
+                color = if (checked) memoryPalette.toggleBorderOn else memoryPalette.toggleBorderOff,
                 shape = shape,
             ),
     ) {
@@ -151,7 +157,7 @@ fun MemoryToggle(
                 .size(18.dp)
                 .shadow(1.dp, CircleShape, clip = false)
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(MemoryPaperHi, MemoryPaperLo)))
+                .background(Brush.verticalGradient(listOf(memoryPalette.paperHi, memoryPalette.paperLo)))
         )
     }
 }

@@ -1,6 +1,12 @@
 package me.rerere.rikkahub.ui.pages.memory
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,7 +69,7 @@ fun MemoryDiarySettingsPage(
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.8.sp,
-                color = MemoryGold,
+                color = memoryPalette.gold,
             )
             Text(
                 text = "本子设置",
@@ -72,17 +78,21 @@ fun MemoryDiarySettingsPage(
                 fontSize = 31.sp,
                 lineHeight = 40.sp,
                 letterSpacing = 6.sp,
-                color = MemoryInk,
+                color = memoryPalette.ink,
             )
             Text(
                 text = "关于这本记忆日记的开关，都在这一页",
                 modifier = Modifier.padding(top = 4.dp),
                 fontFamily = MemoryFangSong,
                 fontSize = 11.5.sp,
-                color = MemoryInk3,
+                color = memoryPalette.ink3,
             )
             MemoryOrnamentLine(Modifier.padding(top = 10.dp, bottom = 4.dp))
 
+            MemoryPaperStyleRow(
+                styleKey = assistant.memoryDiaryStyle,
+                onSelect = { onUpdateAssistant(assistant.copy(memoryDiaryStyle = it)) },
+            )
             MemorySwitchRow(
                 title = stringResource(R.string.assistant_page_memory),
                 desc = stringResource(R.string.assistant_page_memory_desc),
@@ -137,14 +147,14 @@ fun MemoryDiarySettingsPage(
                     modifier = Modifier.align(Alignment.CenterStart),
                     fontFamily = MemoryFangSong,
                     fontSize = 10.5.sp,
-                    color = MemoryInk3,
+                    color = memoryPalette.ink3,
                 )
                 Text(
                     text = "— 8 —",
                     modifier = Modifier.align(Alignment.Center),
                     fontFamily = MemoryFangSong,
                     fontSize = 10.5.sp,
-                    color = MemoryInk3,
+                    color = memoryPalette.ink3,
                 )
             }
         }
@@ -189,6 +199,81 @@ fun MemoryDiarySettingsPage(
 }
 
 @Composable
+private fun MemoryPaperStyleRow(
+    styleKey: String,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "纸面样式",
+                fontFamily = MemoryWenKai,
+                fontSize = 18.5.sp,
+                lineHeight = 25.sp,
+                color = memoryPalette.ink,
+            )
+            Text(
+                text = "「原版」暖纸日记与「白纸」类纸样式随时切换，版式与内容不变",
+                modifier = Modifier.padding(top = 3.dp),
+                fontFamily = MemoryFangSong,
+                fontSize = 11.sp,
+                lineHeight = 18.sp,
+                color = memoryPalette.ink3,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        val groupShape = RoundedCornerShape(8.dp)
+        val itemShape = RoundedCornerShape(6.dp)
+        Row(
+            modifier = Modifier
+                .padding(top = 3.dp)
+                .clip(groupShape)
+                .background(memoryPalette.toggleOff, groupShape)
+                .border(1.dp, memoryPalette.chipBorder, groupShape)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            listOf(MEMORY_DIARY_STYLE_WARM to "原版", MEMORY_DIARY_STYLE_WHITE to "白纸").forEach { (key, label) ->
+                val active = styleKey == key
+                Box(
+                    modifier = Modifier
+                        .clip(itemShape)
+                        .then(
+                            if (active) {
+                                Modifier.background(
+                                    Brush.verticalGradient(listOf(memoryPalette.fabStart, memoryPalette.fabEnd)),
+                                    itemShape,
+                                )
+                            } else Modifier
+                        )
+                        .clickable { onSelect(key) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        fontFamily = MemoryWenKai,
+                        fontSize = 12.sp,
+                        color = if (active) memoryPalette.fabFg else memoryPalette.ink3,
+                    )
+                }
+            }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .memoryDashedDivider(color = memoryPalette.divider)
+    )
+}
+
+@Composable
 private fun MemorySwitchRow(
     title: String,
     desc: String,
@@ -215,7 +300,7 @@ private fun MemorySwitchRow(
                     fontFamily = MemoryWenKai,
                     fontSize = 18.5.sp,
                     lineHeight = 25.sp,
-                    color = MemoryInk,
+                    color = memoryPalette.ink,
                 )
                 Text(
                     text = desc,
@@ -223,7 +308,7 @@ private fun MemorySwitchRow(
                     fontFamily = MemoryFangSong,
                     fontSize = 11.sp,
                     lineHeight = 18.sp,
-                    color = MemoryInk3,
+                    color = memoryPalette.ink3,
                 )
             }
             Spacer(Modifier.width(18.dp))
@@ -237,7 +322,7 @@ private fun MemorySwitchRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .memoryDashedDivider()
+                    .memoryDashedDivider(color = memoryPalette.divider)
             )
         }
     }
@@ -264,7 +349,7 @@ private fun MemoryValueRow(
                     fontFamily = MemoryWenKai,
                     fontSize = 18.5.sp,
                     lineHeight = 25.sp,
-                    color = MemoryInk,
+                    color = memoryPalette.ink,
                 )
                 Text(
                     text = desc,
@@ -272,7 +357,7 @@ private fun MemoryValueRow(
                     fontFamily = MemoryFangSong,
                     fontSize = 11.sp,
                     lineHeight = 18.sp,
-                    color = MemoryInk3,
+                    color = memoryPalette.ink3,
                 )
             }
             Spacer(Modifier.width(18.dp))
@@ -284,14 +369,14 @@ private fun MemoryValueRow(
                     text = value,
                     fontFamily = MemoryFangSong,
                     fontSize = 12.5.sp,
-                    color = MemoryAccent,
+                    color = memoryPalette.accent,
                     maxLines = 1,
                 )
                 Icon(
                     imageVector = HugeIcons.ArrowRight01,
                     contentDescription = null,
                     modifier = Modifier.padding(start = 4.dp),
-                    tint = MemoryInk3,
+                    tint = memoryPalette.ink3,
                 )
             }
         }
@@ -299,7 +384,7 @@ private fun MemoryValueRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .memoryDashedDivider()
+                .memoryDashedDivider(color = memoryPalette.divider)
         )
     }
 }

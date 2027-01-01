@@ -214,7 +214,7 @@ fun MemoryDiaryMessageScreen(
                 text = message,
                 fontFamily = MemoryWenKai,
                 fontSize = 18.sp,
-                color = MemoryInk2,
+                color = memoryPalette.ink2,
             )
         }
     }
@@ -233,7 +233,7 @@ private fun MemoryDiaryFileFooter(index: Int, path: String) {
             modifier = Modifier.align(Alignment.CenterStart),
             fontFamily = MemoryFangSong,
             fontSize = 10.5.sp,
-            color = MemoryInk3,
+            color = memoryPalette.ink3,
             letterSpacing = 0.7.sp,
         )
         Text(
@@ -241,7 +241,7 @@ private fun MemoryDiaryFileFooter(index: Int, path: String) {
             modifier = Modifier.align(Alignment.Center),
             fontFamily = MemoryFangSong,
             fontSize = 10.5.sp,
-            color = MemoryInk3,
+            color = memoryPalette.ink3,
             letterSpacing = 1.5.sp,
         )
         Text(
@@ -251,7 +251,7 @@ private fun MemoryDiaryFileFooter(index: Int, path: String) {
                 .width(140.dp),
             fontFamily = MemoryMono,
             fontSize = 8.5.sp,
-            color = MemoryInk4,
+            color = memoryPalette.ink4,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.End,
@@ -264,6 +264,7 @@ private fun MemoryDiaryFilePaper(
     file: MemoryFile,
     contentEndPadding: Dp,
 ) {
+    val palette = LocalMemoryDiaryPalette.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val viewportPx = constraints.maxHeight
@@ -292,9 +293,9 @@ private fun MemoryDiaryFilePaper(
                     text = memoryFileScriptDate(file.updatedAt),
                     modifier = Modifier.fillMaxWidth(),
                     fontFamily = MemoryScript,
-                    fontSize = 32.sp,
-                    lineHeight = 36.sp,
-                    color = MemoryAccent,
+                    fontSize = 25.sp,
+                    lineHeight = 34.sp,
+                    color = palette.scriptColor,
                     textAlign = TextAlign.Center,
                 )
                 Text(
@@ -305,7 +306,7 @@ private fun MemoryDiaryFilePaper(
                     fontFamily = FontFamily.Default,
                     fontSize = 8.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MemoryInk3,
+                    color = memoryPalette.ink3,
                     letterSpacing = 1.7.sp,
                     textAlign = TextAlign.Center,
                 )
@@ -320,7 +321,7 @@ private fun MemoryDiaryFilePaper(
                     .fillMaxWidth()
                     .drawBehind {
                         drawLine(
-                            color = MemoryMarginLine,
+                            color = palette.marginLine,
                             start = Offset(40.dp.toPx(), 0f),
                             end = Offset(40.dp.toPx(), size.height),
                             strokeWidth = 1.dp.toPx(),
@@ -343,7 +344,7 @@ private fun MemoryDiaryFilePaper(
                             fontSize = 31.sp,
                             lineHeight = 40.sp,
                             letterSpacing = 2.sp,
-                            color = MemoryInk,
+                            color = memoryPalette.ink,
                         )
                         if (file.description.isNotEmpty()) {
                             MemorySummarySlip(
@@ -363,7 +364,7 @@ private fun MemoryDiaryFilePaper(
                         .fillMaxWidth()
                         .height(fillerDp)
                         .drawBehind {
-                            drawMemoryRuleLines(linePx)
+                            drawMemoryRuleLines(linePx, palette.rule)
                         }
                 )
             }
@@ -373,6 +374,7 @@ private fun MemoryDiaryFilePaper(
 
 @Composable
 private fun MemorySummarySlip(label: String, text: String) {
+    val palette = LocalMemoryDiaryPalette.current
     Box(Modifier.fillMaxWidth().padding(top = 18.dp)) {
         Box(
             modifier = Modifier
@@ -380,15 +382,15 @@ private fun MemorySummarySlip(label: String, text: String) {
                 .graphicsLayer { rotationZ = -0.25f }
                 .shadow(2.dp, RoundedCornerShape(2.dp), clip = false)
                 .clip(RoundedCornerShape(2.dp))
-                .background(MemoryPaperHi.copy(alpha = 0.88f))
+                .background(memoryPalette.paperHi.copy(alpha = 0.88f))
                 .drawBehind {
                     drawRect(
-                        color = MemoryRibbon.copy(alpha = 0.55f),
+                        color = palette.ribbon.copy(alpha = 0.55f),
                         topLeft = Offset(1.dp.toPx(), 0f),
                         size = Size(2.dp.toPx(), size.height),
                     )
                 }
-                .border(1.dp, Color(0x3D80643E), RoundedCornerShape(2.dp))
+                .border(1.dp, palette.summaryBorder, RoundedCornerShape(2.dp))
                 .padding(start = 15.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)
         ) {
             Column {
@@ -397,7 +399,7 @@ private fun MemorySummarySlip(label: String, text: String) {
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp,
-                    color = Color(0xFF9B5546),
+                    color = palette.summaryLabel,
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
@@ -405,7 +407,7 @@ private fun MemorySummarySlip(label: String, text: String) {
                     fontFamily = MemoryWenKai,
                     fontSize = 14.5.sp,
                     lineHeight = 24.sp,
-                    color = MemoryInk2,
+                    color = memoryPalette.ink2,
                 )
             }
         }
@@ -426,20 +428,20 @@ private fun MemoryAliasTags(aliases: List<String>) {
             fontSize = 8.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 2.sp,
-            color = MemoryInk4,
+            color = memoryPalette.ink4,
         )
         aliases.forEach { alias ->
             Box(
                 modifier = Modifier
-                    .memoryDashedBorder(color = Color(0x80765C38), radius = 2.dp)
-                    .background(MemoryPaperHi.copy(alpha = 0.5f), RoundedCornerShape(2.dp))
+                    .memoryDashedBorder(color = memoryPalette.aliasBorder, radius = 2.dp)
+                    .background(memoryPalette.paperHi.copy(alpha = 0.5f), RoundedCornerShape(2.dp))
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = alias,
                     fontFamily = MemoryWenKai,
                     fontSize = 11.5.sp,
-                    color = MemoryInk2,
+                    color = memoryPalette.ink2,
                     letterSpacing = 0.5.sp,
                 )
             }
@@ -509,7 +511,7 @@ private fun parseMemoryBodyLines(content: String): List<MemoryBodyLine> {
     return out
 }
 
-private fun parseMemoryInline(text: String): AnnotatedString {
+private fun parseMemoryInline(text: String, palette: MemoryDiaryPalette): AnnotatedString {
     val pattern = Regex("(\\*\\*[^*]+\\*\\*|`[^`]+`|\\*[^*\\n]+\\*|\\[[^\\]]+\\]\\([^)]+\\))")
     return buildAnnotatedString {
         var last = 0
@@ -519,17 +521,17 @@ private fun parseMemoryInline(text: String): AnnotatedString {
             }
             val token = match.value
             when {
-                token.startsWith("**") -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MemoryInk)) {
+                token.startsWith("**") -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = palette.ink)) {
                     append(token.removeSurrounding("**"))
                 }
                 token.startsWith("`") -> withStyle(
-                    SpanStyle(fontFamily = MemoryMono, fontSize = 13.sp, color = MemoryAccent)
+                    SpanStyle(fontFamily = MemoryMono, fontSize = 13.sp, color = palette.accent)
                 ) {
                     append(token.removeSurrounding("`"))
                 }
                 token.startsWith("[") -> {
                     val label = token.substringAfter("[").substringBefore("]")
-                    withStyle(SpanStyle(color = MemoryAccent, textDecoration = TextDecoration.Underline)) {
+                    withStyle(SpanStyle(color = palette.accent, textDecoration = TextDecoration.Underline)) {
                         append(label)
                     }
                 }
@@ -547,6 +549,7 @@ private fun parseMemoryInline(text: String): AnnotatedString {
 
 @Composable
 private fun MemoryDiaryBody(content: String) {
+    val palette = LocalMemoryDiaryPalette.current
     val lines = remember(content) { parseMemoryBodyLines(content) }
     val density = LocalDensity.current
     val linePx = with(density) { MemoryLineHeight.toPx() }
@@ -565,7 +568,7 @@ private fun MemoryDiaryBody(content: String) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(lineDp)
-                        .drawBehind { drawMemoryRuleLines(linePx) }
+                        .drawBehind { drawMemoryRuleLines(linePx, palette.rule) }
                 )
             }
             when (line.kind) {
@@ -573,27 +576,27 @@ private fun MemoryDiaryBody(content: String) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(lineDp)
-                        .drawBehind { drawMemoryRuleLines(linePx) }
+                        .drawBehind { drawMemoryRuleLines(linePx, palette.rule) }
                 )
 
                 MemoryBodyKind.Code -> MemoryDiaryBodyRow(
-                    text = parseMemoryInline(line.text),
+                    text = parseMemoryInline(line.text, palette),
                     style = TextStyle(
                         fontFamily = MemoryMono,
                         fontSize = 13.sp,
                         lineHeight = MemoryLineHeight,
-                        color = MemoryInk2,
+                        color = memoryPalette.ink2,
                     ),
                     linePx = linePx,
                 )
 
                 MemoryBodyKind.Bullet -> MemoryDiaryBodyRow(
-                    text = parseMemoryInline(line.text),
+                    text = parseMemoryInline(line.text, palette),
                     style = TextStyle(
                         fontFamily = MemoryWenKai,
                         fontSize = 15.5.sp,
                         lineHeight = MemoryLineHeight,
-                        color = MemoryInk,
+                        color = memoryPalette.ink,
                         letterSpacing = 0.25.sp,
                     ),
                     linePx = linePx,
@@ -602,8 +605,8 @@ private fun MemoryDiaryBody(content: String) {
 
                 MemoryBodyKind.Quote -> {
                     val text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = MemoryInk3)) { append("│ ") }
-                        append(parseMemoryInline(line.text))
+                        withStyle(SpanStyle(color = palette.ink3)) { append("│ ") }
+                        append(parseMemoryInline(line.text, palette))
                     }
                     MemoryDiaryBodyRow(
                         text = text,
@@ -611,7 +614,7 @@ private fun MemoryDiaryBody(content: String) {
                             fontFamily = MemoryWenKai,
                             fontSize = 15.sp,
                             lineHeight = MemoryLineHeight,
-                            color = MemoryInk2,
+                            color = memoryPalette.ink2,
                         ),
                         linePx = linePx,
                     )
@@ -626,25 +629,25 @@ private fun MemoryDiaryBody(content: String) {
                         else -> 16.sp
                     }
                     MemoryDiaryBodyRow(
-                        text = parseMemoryInline(line.text),
+                        text = parseMemoryInline(line.text, palette),
                         style = TextStyle(
                             fontFamily = MemoryWenKai,
                             fontSize = fontSize,
                             lineHeight = MemoryLineHeight,
                             fontWeight = FontWeight.SemiBold,
-                            color = MemoryInk,
+                            color = memoryPalette.ink,
                         ),
                         linePx = linePx,
                     )
                 }
 
                 MemoryBodyKind.Regular -> MemoryDiaryBodyRow(
-                    text = parseMemoryInline(line.text),
+                    text = parseMemoryInline(line.text, palette),
                     style = TextStyle(
                         fontFamily = MemoryWenKai,
                         fontSize = 15.5.sp,
                         lineHeight = MemoryLineHeight,
-                        color = MemoryInk,
+                        color = memoryPalette.ink,
                         letterSpacing = 0.25.sp,
                     ),
                     linePx = linePx,
@@ -661,10 +664,11 @@ private fun MemoryDiaryBodyRow(
     linePx: Float,
     marker: String? = null,
 ) {
+    val palette = LocalMemoryDiaryPalette.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .drawBehind { drawMemoryRuleLines(linePx) }
+            .drawBehind { drawMemoryRuleLines(linePx, palette.rule) }
     ) {
         if (marker != null) {
             // 标记列与正文列分开：换行后的文字对齐到正文起点（悬挂缩进），不再顶到圆点下方
@@ -676,7 +680,7 @@ private fun MemoryDiaryBodyRow(
                 Box(Modifier.width(14.dp)) {
                     Text(
                         text = marker,
-                        style = style.copy(color = MemoryGold, fontWeight = FontWeight.Bold),
+                        style = style.copy(color = palette.gold, fontWeight = FontWeight.Bold),
                     )
                 }
                 Text(
@@ -759,7 +763,7 @@ fun MemoryDiaryFileEditor(
                 modifier = Modifier
                     .alpha(if (canSave) 1f else 0.45f)
                     .clip(saveShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF5C4432), Color(0xFF432F22))))
+                    .background(Brush.verticalGradient(listOf(memoryPalette.fabStart, memoryPalette.fabEnd)))
                     .clickable(enabled = canSave) {
                         val path = if (isNew) (normalizedDraftPath ?: draftPath) else (initialFile?.path ?: draftPath)
                         onSave(path, draftContent, isNew)
@@ -771,7 +775,7 @@ fun MemoryDiaryFileEditor(
                     fontFamily = MemoryWenKai,
                     fontSize = 13.5.sp,
                     letterSpacing = 2.sp,
-                    color = MemoryPaperHi,
+                    color = memoryPalette.fabFg,
                 )
             }
         }
@@ -788,7 +792,7 @@ fun MemoryDiaryFileEditor(
                 fontFamily = MemoryWenKai,
                 fontSize = 23.sp,
                 letterSpacing = 2.sp,
-                color = MemoryInk,
+                color = memoryPalette.ink,
             )
             Text(
                 text = warningText,
@@ -796,7 +800,7 @@ fun MemoryDiaryFileEditor(
                 fontFamily = MemoryFangSong,
                 fontSize = 10.5.sp,
                 lineHeight = 17.sp,
-                color = MemoryInk3,
+                color = memoryPalette.ink3,
             )
             Column(
                 modifier = Modifier
@@ -864,14 +868,14 @@ fun MemoryDiaryFileEditor(
                     modifier = Modifier.align(Alignment.CenterStart),
                     fontFamily = MemoryFangSong,
                     fontSize = 10.5.sp,
-                    color = MemoryInk3,
+                    color = memoryPalette.ink3,
                 )
                 Text(
                     text = "— 4 —",
                     modifier = Modifier.align(Alignment.Center),
                     fontFamily = MemoryFangSong,
                     fontSize = 10.5.sp,
-                    color = MemoryInk3,
+                    color = memoryPalette.ink3,
                 )
             }
         }
@@ -893,7 +897,7 @@ private fun MemoryEditorField(
             fontSize = 8.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 2.sp,
-            color = MemoryInk4,
+            color = memoryPalette.ink4,
         )
         Spacer(Modifier.height(2.dp))
         content()
@@ -909,7 +913,7 @@ private fun MemoryUnderlineInput(
     modifier: Modifier = Modifier,
     isError: Boolean = false,
 ) {
-    val lineColor = if (isError) MemoryError else MemoryInk3.copy(alpha = 0.5f)
+    val lineColor = if (isError) memoryPalette.error else memoryPalette.ink3.copy(alpha = 0.5f)
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -925,14 +929,14 @@ private fun MemoryUnderlineInput(
                 )
             },
         singleLine = true,
-        textStyle = textStyle.copy(color = MemoryInk),
-        cursorBrush = SolidColor(MemoryAccent),
+        textStyle = textStyle.copy(color = memoryPalette.ink),
+        cursorBrush = SolidColor(memoryPalette.accent),
         decorationBox = { innerTextField ->
             Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 if (value.isEmpty() && placeholder.isNotEmpty()) {
                     Text(
                         text = placeholder,
-                        style = textStyle.copy(color = MemoryInk4),
+                        style = textStyle.copy(color = memoryPalette.ink4),
                     )
                 }
                 innerTextField()
@@ -946,6 +950,7 @@ private fun MemorySummaryInput(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
+    val palette = LocalMemoryDiaryPalette.current
     val shape = RoundedCornerShape(2.dp)
     BasicTextField(
         value = value,
@@ -953,22 +958,22 @@ private fun MemorySummaryInput(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(MemoryPaperHi.copy(alpha = 0.75f))
+            .background(memoryPalette.paperHi.copy(alpha = 0.75f))
             .drawBehind {
                 drawRect(
-                    color = MemoryRibbon.copy(alpha = 0.55f),
+                    color = palette.ribbon.copy(alpha = 0.55f),
                     topLeft = Offset(1.dp.toPx(), 0f),
                     size = Size(2.dp.toPx(), size.height),
                 )
             }
-            .border(1.dp, Color(0x3D80643E), shape),
+            .border(1.dp, palette.summaryBorder, shape),
         textStyle = TextStyle(
             fontFamily = MemoryWenKai,
             fontSize = 13.5.sp,
             lineHeight = 22.sp,
-            color = MemoryInk2,
+            color = memoryPalette.ink2,
         ),
-        cursorBrush = SolidColor(MemoryAccent),
+        cursorBrush = SolidColor(memoryPalette.accent),
         decorationBox = { innerTextField ->
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 innerTextField()
@@ -985,6 +990,7 @@ private fun MemoryAliasEditor(
     onInputChange: (String) -> Unit,
     onAdd: () -> Unit,
 ) {
+    val palette = LocalMemoryDiaryPalette.current
     val deleteDesc = stringResource(R.string.delete)
     val addDesc = stringResource(R.string.add)
     FlowRow(
@@ -995,8 +1001,8 @@ private fun MemoryAliasEditor(
         aliases.forEach { alias ->
             Row(
                 modifier = Modifier
-                    .memoryDashedBorder(color = Color(0x80765C38), radius = 2.dp)
-                    .background(MemoryPaperHi.copy(alpha = 0.5f), RoundedCornerShape(2.dp))
+                    .memoryDashedBorder(color = palette.aliasBorder, radius = 2.dp)
+                    .background(memoryPalette.paperHi.copy(alpha = 0.5f), RoundedCornerShape(2.dp))
                     .padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1004,7 +1010,7 @@ private fun MemoryAliasEditor(
                     text = alias,
                     fontFamily = MemoryWenKai,
                     fontSize = 11.5.sp,
-                    color = MemoryInk2,
+                    color = memoryPalette.ink2,
                 )
                 Spacer(Modifier.width(4.dp))
                 Box(
@@ -1018,7 +1024,7 @@ private fun MemoryAliasEditor(
                         imageVector = HugeIcons.Cancel01,
                         contentDescription = deleteDesc,
                         modifier = Modifier.size(11.dp),
-                        tint = MemoryInk3,
+                        tint = memoryPalette.ink3,
                     )
                 }
             }
@@ -1034,7 +1040,7 @@ private fun MemoryAliasEditor(
                     .weight(1f)
                     .drawBehind {
                         drawLine(
-                            color = MemoryInk3.copy(alpha = 0.4f),
+                            color = palette.ink3.copy(alpha = 0.4f),
                             start = Offset(0f, size.height - 0.5f),
                             end = Offset(size.width, size.height - 0.5f),
                             strokeWidth = 1.dp.toPx(),
@@ -1045,9 +1051,9 @@ private fun MemoryAliasEditor(
                 textStyle = TextStyle(
                     fontFamily = MemoryWenKai,
                     fontSize = 12.sp,
-                    color = MemoryInk2,
+                    color = memoryPalette.ink2,
                 ),
-                cursorBrush = SolidColor(MemoryAccent),
+                cursorBrush = SolidColor(memoryPalette.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onAdd() }),
                 decorationBox = { innerTextField ->
@@ -1057,7 +1063,7 @@ private fun MemoryAliasEditor(
                                 text = "添加别名…",
                                 fontFamily = MemoryWenKai,
                                 fontSize = 12.sp,
-                                color = MemoryInk4,
+                                color = memoryPalette.ink4,
                             )
                         }
                         innerTextField()
@@ -1076,7 +1082,7 @@ private fun MemoryAliasEditor(
                         imageVector = HugeIcons.Add01,
                         contentDescription = addDesc,
                         modifier = Modifier.size(15.dp),
-                        tint = MemoryInk3,
+                        tint = memoryPalette.ink3,
                     )
                 }
             }
@@ -1089,13 +1095,14 @@ private fun MemoryBodyInput(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
+    val palette = LocalMemoryDiaryPalette.current
     val density = LocalDensity.current
     val linePx = with(density) { MemoryLineHeight.toPx() }
     val textStyle = TextStyle(
         fontFamily = MemoryWenKai,
         fontSize = 15.sp,
         lineHeight = MemoryLineHeight,
-        color = MemoryInk,
+        color = memoryPalette.ink,
         letterSpacing = 0.2.sp,
     )
     BasicTextField(
@@ -1104,15 +1111,15 @@ private fun MemoryBodyInput(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 300.dp)
-            .drawBehind { drawMemoryRuleLines(linePx) },
+            .drawBehind { drawMemoryRuleLines(linePx, palette.rule) },
         textStyle = textStyle,
-        cursorBrush = SolidColor(MemoryAccent),
+        cursorBrush = SolidColor(memoryPalette.accent),
         decorationBox = { innerTextField ->
             Box(Modifier.fillMaxWidth()) {
                 if (value.isEmpty()) {
                     Text(
                         text = "在这里写下这一页…",
-                        style = textStyle.copy(color = MemoryInk4),
+                        style = textStyle.copy(color = memoryPalette.ink4),
                     )
                 }
                 innerTextField()

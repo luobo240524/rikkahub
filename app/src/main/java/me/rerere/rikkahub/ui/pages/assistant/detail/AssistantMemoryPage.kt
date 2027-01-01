@@ -96,22 +96,13 @@ import me.rerere.rikkahub.ui.pages.memory.MemoryDiarySettingsPage
 import me.rerere.rikkahub.ui.pages.memory.MemoryDiaryTopicFolder
 import me.rerere.rikkahub.ui.pages.memory.MemoryDiaryTopBar
 import me.rerere.rikkahub.ui.pages.memory.MemoryFangSong
-import me.rerere.rikkahub.ui.pages.memory.MemoryGold
 import me.rerere.rikkahub.ui.pages.memory.MemoryIndexTabs
-import me.rerere.rikkahub.ui.pages.memory.MemoryInk
-import me.rerere.rikkahub.ui.pages.memory.MemoryInk2
-import me.rerere.rikkahub.ui.pages.memory.MemoryInk3
-import me.rerere.rikkahub.ui.pages.memory.MemoryInk4
 import me.rerere.rikkahub.ui.pages.memory.MemoryLineHeight
-import me.rerere.rikkahub.ui.pages.memory.MemoryMarginLine
 import me.rerere.rikkahub.ui.pages.memory.MemoryOrnamentLine
-import me.rerere.rikkahub.ui.pages.memory.MemoryPaper
-import me.rerere.rikkahub.ui.pages.memory.MemoryPaperHi
-import me.rerere.rikkahub.ui.pages.memory.MemoryRule
 import me.rerere.rikkahub.ui.pages.memory.MemoryScript
 import me.rerere.rikkahub.ui.pages.memory.MemoryWenKai
-import me.rerere.rikkahub.ui.pages.memory.MemoryDot
-import me.rerere.rikkahub.ui.pages.memory.MemoryError
+import me.rerere.rikkahub.ui.pages.memory.LocalMemoryDiaryPalette
+import me.rerere.rikkahub.ui.pages.memory.memoryPalette
 import me.rerere.rikkahub.ui.pages.memory.buildMemoryDiarySections
 import me.rerere.rikkahub.ui.pages.memory.buildMemoryDiaryTimeline
 import me.rerere.rikkahub.ui.pages.memory.drawMemoryRuleLines
@@ -148,6 +139,7 @@ fun AssistantMemoryPage(id: String) {
     }
     val topicsSection = sections.firstOrNull { it.isTopics }
     val topicFolders = topicsSection?.folders.orEmpty()
+    val hasUnfiledTopics = memories.any { it.directory == MemoryFolder.TOPICS_ROOT }
     val topicsPageIndex = 1 + sections.indexOfFirst { it.isTopics }.coerceAtLeast(0)
     val sectionIndexByKey = remember(sections) {
         sections.mapIndexed { index, section -> section.key to index + 1 }.toMap()
@@ -172,9 +164,19 @@ fun AssistantMemoryPage(id: String) {
     var newFolderForMove by remember { mutableStateOf(false) }
     val moveSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    LaunchedEffect(topicFolders, selectedTopicFolder) {
-        if (selectedTopicFolder != "all" && topicFolders.none { it.path == selectedTopicFolder }) {
-            selectedTopicFolder = "all"
+    // 话题分册已收进文件夹：不再提供「全部」，默认落在第一个分册（或上次浏览分册）；
+    // 若仍有没分册的根目录话题文件，则提供「未分册」兜底，避免文件隐身。
+    val effectiveTopicFolder = when {
+        topicFolders.isNotEmpty() && selectedTopicFolder != "all" &&
+            (topicFolders.any { it.path == selectedTopicFolder } ||
+                (selectedTopicFolder == MemoryFolder.TOPICS_ROOT && hasUnfiledTopics)) -> selectedTopicFolder
+        topicFolders.isNotEmpty() -> topicFolders.first().path
+        selectedTopicFolder == MemoryFolder.TOPICS_ROOT && hasUnfiledTopics -> MemoryFolder.TOPICS_ROOT
+        else -> "all"
+    }
+    LaunchedEffect(topicFolders, hasUnfiledTopics, selectedTopicFolder) {
+        if (selectedTopicFolder != effectiveTopicFolder) {
+            selectedTopicFolder = effectiveTopicFolder
         }
     }
     LaunchedEffect(pageCount) {
@@ -206,7 +208,7 @@ fun AssistantMemoryPage(id: String) {
                     }
                     if (target != null) {
                         if (target.isTopics) {
-                            selectedTopicFolder = if (directory.startsWith("/topics/")) directory else "all"
+                            selectedTopicFolder = if (directory == MemoryFolder.TOPICS_ROOT || directory.startsWith("/topics/")) directory else "all"
                         }
                         val index = 1 + sections.indexOf(target)
                         if (index in 0 until pageCount) pendingPage = index
@@ -255,7 +257,7 @@ fun AssistantMemoryPage(id: String) {
         sections.getOrNull(pagerState.currentPage - 1)?.key
     } else null
 
-    MemoryDiaryFrame {
+    MemoryDiaryFrame(styleKey = assistant.memoryDiaryStyle) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -400,7 +402,7 @@ fun AssistantMemoryPage(id: String) {
                                 if (section != null) {
                                     MemoryDiarySectionPage(
                                         section = section,
-                                        selectedFolder = if (section.isTopics) selectedTopicFolder else "all",
+                                        selectedFolder = if (section.isTopics) effectiveTopicFolder else "all",
                                         pageNumber = page + 1,
                                         onSelectFolder = { selectedTopicFolder = it },
                                         onCreateFolder = {
@@ -416,7 +418,7 @@ fun AssistantMemoryPage(id: String) {
                                         },
                                         onOpenFile = { file ->
                                             readerSectionKey = section.key
-                                            readerFolder = if (section.isTopics) selectedTopicFolder else "all"
+                                            readerFolder = if (section.isTopics) effectiveTopicFolder else "all"
                                             readerPath = file.path
                                             mode = "reader"
                                         },
@@ -508,14 +510,14 @@ fun AssistantMemoryPage(id: String) {
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
                         fontFamily = MemoryWenKai,
                         fontSize = 19.sp,
-                        color = MemoryInk,
+                        color = memoryPalette.ink,
                     )
                     Text(
                         text = "选择要放进的话题分册",
                         modifier = Modifier.padding(horizontal = 22.dp).padding(bottom = 8.dp),
                         fontFamily = MemoryFangSong,
                         fontSize = 11.sp,
-                        color = MemoryInk3,
+                        color = memoryPalette.ink3,
                     )
                     topicFolders.forEach { folder ->
                         Row(
@@ -543,7 +545,7 @@ fun AssistantMemoryPage(id: String) {
                                 imageVector = HugeIcons.Folder01,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
-                                tint = MemoryInk2,
+                                tint = memoryPalette.ink2,
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
@@ -551,13 +553,13 @@ fun AssistantMemoryPage(id: String) {
                                 modifier = Modifier.weight(1f),
                                 fontFamily = MemoryWenKai,
                                 fontSize = 16.sp,
-                                color = MemoryInk,
+                                color = memoryPalette.ink,
                             )
                             Text(
                                 text = "${folder.count} 篇",
                                 fontFamily = MemoryFangSong,
                                 fontSize = 11.sp,
-                                color = MemoryInk3,
+                                color = memoryPalette.ink3,
                             )
                         }
                     }
@@ -577,14 +579,14 @@ fun AssistantMemoryPage(id: String) {
                             imageVector = HugeIcons.FolderAdd,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
-                            tint = Color(0xFF8F4F3E),
+                            tint = memoryPalette.accent,
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(
                             text = stringResource(R.string.memory_folder_new),
                             fontFamily = MemoryWenKai,
                             fontSize = 16.sp,
-                            color = Color(0xFF8F4F3E),
+                            color = memoryPalette.accent,
                         )
                     }
                 }
@@ -615,7 +617,7 @@ fun AssistantMemoryPage(id: String) {
                             Text(
                                 text = stringResource(R.string.memory_folder_path_hint, slug),
                                 fontSize = 11.sp,
-                                color = MemoryInk3,
+                                color = memoryPalette.ink3,
                             )
                         }
                     }
@@ -669,11 +671,12 @@ private fun MemoryDiaryTocPage(
     onOpenSettings: () -> Unit,
 ) {
     val hasAnything = totalCount > 0 || sections.any { it.folders.isNotEmpty() }
+    val palette = LocalMemoryDiaryPalette.current
     val metaText = buildAnnotatedString {
         append("${assistantName.ifBlank { "记忆" }}的记忆 · 共 $totalCount 篇")
         if (latestUpdatedAt != null) {
             append(" · Updated ")
-            withStyle(SpanStyle(fontFamily = MemoryScript, fontSize = 21.sp, color = Color(0xFF7A4A30))) {
+            withStyle(SpanStyle(fontFamily = MemoryScript, fontSize = 15.sp, color = palette.scriptColor)) {
                 append(memoryShortScriptDate(latestUpdatedAt))
             }
         }
@@ -690,7 +693,7 @@ private fun MemoryDiaryTocPage(
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.8.sp,
-                color = MemoryGold,
+                color = memoryPalette.gold,
             )
             Text(
                 text = "目 录",
@@ -699,7 +702,7 @@ private fun MemoryDiaryTocPage(
                 fontSize = 35.sp,
                 lineHeight = 44.sp,
                 letterSpacing = 9.sp,
-                color = MemoryInk,
+                color = memoryPalette.ink,
             )
             Text(
                 text = metaText,
@@ -708,7 +711,7 @@ private fun MemoryDiaryTocPage(
                 fontSize = 12.sp,
                 lineHeight = 24.sp,
                 letterSpacing = 0.6.sp,
-                color = MemoryInk3,
+                color = memoryPalette.ink3,
             )
             MemoryOrnamentLine(Modifier.padding(top = 12.dp))
             if (hasAnything) {
@@ -736,7 +739,7 @@ private fun MemoryDiaryTocPage(
                         fontFamily = MemoryWenKai,
                         fontSize = 21.sp,
                         letterSpacing = 2.sp,
-                        color = MemoryInk2,
+                        color = memoryPalette.ink2,
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
@@ -748,7 +751,7 @@ private fun MemoryDiaryTocPage(
                         fontFamily = MemoryFangSong,
                         fontSize = 12.5.sp,
                         lineHeight = 22.sp,
-                        color = MemoryInk3,
+                        color = memoryPalette.ink3,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(16.dp))
@@ -756,7 +759,7 @@ private fun MemoryDiaryTocPage(
                     Box(
                         modifier = Modifier
                             .clip(shape)
-                            .background(Brush.verticalGradient(listOf(Color(0xFF5C4432), Color(0xFF432F22))))
+                            .background(Brush.verticalGradient(listOf(memoryPalette.fabStart, memoryPalette.fabEnd)))
                             .clickable {
                                 if (memoryEnabled) onNewFile() else onOpenSettings()
                             }
@@ -767,7 +770,7 @@ private fun MemoryDiaryTocPage(
                             fontFamily = MemoryWenKai,
                             fontSize = 13.5.sp,
                             letterSpacing = 2.sp,
-                            color = MemoryPaperHi,
+                            color = memoryPalette.fabFg,
                         )
                     }
                 }
@@ -785,7 +788,7 @@ private fun MemoryDiaryTocPage(
                 modifier = Modifier.align(Alignment.CenterStart),
                 fontFamily = MemoryFangSong,
                 fontSize = 10.5.sp,
-                color = MemoryInk3,
+                color = memoryPalette.ink3,
                 letterSpacing = 0.8.sp,
             )
             Text(
@@ -793,7 +796,7 @@ private fun MemoryDiaryTocPage(
                 modifier = Modifier.align(Alignment.Center),
                 fontFamily = MemoryFangSong,
                 fontSize = 10.5.sp,
-                color = MemoryInk3,
+                color = memoryPalette.ink3,
                 letterSpacing = 1.5.sp,
             )
         }
@@ -821,7 +824,7 @@ private fun MemoryTocChapterRow(
             fontFamily = MemoryFangSong,
             fontSize = 11.sp,
             letterSpacing = 1.sp,
-            color = MemoryInk3,
+            color = memoryPalette.ink3,
         )
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -831,7 +834,7 @@ private fun MemoryTocChapterRow(
                     fontSize = 27.sp,
                     lineHeight = 32.sp,
                     letterSpacing = 3.sp,
-                    color = MemoryInk,
+                    color = memoryPalette.ink,
                 )
                 if (section.english.isNotEmpty()) {
                     Spacer(Modifier.width(8.dp))
@@ -840,7 +843,7 @@ private fun MemoryTocChapterRow(
                         fontSize = 8.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 1.7.sp,
-                        color = MemoryInk4,
+                        color = memoryPalette.ink4,
                     )
                 }
                 Spacer(Modifier.width(6.dp))
@@ -849,7 +852,7 @@ private fun MemoryTocChapterRow(
                         .weight(1f)
                         .padding(bottom = 2.dp)
                         .height(1.dp)
-                        .memoryDottedLine()
+                        .memoryDottedLine(memoryPalette.dottedLine)
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
@@ -857,7 +860,7 @@ private fun MemoryTocChapterRow(
                     fontFamily = MemoryFangSong,
                     fontSize = 12.sp,
                     letterSpacing = 0.5.sp,
-                    color = MemoryInk2,
+                    color = memoryPalette.ink2,
                 )
             }
             Text(
@@ -865,7 +868,7 @@ private fun MemoryTocChapterRow(
                 fontFamily = MemoryFangSong,
                 fontSize = 11.5.sp,
                 letterSpacing = 0.3.sp,
-                color = MemoryInk3,
+                color = memoryPalette.ink3,
             )
         }
     }
@@ -876,6 +879,7 @@ private fun MemoryTocTopicFolders(
     folders: List<MemoryDiaryTopicFolder>,
     onOpenFolder: (String) -> Unit,
 ) {
+    val palette = LocalMemoryDiaryPalette.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -883,7 +887,7 @@ private fun MemoryTocTopicFolders(
             .drawBehind {
                 val x = 0.5.dp.toPx()
                 drawLine(
-                    color = Color(0x598C7048),
+                    color = palette.dashedLine,
                     start = Offset(x, 0f),
                     end = Offset(x, size.height),
                     strokeWidth = 1.dp.toPx(),
@@ -901,7 +905,7 @@ private fun MemoryTocTopicFolders(
             fontSize = 8.5.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.8.sp,
-            color = MemoryInk4,
+            color = memoryPalette.ink4,
         )
         folders.forEach { folder ->
             Row(
@@ -917,7 +921,7 @@ private fun MemoryTocTopicFolders(
                     fontFamily = MemoryWenKai,
                     fontSize = 16.5.sp,
                     letterSpacing = 1.sp,
-                    color = MemoryInk2,
+                    color = memoryPalette.ink2,
                 )
                 Spacer(Modifier.width(6.dp))
                 Box(
@@ -925,14 +929,14 @@ private fun MemoryTocTopicFolders(
                         .weight(1f)
                         .padding(bottom = 2.dp)
                         .height(1.dp)
-                        .memoryDottedLine()
+                        .memoryDottedLine(memoryPalette.dottedLine)
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
                     text = "${folder.count} 篇",
                     fontFamily = MemoryFangSong,
                     fontSize = 11.sp,
-                    color = MemoryInk3,
+                    color = memoryPalette.ink3,
                 )
             }
         }
@@ -954,6 +958,7 @@ private fun MemoryDiarySectionPage(
     onMoveRequest: (MemoryFile) -> Unit,
     onDeleteRequest: (MemoryFile) -> Unit,
 ) {
+    val palette = LocalMemoryDiaryPalette.current
     val entries = remember(section, selectedFolder) {
         memoryEntriesForSection(section, selectedFolder)
     }
@@ -967,7 +972,7 @@ private fun MemoryDiarySectionPage(
             append("共 ${entries.size} 篇")
             if (latestUpdatedAt != null) {
                 append(" · Updated ")
-                withStyle(SpanStyle(fontFamily = MemoryScript, fontSize = 21.sp, color = Color(0xFF7A4A30))) {
+                withStyle(SpanStyle(fontFamily = MemoryScript, fontSize = 15.sp, color = palette.scriptColor)) {
                     append(memoryShortScriptDate(latestUpdatedAt))
                 }
             }
@@ -986,7 +991,7 @@ private fun MemoryDiarySectionPage(
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.8.sp,
-                    color = MemoryGold,
+                    color = memoryPalette.gold,
                 )
                 Row(
                     modifier = Modifier.padding(top = 3.dp),
@@ -998,7 +1003,7 @@ private fun MemoryDiarySectionPage(
                         fontSize = 33.sp,
                         lineHeight = 40.sp,
                         letterSpacing = 5.sp,
-                        color = MemoryInk,
+                        color = memoryPalette.ink,
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
@@ -1007,13 +1012,13 @@ private fun MemoryDiarySectionPage(
                         fontFamily = MemoryFangSong,
                         fontSize = 11.5.sp,
                         letterSpacing = 0.4.sp,
-                        color = MemoryInk3,
+                        color = memoryPalette.ink3,
                     )
                 }
                 if (section.isTopics) {
                     MemoryTopicFolderChips(
-                        allCount = section.files.size,
                         folders = section.folders,
+                        unfiledCount = section.files.count { it.directory == MemoryFolder.TOPICS_ROOT },
                         selectedFolder = selectedFolder,
                         onSelectFolder = onSelectFolder,
                         onCreateFolder = onCreateFolder,
@@ -1031,8 +1036,8 @@ private fun MemoryDiarySectionPage(
                     drawLine(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                MemoryMarginLine,
-                                MemoryMarginLine.copy(alpha = 0.63f),
+                                palette.marginLine,
+                                palette.marginLine.copy(alpha = 0.63f),
                                 Color.Transparent,
                             ),
                         ),
@@ -1063,14 +1068,14 @@ private fun MemoryDiarySectionPage(
                                 fontFamily = MemoryWenKai,
                                 fontSize = 20.sp,
                                 letterSpacing = 1.5.sp,
-                                color = MemoryInk2,
+                                color = memoryPalette.ink2,
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 text = "还没有记忆，点右下角「写一页」写下第一篇",
                                 fontFamily = MemoryFangSong,
                                 fontSize = 12.5.sp,
-                                color = MemoryInk3,
+                                color = memoryPalette.ink3,
                             )
                         }
                     } else {
@@ -1106,7 +1111,7 @@ private fun MemoryDiarySectionPage(
                         modifier = Modifier.align(Alignment.CenterStart),
                         fontFamily = MemoryFangSong,
                         fontSize = 10.5.sp,
-                        color = MemoryInk3,
+                        color = memoryPalette.ink3,
                         letterSpacing = 0.8.sp,
                     )
                     Text(
@@ -1114,7 +1119,7 @@ private fun MemoryDiarySectionPage(
                         modifier = Modifier.align(Alignment.Center),
                         fontFamily = MemoryFangSong,
                         fontSize = 10.5.sp,
-                        color = MemoryInk3,
+                        color = memoryPalette.ink3,
                         letterSpacing = 1.5.sp,
                     )
                 }
@@ -1125,8 +1130,8 @@ private fun MemoryDiarySectionPage(
 
 @Composable
 private fun MemoryTopicFolderChips(
-    allCount: Int,
     folders: List<MemoryDiaryTopicFolder>,
+    unfiledCount: Int,
     selectedFolder: String,
     onSelectFolder: (String) -> Unit,
     onCreateFolder: () -> Unit,
@@ -1140,18 +1145,20 @@ private fun MemoryTopicFolderChips(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MemoryFolderChip(
-            label = "全部",
-            count = allCount,
-            active = selectedFolder == "all",
-            onClick = { onSelectFolder("all") },
-        )
         folders.forEach { folder ->
             MemoryFolderChip(
                 label = folder.title,
                 count = folder.count,
                 active = selectedFolder == folder.path,
                 onClick = { onSelectFolder(folder.path) },
+            )
+        }
+        if (unfiledCount > 0) {
+            MemoryFolderChip(
+                label = "未分册",
+                count = unfiledCount,
+                active = selectedFolder == MemoryFolder.TOPICS_ROOT,
+                onClick = { onSelectFolder(MemoryFolder.TOPICS_ROOT) },
             )
         }
         if (selectedFolder != "all") {
@@ -1167,7 +1174,7 @@ private fun MemoryTopicFolderChips(
                         imageVector = HugeIcons.Delete01,
                         contentDescription = "删除文件夹",
                         modifier = Modifier.size(15.dp),
-                        tint = MemoryInk3,
+                        tint = memoryPalette.ink3,
                     )
                 }
             }
@@ -1175,7 +1182,7 @@ private fun MemoryTopicFolderChips(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(3.dp))
-                .memoryDashedBorder(radius = 3.dp)
+                .memoryDashedBorder(color = memoryPalette.chipBorder, radius = 3.dp)
                 .clickable(onClick = onCreateFolder)
                 .padding(horizontal = 9.dp, vertical = 4.dp)
         ) {
@@ -1183,7 +1190,7 @@ private fun MemoryTopicFolderChips(
                 text = "＋ 分册",
                 fontFamily = MemoryWenKai,
                 fontSize = 12.sp,
-                color = MemoryInk3,
+                color = memoryPalette.ink3,
             )
         }
     }
@@ -1201,10 +1208,10 @@ private fun MemoryFolderChip(
         modifier = Modifier
             .clip(shape)
             .background(
-                color = if (active) Color(0xFF4C3829) else MemoryPaperHi.copy(alpha = 0.42f),
+                color = if (active) memoryPalette.activeChip else memoryPalette.paperHi.copy(alpha = 0.42f),
                 shape = shape,
             )
-            .then(if (active) Modifier else Modifier.border(1.dp, Color(0x52624C30), shape))
+            .then(if (active) Modifier else Modifier.border(1.dp, memoryPalette.chipBorder, shape))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1214,20 +1221,21 @@ private fun MemoryFolderChip(
             fontFamily = MemoryWenKai,
             fontSize = 12.5.sp,
             letterSpacing = 0.5.sp,
-            color = if (active) MemoryPaperHi else MemoryInk2,
+            color = if (active) memoryPalette.fabFg else memoryPalette.ink2,
         )
         Spacer(Modifier.width(4.dp))
         Text(
             text = count.toString(),
             fontFamily = MemoryFangSong,
             fontSize = 10.sp,
-            color = if (active) MemoryPaperHi.copy(alpha = 0.7f) else MemoryInk3,
+            color = if (active) memoryPalette.fabFg.copy(alpha = 0.7f) else memoryPalette.ink3,
         )
     }
 }
 
 @Composable
 private fun MemoryTimelineDayHeader(group: MemoryDiaryDayGroup) {
+    val palette = LocalMemoryDiaryPalette.current
     val density = LocalDensity.current
     val linePx = with(density) { MemoryLineHeight.toPx() }
     val lineDp = with(density) { MemoryLineHeight.toDp() }
@@ -1235,7 +1243,7 @@ private fun MemoryTimelineDayHeader(group: MemoryDiaryDayGroup) {
         modifier = Modifier
             .fillMaxWidth()
             .height(lineDp)
-            .drawBehind { drawMemoryRuleLines(linePx) }
+            .drawBehind { drawMemoryRuleLines(linePx, palette.rule) }
     ) {
         Row(
             modifier = Modifier
@@ -1246,9 +1254,9 @@ private fun MemoryTimelineDayHeader(group: MemoryDiaryDayGroup) {
             Text(
                 text = group.scriptDate,
                 fontFamily = MemoryScript,
-                fontSize = 27.sp,
+                fontSize = 20.sp,
                 lineHeight = MemoryLineHeight,
-                color = Color(0xFF7A4A30),
+                color = palette.scriptColor,
             )
             Spacer(Modifier.width(8.dp))
             Text(
@@ -1256,14 +1264,14 @@ private fun MemoryTimelineDayHeader(group: MemoryDiaryDayGroup) {
                 fontSize = 8.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.4.sp,
-                color = MemoryInk3,
+                color = memoryPalette.ink3,
             )
             Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(1.dp)
-                    .memoryDottedLine(color = Color(0x526E5A3C))
+                    .memoryDottedLine(color = palette.dayRule)
             )
         }
     }
@@ -1280,6 +1288,7 @@ private fun MemoryTimelineEntryRow(
     val density = LocalDensity.current
     val lineDp = with(density) { MemoryLineHeight.toDp() }
     val linePx = with(density) { MemoryLineHeight.toPx() }
+    val palette = LocalMemoryDiaryPalette.current
     var menuExpanded by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
@@ -1292,7 +1301,7 @@ private fun MemoryTimelineEntryRow(
                 .height(lineDp)
                 .drawBehind {
                     drawLine(
-                        color = MemoryRule,
+                        color = palette.rule,
                         start = Offset(0f, size.height - 0.5f),
                         end = Offset(size.width, size.height - 0.5f),
                         strokeWidth = 1.dp.toPx(),
@@ -1300,12 +1309,12 @@ private fun MemoryTimelineEntryRow(
                     val cx = 52.dp.toPx()
                     val cy = size.height / 2f
                     drawCircle(
-                        color = MemoryPaper.copy(alpha = 0.95f),
+                        color = palette.paper.copy(alpha = 0.95f),
                         radius = 5.5.dp.toPx(),
                         center = Offset(cx, cy),
                     )
                     drawCircle(
-                        color = MemoryDot,
+                        color = palette.dot,
                         radius = 3.5.dp.toPx(),
                         center = Offset(cx, cy),
                     )
@@ -1322,7 +1331,7 @@ private fun MemoryTimelineEntryRow(
                     fontSize = 10.5.sp,
                     lineHeight = MemoryLineHeight,
                     letterSpacing = 0.4.sp,
-                    color = MemoryInk3,
+                    color = memoryPalette.ink3,
                     textAlign = TextAlign.End,
                     maxLines = 1,
                 )
@@ -1342,7 +1351,7 @@ private fun MemoryTimelineEntryRow(
                         fontSize = 19.5.sp,
                         lineHeight = MemoryLineHeight,
                         letterSpacing = 0.6.sp,
-                        color = MemoryInk,
+                        color = memoryPalette.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1360,7 +1369,7 @@ private fun MemoryTimelineEntryRow(
                             modifier = Modifier
                                 .size(16.dp)
                                 .graphicsLayer { rotationZ = 90f },
-                            tint = MemoryInk3.copy(alpha = 0.65f),
+                            tint = memoryPalette.ink3.copy(alpha = 0.65f),
                         )
                         DropdownMenu(
                             expanded = menuExpanded,
@@ -1379,7 +1388,7 @@ private fun MemoryTimelineEntryRow(
                                             imageVector = HugeIcons.Folder01,
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp),
-                                            tint = MemoryInk2,
+                                            tint = memoryPalette.ink2,
                                         )
                                     },
                                     onClick = {
@@ -1393,7 +1402,7 @@ private fun MemoryTimelineEntryRow(
                                     Text(
                                         text = stringResource(R.string.delete),
                                         fontFamily = MemoryWenKai,
-                                        color = MemoryError,
+                                        color = memoryPalette.error,
                                     )
                                 },
                                 leadingIcon = {
@@ -1401,7 +1410,7 @@ private fun MemoryTimelineEntryRow(
                                         imageVector = HugeIcons.Delete01,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
-                                        tint = MemoryError,
+                                        tint = memoryPalette.error,
                                     )
                                 },
                                 onClick = {
@@ -1418,7 +1427,7 @@ private fun MemoryTimelineEntryRow(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .drawBehind { drawMemoryRuleLines(linePx) }
+                    .drawBehind { drawMemoryRuleLines(linePx, palette.rule) }
             ) {
                 Text(
                     text = file.description,
@@ -1428,7 +1437,7 @@ private fun MemoryTimelineEntryRow(
                     fontFamily = MemoryFangSong,
                     fontSize = 12.5.sp,
                     lineHeight = MemoryLineHeight,
-                    color = MemoryInk2,
+                    color = memoryPalette.ink2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1447,8 +1456,8 @@ private fun MemoryWriteFab(
         modifier = modifier
             .shadow(3.dp, shape, clip = false)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF5C4432), Color(0xFF432F22))))
-            .border(1.dp, Color(0x61C9A76B), shape)
+            .background(Brush.verticalGradient(listOf(memoryPalette.fabStart, memoryPalette.fabEnd)))
+            .border(1.dp, memoryPalette.fabBorder, shape)
             .clickable(onClick = onClick)
             .padding(start = 12.dp, end = 15.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1457,7 +1466,7 @@ private fun MemoryWriteFab(
             imageVector = HugeIcons.PencilEdit01,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
-            tint = Color(0xFFF5E9CD),
+            tint = memoryPalette.fabFg,
         )
         Spacer(Modifier.width(6.dp))
         Text(
@@ -1465,7 +1474,7 @@ private fun MemoryWriteFab(
             fontFamily = MemoryWenKai,
             fontSize = 14.sp,
             letterSpacing = 1.5.sp,
-            color = Color(0xFFF5E9CD),
+            color = memoryPalette.fabFg,
         )
     }
 }

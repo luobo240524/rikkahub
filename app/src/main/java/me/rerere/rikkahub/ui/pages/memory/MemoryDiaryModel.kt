@@ -35,8 +35,8 @@ data class MemoryDiaryDayGroup(
     val entries: List<MemoryFile>,
 )
 
-private val englishMonthDayFormatter = DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH)
-private val englishFullDateFormatter = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH)
+private val numericDateFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.ENGLISH)
+private val numericMonthDayFormatter = DateTimeFormatter.ofPattern("MM.dd", Locale.ENGLISH)
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
 /** 把记忆文件与文件夹整理成日记本的四个固定分册（你 / 话题 / 事务 / 人物）+ 其他目录分册 */
@@ -138,29 +138,29 @@ fun memoryEntriesForSection(section: MemoryDiarySection, selectedFolder: String)
     }
 }
 
-/** 英文花体日期标签：scriptDate = December 20；tag = TODAY · SUNDAY */
+/** 花体数字日期标签：scriptDate = 12.20（跨年 2026.12.20）；tag = TODAY · SUNDAY */
 fun memoryDayLabel(date: LocalDate, today: LocalDate = LocalDate.now()): Pair<String, String> {
-    val monthDay = englishMonthDayFormatter.format(date)
+    val monthDay = numericMonthDayFormatter.format(date)
     val weekday = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
     val tag = when {
         date == today -> "Today · $weekday"
         date == today.minusDays(1) -> "Yesterday · $weekday"
         else -> weekday
     }.uppercase(Locale.ENGLISH)
-    val script = if (date.year != today.year) "$monthDay, ${date.year}" else monthDay
+    val script = if (date.year != today.year) numericDateFormatter.format(date) else monthDay
     return script to tag
 }
 
-/** 分册头 / 目录头里的短日期：December 20（更新到最新一篇的日期） */
+/** 分册头 / 目录头里的短日期：2026.12.20（更新到最新一篇的日期） */
 fun memoryShortScriptDate(updatedAt: Long): String {
     val date = Instant.ofEpochMilli(updatedAt).atZone(ZoneId.systemDefault()).toLocalDate()
-    return englishMonthDayFormatter.format(date)
+    return numericDateFormatter.format(date)
 }
 
-/** 文件页顶部花体日期：December 20, 2026 */
+/** 文件页顶部花体日期：2026.12.20 */
 fun memoryFileScriptDate(updatedAt: Long): String {
     val date = Instant.ofEpochMilli(updatedAt).atZone(ZoneId.systemDefault()).toLocalDate()
-    return englishFullDateFormatter.format(date)
+    return numericDateFormatter.format(date)
 }
 
 /** 文件页日期下方小字：SUNDAY · UPDATED 14:32 */

@@ -20,6 +20,8 @@ import com.dokar.sonner.ToastType
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.repository.MemoryWriteResult
+import me.rerere.rikkahub.data.repository.memoryId
+import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalToaster
 import org.koin.androidx.compose.koinViewModel
@@ -45,6 +47,10 @@ fun MemoryFilePage(memoryId: String, path: String?) {
     val navController = LocalNavController.current
     val toaster = LocalToaster.current
     val conflictMessage = stringResource(R.string.memory_file_page_path_conflict)
+    val settings = LocalSettings.current
+    val styleKey = settings.assistants.firstOrNull { it.memoryId == memoryId && it.id == settings.assistantId }?.memoryDiaryStyle
+        ?: settings.assistants.firstOrNull { it.memoryId == memoryId }?.memoryDiaryStyle
+        ?: MEMORY_DIARY_STYLE_WARM
 
     var mode by rememberSaveable { mutableStateOf(if (path == null) "editor" else "reader") }
     var currentPath by rememberSaveable { mutableStateOf(path?.let(MemoryFile::normalizePath) ?: path) }
@@ -82,7 +88,7 @@ fun MemoryFilePage(memoryId: String, path: String?) {
         mode = "reader"
     }
 
-    MemoryDiaryFrame {
+    MemoryDiaryFrame(styleKey = styleKey) {
         Column(
             modifier = Modifier
                 .fillMaxSize()

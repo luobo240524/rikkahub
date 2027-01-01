@@ -83,6 +83,7 @@ data class Assistant(
     val bubbleBeautifyAssistant: BubbleBeautify = BubbleBeautify(sticker = "=U-U="), // 助手气泡美化配置
     val bubbleBeautifyUser: BubbleBeautify = BubbleBeautify(sticker = "♡", borderColor = "theme"), // 用户气泡美化配置
     val enableMemory: Boolean = false,
+    val memoryDiaryStyle: String = "warm", // 记忆日记纸面样式: warm=原版暖纸 / white=白色类纸(每助手独立)
     val useGlobalMemory: Boolean = false, // 使用全局共享记忆而非助手隔离记忆
     val enableRecentChatsReference: Boolean = false,
     val messageTemplate: String = "{{ message }}",
