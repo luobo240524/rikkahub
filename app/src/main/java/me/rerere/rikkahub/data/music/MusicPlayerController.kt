@@ -46,15 +46,12 @@ class MusicPlayerController(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    // ExoPlayer 必须在带 Looper 的线程创建;koin 解析可能发生在后台协程,兜底切主线程创建
+    // ExoPlayer 必须在带 Looper 的主线程创建。所有 player 访问点都在主线程
+    // （init 的 scope.launch / ticker / withContext(Dispatchers.Main)）；
+    // 构造路径绝不能 runBlocking 等主线程：后台线程解析 Koin 单例（如
+    // IdleNotifyWorker 的 get<ChatService>()）时会与主线程等待同一单例锁形成死锁（r497 ANR）。
     private val player: ExoPlayer by lazy {
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-            ExoPlayer.Builder(context).build()
-        } else {
-            kotlinx.coroutines.runBlocking(Dispatchers.Main.immediate) {
-                ExoPlayer.Builder(context).build()
-            }
-        }
+        ExoPlayer.Builder(context).build()
     }
 
     private val _state = MutableStateFlow(MusicState())
@@ -65,39 +62,41 @@ class MusicPlayerController(
     private var urlJob: Job? = null
 
     init {
-        // 启动时恢复已保存的网易云登录态
+        // player 初始化与登录态恢复一起回主线程异步做：构造函数可能被后台线程
+        // （Koin 单例解析）调用，不能在这里阻塞等待主线程（r497 ANR 死锁根因）。
         scope.launch {
-            neteaseClient.cookie = settingsStore.settingsFlow.first().neteaseCookie
-        }
-        player.setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                .build(),
-            true, // 系统音频焦点:来电/其他媒体播放时自动暂停
-        )
-        player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _state.value = _state.value.copy(
-                    phase = when {
-                        isPlaying -> Phase.Playing
-                        _state.value.phase == Phase.Loading -> Phase.Loading
-                        else -> Phase.Paused
-                    }
-                )
-            }
+            val p = player
+            p.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true, // 系统音频焦点:来电/其他媒体播放时自动暂停
+            )
+            p.addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    _state.value = _state.value.copy(
+                        phase = when {
+                            isPlaying -> Phase.Playing
+                            _state.value.phase == Phase.Loading -> Phase.Loading
+                            else -> Phase.Paused
+                        }
+                    )
+                }
 
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) {
-                    // 一首播完:队列还有下一首才切,播完整个队列就停(不无限循环,悬浮球自然收场)
-                    if (queue.isNotEmpty() && queueIndex < queue.size - 1) {
-                        next()
-                    } else {
-                        stop()
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED) {
+                        // 一首播完:队列还有下一首才切,播完整个队列就停(不无限循环,悬浮球自然收场)
+                        if (queue.isNotEmpty() && queueIndex < queue.size - 1) {
+                            next()
+                        } else {
+                            stop()
+                        }
                     }
                 }
-            }
-        })
+            })
+            neteaseClient.cookie = settingsStore.settingsFlow.first().neteaseCookie
+        }
         // 进度/歌词行推进 ticker
         scope.launch {
             while (isActive) {

@@ -16,8 +16,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import io.pebbletemplates.pebble.PebbleEngine
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
@@ -502,8 +504,12 @@ class SettingsStore(
             get<PebbleEngine>().templateCache.invalidateAll()
         }
 
+    // AppScope 是 Dispatchers.Main；整条 DataStore 读取 + 设置 JSON 解码链若留在收集上下文
+    // 会跑在主线程（真机 MainStall 曾抓到主线程卡在 StringJsonLexer 几十秒）。flowOn(Default)
+    // 把解码与 distinctUntilChanged 挪到后台，StateFlow 赋值仍回 scope 线程。
     val settingsFlow = settingsFlowRaw
         .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
         .toMutableStateFlow(scope, Settings.dummy())
 
     suspend fun update(settings: Settings) {

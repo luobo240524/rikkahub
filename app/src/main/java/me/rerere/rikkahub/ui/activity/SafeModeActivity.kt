@@ -312,7 +312,9 @@ class SafeModeActivity : ComponentActivity() {
                                     val trace = reader.readText()
                                     if (trace.isNotBlank()) {
                                         sb.appendLine("-- trace(reason=${info.reason}) --")
-                                        sb.appendLine(trace.take(20_000))
+                                        // 20_000 只够主线程的 Compose 栈，会把后面所有线程（往往是持锁的后台线程）
+                                        // 截掉；放宽到 120_000 让诊断报告能包含全部线程栈（r497 ANR 排查教训）。
+                                        sb.appendLine(trace.take(120_000))
                                     }
                                 }
                             }

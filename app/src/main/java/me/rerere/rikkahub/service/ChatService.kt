@@ -474,7 +474,9 @@ class ChatService(
             session.initialize {
                 conversationRepo.getConversationById(conversationId) ?: run {
                     // 新建对话, 并添加预设消息
-                    val currentSettings = settingsStore.settingsFlowRaw.first()
+                    val currentSettings = withContext(Dispatchers.Default) {
+                        settingsStore.settingsFlowRaw.first()
+                    }
                     val assistant = currentSettings.getCurrentAssistant()
                     Conversation.ofId(
                         id = conversationId,

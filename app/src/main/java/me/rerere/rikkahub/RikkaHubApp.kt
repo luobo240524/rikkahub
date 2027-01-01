@@ -25,6 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import me.rerere.common.android.appTempFolder
 import me.rerere.common.android.Logging
@@ -83,8 +84,8 @@ class RikkaHubApp : Application() {
     override fun onCreate() {
         val onCreateStart = SystemClock.elapsedRealtime()
         // 构建版本戳：Logs 页可见，用于确认安装的包版本
-        android.util.Log.i("BUILD", "APP BUILD: r181 2026-11-01 safemode-repair-fix-rawquery")
-        me.rerere.common.android.Logging.log("BUILD", "APP BUILD: r181 2026-11-01 safemode-repair-fix-rawquery")
+        android.util.Log.i("BUILD", "APP BUILD: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        me.rerere.common.android.Logging.log("BUILD", "APP BUILD: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         // 主线程卡顿看门狗：抓 ANR 时拿不到的系统主线程栈，写进 crash-safe 日志
         MainThreadWatchdog.start()
         // native 崩溃诊断：Java 层 CrashHandler 抓不到 native crash（SIGSEGV 等），
@@ -132,7 +133,7 @@ class RikkaHubApp : Application() {
                                     if (trace.isNotBlank()) {
                                         Logging.logSync(
                                             "ANR-TRACE",
-                                            "at=${last.timestamp} desc=${last.description}\n" + trace.take(20_000)
+                                            "at=${last.timestamp} desc=${last.description}\n" + trace.take(120_000)
                                         )
                                     }
                                 }
@@ -354,7 +355,10 @@ class RikkaHubApp : Application() {
         get<AppScope>().launch {
             runCatching {
                 delay(500)
-                val settings = get<SettingsStore>().settingsFlowRaw.first()
+                // AppScope = Dispatchers.Main，settingsFlowRaw 的整条 JSON 解码链必须放后台
+                val settings = withContext(Dispatchers.Default) {
+                    get<SettingsStore>().settingsFlowRaw.first()
+                }
                 if (settings.webServerEnabled) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         ContextCompat.checkSelfPermission(
