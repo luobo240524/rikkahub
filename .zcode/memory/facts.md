@@ -235,6 +235,8 @@ status: active
 - [2027-01-01] **修复（r497）**：①`MusicPlayerController`：移除 `player` lazy 的 `runBlocking(Dispatchers.Main.immediate)`；构造器不再同步碰 `player`，`setAudioAttributes`/`addListener`/网易云 cookie 恢复移进主线程 `scope.launch`。②`PreferencesStore.settingsFlow` 加 `.flowOn(Dispatchers.Default)`（AppScope=Main，原本 DataStore 读取 + 设置大 JSON 解码在主线程，MainStall 77s 卡 `StringJsonLexer`）；`RikkaHubApp.startWebServerIfEnabled` 与 `ChatService.initializeConversation` 新建对话的 `settingsFlowRaw.first()` 包 `withContext(Dispatchers.Default)`。③诊断：`APP BUILD` 改动态 `BuildConfig.VERSION_NAME/VERSION_CODE`（原硬编码 r181 2026-11-01）；ANR trace 截断 20k→120k（RikkaHubApp ANR-TRACE + SafeModeActivity 导出），保全持锁后台线程栈。
 - [2027-01-01] **交付台账 r497**：commit `e22e3d4e`（父 `0cce59e0`，5 文件）token URL 直推第 1 次成功；CI run#497(id `53098026633`) success；APK `app-arm64-v8a-dist-r497.apk` 68,157,237 B sha256 `48f4c3f3778fb9d8da8866c5c2758a30d0b43d0f726ca3bdb048ab59b2b102a7`（universal 78,791,165 B sha256 `0c998383…`；x86_64 68,845,589 B sha256 `7e8f933a…`）；测速 direct 93.4KB/s(200)、ghproxy.net 77.0KB/s(200)、gh-proxy.com 9.7KB/s(200)、ghfast 000、ghproxy.cn 403；本地 `:app:compileDistKotlin -x :web:buildWebUi` BUILD SUCCESSFUL 6m9s；待实机验收（重点：冷启动/后台 15 分钟轮询不再 ANR，启动不再卡主线程 JSON 解码）。
 
+- [2027-01-01] **荣耀100 Pro 掉帧咨询（未改码）**：用户反馈 MagicOS 11.0.125 最近整机掉帧；答复先区分 Sonder 内 vs 整机（强停 Sonder 对照）、系统大版本更新后台优化/存储/省电检查；应用内卡顿需真机 gfxinfo/dexopt（无线调试未开）；未认定 Sonder 是唯一原因。
+
 ## r498 唤醒卡片改版与记忆白纸样式(2027-01-01)
 
 - [2027-01-01] **唤醒卡片/弹窗改版**：`WakeProposalCard.kt` 重写——近白实底圆角卡片（surfaceContainerHigh + outlineVariant 边框）、Canvas 自绘时钟/对勾/信息图标、状态胶囊（待确认/已确认/已忽略）、浅底时间+事项面板、胶囊按钮（忽略/确认设置）、简洁底栏「已告知xxx：已确认生效/不再重复提议」；弹窗同套设计（圆角列表 + 底部双按钮）。行为语义不变（confirm/ignore/告知助手/循环续期）。
