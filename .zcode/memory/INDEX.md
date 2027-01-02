@@ -11,6 +11,7 @@ status: active
 
 ## 活跃任务
 
+- [2027-01-02] **r501 本地工具页二改说明精简为一句话已交付** | 手机操作/语音条/一起听/共同阅读/共读自动学习/纪念日/App 锁名单/定闹钟/心里话 9 处硬编码长说明改一句；资源类 4 处本来就一句未动 | 提交 `38ad003f`，CI run#501(53259381219) success，APK `app-arm64-v8a-dist-r501.apk` sha256 `08071913…`；direct 116.3KB/s / ghproxy.net 56.9KB/s | facts.md
 - [2027-01-02] **r500 官方 Phone Use 移植（小红书/抖音/微博硬白名单 + 敏感动作审批）已交付，待实机验收** | 应用内无障碍 `phone_use` 工具（observe/screenshot/tap/long_press/swipe/scroll/type/press/open_app/list_apps/wait）；仅小红书/抖音/微博可操作，非白名单可见即拒读拒操作；`type`/`long_press` 走工具审批，确认后自动切回被操作应用继续；通知栏/最近任务禁用；助手详情→本地工具新开关 + 系统无障碍「RikkaHub 手机操作」 | 提交 `ea7eca3c`（含 r499 `9383d735`），CI run#500(53165744190) success，APK `app-arm64-v8a-dist-r500.apk` sha256 `0b8a28a8…`；gh-proxy.com 29.3KB/s / ghproxy.net 13.9KB/s | facts.md
 - [2027-01-01] **r498 唤醒卡片改版与记忆白纸样式已交付，待实机验收** | 唤醒卡片/弹窗改版（三态+新弹窗）；记忆双纸面（原版暖纸/白色类纸，本子设置按助手切）；花体数字日期 12.20/2026.12.20 字号调小；话题分册去「全部」默认首分册 | 提交 `b0ab5049`(父 `f993ce21`)，CI run#498(53122243935) success，APK `app-arm64-v8a-dist-r498.apk` sha256 `8091ec0a…`；direct 1.63MB/s / ghproxy.net 128.8KB/s | facts.md / handoffs/r497 ANR修复与r498界面改版.memo.md
 - [2027-01-01] **r497 启动 ANR 根因修复已交付，待实机验收** | 修 Koin 单例构造死锁：MusicPlayerController 构造期不再 `runBlocking(Main)` 建 ExoPlayer；settingsFlow 解码移出主线程；APP BUILD 动态版本、ANR trace 20k→120k | 提交 `e22e3d4e`(父 `0cce59e0`)，CI run#497(53098026633) success，APK `app-arm64-v8a-dist-r497.apk` sha256 `48f4c3f3…`；direct 93.4KB/s / ghproxy.net 77.0KB/s | facts.md / handoffs/r497 ANR修复与r498界面改版.memo.md
