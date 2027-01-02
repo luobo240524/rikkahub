@@ -58,6 +58,9 @@ val PHONE_USE_ALLOWED_APP_NAMES: Map<String, String> = linkedMapOf(
     "com.sina.weibo" to "微博",
 )
 
+/** Phone Use 截图的 displayName 标记（存储管理用来归类“手机操作截图”） */
+const val PHONE_USE_SCREENSHOT_NAME = "phone_use_screenshot.jpg"
+
 /** 模型可能用别名/品牌名找应用，统一归一化到白名单包名 */
 private val PHONE_USE_APP_ALIASES: Map<String, List<String>> = mapOf(
     "com.xingin.xhs" to listOf("小红书", "xhs", "xiaohongshu", "rednote", "red"),

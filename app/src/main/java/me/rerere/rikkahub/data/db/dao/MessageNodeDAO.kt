@@ -16,6 +16,18 @@ interface MessageNodeDAO {
     @Query("SELECT EXISTS(SELECT 1 FROM message_node WHERE instr(messages, :encodedFileUrl) > 0)")
     suspend fun hasFileReference(encodedFileUrl: String): Boolean
 
+    // 存储引用扫描：按主键游标分页读出含指定子串的消息 JSON，避免一次载入整张表
+    @Query(
+        "SELECT id, messages FROM message_node " +
+            "WHERE id > :afterId AND instr(messages, :needle) > 0 " +
+            "ORDER BY id ASC LIMIT :limit"
+    )
+    suspend fun getMessageBlobsContainingAfter(
+        needle: String,
+        afterId: String,
+        limit: Int,
+    ): List<MessageBlobRow>
+
     @Query("SELECT * FROM message_node WHERE conversation_id = :conversationId ORDER BY node_index ASC")
     suspend fun getNodesOfConversation(conversationId: String): List<MessageNodeEntity>
 
@@ -60,6 +72,8 @@ data class MessageTokenStats(
 )
 
 data class MessageDayCount(val day: String, val count: Int)
+
+data class MessageBlobRow(val id: String, val messages: String)
 
 // 在 json_each() 的参数内校验 JSON，避免损坏行导致整个统计查询失败。
 // 使用 CASE 而非依赖 WHERE 条件的求值顺序，无效 JSON 按空数组处理。

@@ -16,6 +16,7 @@ import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.music.MusicPlayerController
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.stickers.StickerStore
+import me.rerere.rikkahub.phoneuse.PHONE_USE_SCREENSHOT_NAME
 import me.rerere.rikkahub.phoneuse.PhoneUseManager
 import me.rerere.rikkahub.phoneuse.isPhoneUseCheckedInSystem
 import me.rerere.rikkahub.data.repository.ConversationRepository
@@ -72,7 +73,7 @@ class LocalTools(
             saveScreenshot = { bytes ->
                 filesManager.createChatFilesByByteArrays(
                     byteArrays = listOf(bytes),
-                    displayName = "phone_use_screenshot.jpg",
+                    displayName = PHONE_USE_SCREENSHOT_NAME,
                     mimeType = "image/jpeg",
                 ).first().toString()
             },

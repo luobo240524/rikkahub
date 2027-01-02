@@ -5,6 +5,7 @@ import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.ai.tools.local.LocalTools
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
 import me.rerere.rikkahub.data.event.AppEventBus
+import me.rerere.rikkahub.data.files.FileReferenceScanner
 import me.rerere.rikkahub.data.music.MusicPlayerController
 import me.rerere.rikkahub.data.music.NeteaseClient
 import me.rerere.rikkahub.phoneuse.PhoneUseManager
@@ -53,6 +54,13 @@ val appModule = module {
 
     single {
         PhoneUseManager()
+    }
+
+    single {
+        FileReferenceScanner(
+            settingsStore = get(),
+            messageNodeDAO = get(),
+        )
     }
 
     single {
