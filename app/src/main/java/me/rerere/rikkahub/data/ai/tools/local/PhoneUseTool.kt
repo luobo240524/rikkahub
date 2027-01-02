@@ -41,7 +41,6 @@ private const val GRID = 1000
 
 // 操作之后等界面稳定再读屏幕，结果直接带回新界面，省掉模型再调一次 observe
 private const val SETTLE_MS = 800L
-private const val OPEN_APP_SETTLE_MS = 1500L
 private const val TAP_MS = 60L
 private const val LONG_PRESS_MS = 700L
 private const val SWIPE_MS = 350L
@@ -49,8 +48,12 @@ private const val SCREENSHOT_MAX_SIDE = 1568
 
 // 应用刚被拉起时系统还在绑定无障碍服务，稍等一下再判定服务没在运行
 private const val SERVICE_CONNECT_WAIT_MS = 2000L
-// 审批后自动切回被操作应用，等它回到前台再继续
-private const val RESUME_APP_SETTLE_MS = 1200L
+// 打开应用后轮询等待它真正到前台（启动途中可能是桌面/系统界面）
+private const val OPEN_APP_WAIT_MS = 4000L
+private const val OPEN_APP_RETRY_WAIT_MS = 2500L
+private const val OPEN_APP_POLL_MS = 200L
+// 审批/返回后自动切回被操作应用，等它回到前台再继续
+private const val RESUME_APP_WAIT_MS = 3000L
 
 private val ACTIONS = listOf(
     "observe", "screenshot", "tap", "long_press", "swipe", "scroll", "type", "press", "open_app", "list_apps", "wait",
@@ -97,11 +100,13 @@ internal fun buildPhoneUseTool(
     manager: PhoneUseManager,
     saveScreenshot: (ByteArray) -> String,
     isCheckedInSystem: () -> Boolean,
+    conversationId: String? = null,
     isSelfInForeground: suspend () -> Boolean = ::isAppInForeground,
 ): Tool {
     val session = PhoneUseSession(
         ownPackageName,
         manager,
+        conversationId,
         saveScreenshot,
         isCheckedInSystem,
         isSelfInForeground,
@@ -120,6 +125,9 @@ internal fun buildPhoneUseTool(
             Use screenshot only when the element list is not enough (images, video covers, canvas, custom views).
             This app itself cannot be operated; leave it with open_app before acting.
             Notifications and recent apps are disabled for privacy.
+            If pressing back leaves the app (launcher or RikkaHub), the tool automatically reopens the last allowlisted app.
+            When the task is finished, stop calling tools and reply normally; RikkaHub returns to the foreground automatically.
+            Use press home only if you need the phone's home screen.
             Stop and ask the user before irreversible steps such as liking, commenting, sending messages, paying or deleting data,
             unless they already told you to do exactly that.
         """.trimIndent().replace("\n", " "),
@@ -186,6 +194,7 @@ private suspend fun isAppInForeground(): Boolean = withContext(Dispatchers.Main)
 private class PhoneUseSession(
     private val ownPackageName: String,
     private val manager: PhoneUseManager,
+    private val conversationId: String?,
     private val saveScreenshot: (ByteArray) -> String,
     private val isCheckedInSystem: () -> Boolean,
     private val isSelfInForeground: suspend () -> Boolean,
@@ -214,6 +223,7 @@ private class PhoneUseSession(
     suspend fun execute(params: JsonObject): List<UIMessagePart> = mutex.withLock {
         val controller = manager.controller.value ?: awaitController()
         val action = params.string("action") ?: error("action is required")
+        manager.markUsed(conversationId)
         // type/long_press 走用户审批：点确认时 RikkaHub 在前台，先切回被操作应用再执行
         if (action in PHONE_USE_APPROVAL_ACTIONS) {
             resumeAllowedAppAfterApproval(controller)
@@ -232,7 +242,11 @@ private class PhoneUseSession(
                 val app = resolveAllowedApp(controller, params.string("app") ?: error("app is required"))
                 check(app.packageName != ownPackageName) { "This app itself cannot be operated." }
                 check(controller.openApp(app.packageName)) { "Failed to open ${app.label}" }
-                delay(OPEN_APP_SETTLE_MS)
+                if (!waitForAppVisible(controller, app.packageName, OPEN_APP_WAIT_MS)) {
+                    // 启动途中可能停在桌面/系统界面；再拉起一次并等待
+                    controller.openApp(app.packageName)
+                    waitForAppVisible(controller, app.packageName, OPEN_APP_RETRY_WAIT_MS)
+                }
                 text("Opened ${app.label}.\n" + describeCurrent(controller))
             }
 
@@ -251,7 +265,12 @@ private class PhoneUseSession(
                     PhoneKey.HOME -> {}
                     else -> ensureOperable(controller)
                 }
-                act(controller, "press ${key.name.lowercase()}") { controller.pressKey(key) }
+                val result = act(controller, "press ${key.name.lowercase()}") { controller.pressKey(key) }
+                // 返回可能退出到桌面/RikkaHub：自动重新打开上一个白名单应用继续，不再报“app 在前台不能操作”
+                if (key == PhoneKey.BACK && !isAllowedPackages(controller.visiblePackages())) {
+                    reopenLastAllowedApp(controller)?.let { return@withLock text(it) }
+                }
+                result
             }
 
             "observe" -> {
@@ -366,9 +385,34 @@ private class PhoneUseSession(
         if (!isSelfInForeground()) return
         val pkg = lastAllowedPackage ?: lastScreen?.packageName?.takeIf { it in PHONE_USE_ALLOWED_PACKAGES }
         if (pkg != null && controller.openApp(pkg)) {
-            delay(RESUME_APP_SETTLE_MS)
+            waitForAppVisible(controller, pkg, RESUME_APP_WAIT_MS)
             // 重新读屏：审批前抓的节点对象可能已失效，顺便刷新 lastScreen 的元素编号
             runCatching { capture(controller) }
+        }
+    }
+
+    /** press back 退出到桌面/RikkaHub 等非白名单界面后，自动重新打开上一个允许应用并返回新界面 */
+    private suspend fun reopenLastAllowedApp(controller: PhoneController): String? {
+        val pkg = lastAllowedPackage ?: lastScreen?.packageName?.takeIf { it in PHONE_USE_ALLOWED_PACKAGES }
+            ?: return null
+        if (!controller.openApp(pkg)) return null
+        waitForAppVisible(controller, pkg, OPEN_APP_WAIT_MS)
+        val name = PHONE_USE_ALLOWED_APP_NAMES[pkg] ?: pkg
+        return "Back left the app; reopened $name.\n" + describeCurrent(controller)
+    }
+
+    /** 轮询等待目标白名单应用稳定到前台（过渡期可能是桌面/系统界面/尚无窗口） */
+    private suspend fun waitForAppVisible(
+        controller: PhoneController,
+        packageName: String,
+        timeoutMs: Long,
+    ): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            val visible = controller.visiblePackages()
+            if (packageName in visible && visible.all { it in PHONE_USE_ALLOWED_PACKAGES }) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            delay(OPEN_APP_POLL_MS)
         }
     }
 

@@ -234,6 +234,7 @@ val appModule = module {
             modelGroupRepository = get(),
             modelGameRepository = get(),
             stickerStore = get(),
+            phoneUseManager = get(),
         )
     }
 

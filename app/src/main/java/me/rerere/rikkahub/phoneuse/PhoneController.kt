@@ -136,6 +136,22 @@ class PhoneUseManager {
     /** 正在截图或执行手势时置 true，给未来悬浮提示用 */
     val acting: StateFlow<Boolean> = _acting.asStateFlow()
 
+    // 最近用过 Phone Use 的会话（conversationId -> 最后使用时间）
+    // 生成结束/等待审批时用来把 RikkaHub 拉回前台
+    private val usedConversations = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun markUsed(conversationId: String?) {
+        if (!conversationId.isNullOrBlank()) {
+            usedConversations[conversationId] = System.currentTimeMillis()
+        }
+    }
+
+    /** 消费标记：true 表示该会话刚用过 Phone Use（30 分钟内有效） */
+    fun consumeUsed(conversationId: String): Boolean {
+        val ts = usedConversations.remove(conversationId) ?: return false
+        return System.currentTimeMillis() - ts < 30 * 60_000L
+    }
+
     fun attach(controller: PhoneController) {
         _controller.value = controller
     }

@@ -64,20 +64,20 @@ class LocalTools(
 
     val chartDisplayTool by lazy { buildChartDisplayTool() }
 
-    val phoneUseTool by lazy {
+    private fun phoneUseTool(conversationId: kotlin.uuid.Uuid?): Tool =
         buildPhoneUseTool(
             ownPackageName = context.packageName,
             manager = phoneUseManager,
+            conversationId = conversationId?.toString(),
             saveScreenshot = { bytes ->
                 filesManager.createChatFilesByByteArrays(
                     byteArrays = listOf(bytes),
-                    displayName = "screenshot.jpg",
+                    displayName = "phone_use_screenshot.jpg",
                     mimeType = "image/jpeg",
                 ).first().toString()
             },
             isCheckedInSystem = { isPhoneUseCheckedInSystem(context) },
         )
-    }
 
     fun sendStickerTool(limit: Int): Tool = buildSendStickerTool(stickerStore, limit)
 
@@ -331,7 +331,7 @@ class LocalTools(
         }
         // Phone Use:仅 Android 11+;白名单(小红书/抖音/微博)与敏感动作审批在工具内硬校验
         if (options.contains(LocalToolOption.PhoneUse) && PhoneUseManager.isSupported) {
-            tools.add(phoneUseTool)
+            tools.add(phoneUseTool(conversationId))
         }
         return tools
     }

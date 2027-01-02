@@ -66,6 +66,9 @@ import me.rerere.rikkahub.data.ai.TranslationHandler
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
+import me.rerere.rikkahub.data.ai.tools.local.PHONE_USE_TOOL_NAME
+import me.rerere.rikkahub.phoneuse.PHONE_USE_ALLOWED_PACKAGES
+import me.rerere.rikkahub.phoneuse.PhoneUseManager
 import me.rerere.rikkahub.data.ai.tools.InvalidMcpServerNamesException
 import me.rerere.rikkahub.data.ai.tools.shouldUseExternalWebSearch
 import me.rerere.rikkahub.data.ai.transformers.VitalsReportTransformer
@@ -326,6 +329,7 @@ class ChatService(
     private val modelGroupRepository: me.rerere.rikkahub.data.groupchat.ModelGroupRepository,
     private val modelGameRepository: ModelGameRepository,
     private val stickerStore: StickerStore,
+    private val phoneUseManager: PhoneUseManager,
 ) {
     /**
      * 上一轮没赶上用掉的评价结果(按会话)。
@@ -384,6 +388,23 @@ class ChatService(
 
     private fun onSessionGenerationFinished(session: ConversationSession, cause: Throwable?) {
         if (cause != null) session.messageQueue.pause()
+        // Phone Use：等待审批时把 RikkaHub 拉回前台；本轮刷完(或取消)后若还停在白名单应用也自动切回
+        runCatching {
+            val pendingPhoneUse = session.state.value.currentMessages.any { message ->
+                message.parts.any { part ->
+                    part is UIMessagePart.Tool && part.isPending && part.toolName == PHONE_USE_TOOL_NAME
+                }
+            }
+            val usedPhoneUse = phoneUseManager.consumeUsed(session.id.toString())
+            if (pendingPhoneUse || usedPhoneUse) {
+                phoneUseManager.controller.value?.let { controller ->
+                    val onAllowedApp = controller.visiblePackages().any { it in PHONE_USE_ALLOWED_PACKAGES }
+                    if (pendingPhoneUse || onAllowedApp) {
+                        controller.openApp(context.packageName)
+                    }
+                }
+            }
+        }
         if (session.state.value.currentMessages.any { message ->
                 message.parts.any { it is UIMessagePart.Tool && it.isPending }
             }) {
