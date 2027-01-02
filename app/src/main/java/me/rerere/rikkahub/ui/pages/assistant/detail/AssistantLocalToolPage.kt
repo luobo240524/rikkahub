@@ -237,7 +237,7 @@ private fun AssistantLocalToolContent(
                     headlineContent = { Text("手机操作（Phone Use）") },
                     supportingContent = {
                         Column {
-                            Text("让 AI 通过无障碍服务读屏/点击/滑动/截图，只允许操作白名单应用：小红书、抖音、微博；界面出现其他应用会直接拒绝。输入文字、长按会暂停，切回 RikkaHub 点确认后自动继续；通知栏与最近任务已禁用。操作时手机屏幕会被占用，切回 RikkaHub 或按 Home 即停止。若系统把无障碍开关置灰：应用信息→右上角菜单→允许受限设置。")
+                            Text("让 TA 操作小红书、抖音、微博（输入/长按需确认）。")
                             if (assistant.localTools.contains(LocalToolOption.PhoneUse) && !phoneUseServiceOn) {
                                 Text(
                                     text = if (phoneUseServiceStopped) phoneUseRestartServiceText else phoneUseEnableServiceText,
@@ -314,7 +314,7 @@ private fun AssistantLocalToolContent(
                 item(
                     headlineContent = { Text("语音条") },
                     supportingContent = {
-                        Text("开启后 TA 可调用 send_voice 用声音发语音条(需在 设置→语音服务 配好语音合成);用户说「发个语音」时 TA 就能说给你听")
+                        Text("让 TA 可以发语音条给你。")
                     },
                     trailingContent = {
                         Switch(
@@ -326,7 +326,7 @@ private fun AssistantLocalToolContent(
                 item(
                     headlineContent = { Text("一起听") },
                     supportingContent = {
-                        Text("开启后 TA 可调用 music_control 点歌/切歌/暂停(网易云社区接口,登录入口在 设置→一起听);播放中 TA 知道当前歌与歌词,边听边聊")
+                        Text("TA 可点歌切歌、暂停，陪你听歌。")
                     },
                     trailingContent = {
                         Switch(
@@ -338,7 +338,7 @@ private fun AssistantLocalToolContent(
                 item(
                     headlineContent = { Text("共同阅读") },
                     supportingContent = {
-                        Text("开启后 TA 可调用 read_together 和你同步读书(入口在 发现页→共同阅读):进度人机共享,TA 能读当前页/写标注评论/搜全书")
+                        Text("TA 能和你同步读书、写批注。")
                     },
                     trailingContent = {
                         Switch(
@@ -351,7 +351,7 @@ private fun AssistantLocalToolContent(
                     item(
                         headlineContent = { Text("共读时自动学习") },
                         supportingContent = {
-                            Text("翻到新章节时 TA 用快速模型自动读一遍,把剧情摘要、读书笔记、长期记忆和技能提案留到「TA 的笔记」;每章一次模型调用,默认关")
+                            Text("翻新章节时自动精读并记笔记。")
                         },
                         trailingContent = {
                             Switch(
@@ -365,7 +365,7 @@ private fun AssistantLocalToolContent(
             item(
                 headlineContent = { Text("纪念日") },
                 supportingContent = {
-                    Text("开启后 TA 能用 anniversary_read/write 记住重要日期(生日/纪念日/相识满X天),当天会自然提起;让 TA「记住一个日子」就行,录入结果可让 TA 读给你听")
+                    Text("TA 能记住纪念日并在当天提起。")
                 },
                 trailingContent = {
                     Switch(
@@ -377,7 +377,7 @@ private fun AssistantLocalToolContent(
             item(
                 headlineContent = { Text("App 锁名单") },
                 supportingContent = {
-                    Text("开启后 TA 能查看/添加/移除 App 锁名单(app_lock_list/add/remove),对「解锁方=TA/都可以」的应用还能临时解锁(app_lock_unlock,解锁时长由 TA 自定);验证始终由你本人完成,TA 不知道 PIN")
+                    Text("TA 可管理 App 锁名单；验证仍由你完成。")
                 },
                 trailingContent = {
                     Switch(
@@ -389,7 +389,7 @@ private fun AssistantLocalToolContent(
             item(
                 headlineContent = { Text("定闹钟") },
                 supportingContent = {
-                    Text("开启后 TA 能用 alarm_set 调系统时钟定闹钟：支持绝对时间（明早7点/8点半）和相对时间（半小时后/90分钟后），可加备注与周重复（周一到周五）；默认静默写入不弹时钟界面，到点由系统闹钟响铃")
+                    Text("TA 可帮你定系统闹钟（支持重复与备注）。")
                 },
                 trailingContent = {
                     Switch(
@@ -447,7 +447,7 @@ private fun AssistantLocalToolContent(
                         Text("心里话")
                     },
                     supportingContent = {
-                        Text("开启后 TA 可读写/互动心里话便签墙(入口在 发现页→心里话);关闭则 TA 无权访问")
+                        Text("TA 可读写、互动心里话便签墙。")
                     },
                     trailingContent = {
                         Switch(
